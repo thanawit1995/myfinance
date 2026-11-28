@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 28 พฤศจิกายน 2026 (แก้ไขบั๊กการแก้ไขเวลา Recurring Transaction, ป้องกันการลบข้อมูล และรักษาความสมบูรณ์ของ Supabase Sync)
+อัปเดตล่าสุด: 28 พฤศจิกายน 2026 (แก้ไขบั๊กการล้างรายการ Recurring ซ้ำข้ามเครื่อง และคุ้มครองรายการ Manual)
+
+- [x] **Recurring Cross-Device Deduplication & Manual Entry Protection Fix (28 พ.ย. 2026)**:
+  - **1. แก้ไข `deduplicateTransactions()` ให้รู้จักรายการ Recurring ทุกสถานะ (`lib/core/database/daos/transactions_dao.dart`)**:
+    - **สาเหตุรากเหง้า (Root Cause)**: เดิมระบบล้างข้อมูลซ้ำตรวจจับเฉพาะแท็ก `recurring_auto` ทำให้เมื่อมีรายการที่ผู้ใช้ยืนยัน/แก้ไขเอง (`recurring_manual_confirmed` หรือ `recurring_early_posted`) จากมือถืออยู่คู่กับรายการ `recurring_auto` ที่เครื่องลูก (WebApp/Com) สร้างซ้ำ ระบบมองไม่เห็นตัวแรกและไม่ลบตัว `recurring_auto` ที่ซ้ำออก
+    - **การแก้ไข**: ปรับปรุง `deduplicateTransactions()` ให้จัดกลุ่มรายการ Recurring ทุกประเภท (`recurring_auto`, `recurring_manual_confirmed`, `recurring_early_posted`) โดย **เก็บรายการที่ผู้ใช้ยืนยัน/แก้ไขไว้เสมอ** และลบเฉพาะตัว `recurring_auto` ที่ระบบสร้างซ้ำเท่านั้น
+    - **การคุ้มครองรายการ Manual**: รายการที่ผู้ใช้สร้างเองแบบปกติ (ไม่มีแท็ก `recurring`) จะถูกข้ามทันที **ไม่ถูกลบเด็ดขาด** แม้ตั้งใจสร้างชื่อเดียวกัน ยอดเงินเท่ากัน ในวันเดียวกัน
+  - **2. เคลียร์ตัวซ้ำหลังดึง Master Snapshot (`lib/core/sync/sync_service.dart`)**:
+    - เรียก `deduplicateTransactions()` หลังจบ `pullMasterSnapshotFromCloud` เพื่อให้เครื่องที่ดึงข้อมูลสะอาดปราศจากรายการซ้ำ
+  - **3. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Test ใน `test/features/recurring_dao_idempotency_test.dart`
+    - `flutter test`: **259/259 tests passed (100%)**
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
 
 - [x] **Recurring Transaction Edit Protection, Timezone Shifting & Supabase Backup Safety Fix (28 พ.ย. 2026)**:
   - **1. ป้องกันการเลื่อนถอยหลังของวันเมื่อแก้ไขเวลาในหน้าจอแก้ไขธุรกรรม (`edit_transaction_dialog.dart`)**:

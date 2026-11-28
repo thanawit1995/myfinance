@@ -858,8 +858,18 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
       }
     } catch (_) {}
 
-    final Map<String, Transaction> seen = {};
-    final List<String> duplicateIds = [];
+    final Map<String, List<Transaction>> recurringGroups = {};
+
+    bool isPureAutoRecurring(Transaction tx) {
+      final tagStr = (tx.tag ?? '').toLowerCase();
+      final noteStr = (tx.note ?? '').toLowerCase();
+      final isAuto = tagStr.contains('recurring_auto') ||
+          noteStr.contains('สร้างอัตโนมัติจากกฎ:') ||
+          noteStr.contains('auto-posted from rule:');
+      final isUserConfirmed = tagStr.contains('recurring_manual_confirmed') ||
+          tagStr.contains('recurring_early_posted');
+      return isAuto && !isUserConfirmed;
+    }
 
     for (final tx in allTx) {
       // 1. NEVER delete a transaction that is backing an active investment lot
@@ -867,26 +877,31 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
         continue;
       }
 
-      final tagStr = tx.tag ?? '';
+      final tagStr = (tx.tag ?? '').toLowerCase();
       final noteStr = tx.note ?? '';
+      final noteLower = noteStr.toLowerCase();
 
-      // 2. CRITICAL: Only automated recurring transactions (auto-posted from recurring rules)
-      // are eligible for deduplication. Normal manual transactions entered by the user
-      // (even with identical amount, note, and date) must NEVER be deleted!
-      final isRecurringAuto = tagStr.contains('recurring_auto') ||
-          noteStr.contains('สร้างอัตโนมัติจากกฎ:') ||
-          noteStr.contains('auto-posted from rule:');
+      // 2. CRITICAL: Only recurring transactions (auto-posted or recurring-confirmed/early-posted)
+      // are eligible for deduplication grouping. Normal manual transactions entered by the user
+      // (even with identical amount, note, and date) must NEVER be touched or deleted!
+      final isRecurringTx = tagStr.contains('recurring_auto') ||
+          tagStr.contains('recurring_manual_confirmed') ||
+          tagStr.contains('recurring_early_posted') ||
+          noteLower.contains('สร้างอัตโนมัติจากกฎ:') ||
+          noteLower.contains('auto-posted from rule:') ||
+          noteLower.contains('ยืนยันจากกฎ:');
 
-      if (!isRecurringAuto) {
+      if (!isRecurringTx) {
         continue;
       }
 
       final d = tx.transactionDate.toLocal();
       final dateKey = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-      String cleanNote = noteStr.trim().toLowerCase();
+      String cleanNote = noteLower.trim();
       cleanNote = cleanNote.replaceFirst('สร้างอัตโนมัติจากกฎ:', '').trim();
       cleanNote = cleanNote.replaceFirst('auto-posted from rule:', '').trim();
+      cleanNote = cleanNote.replaceFirst('ยืนยันจากกฎ:', '').trim();
       cleanNote = cleanNote
           .replaceAll(RegExp(r'\[work_period:[^\]]+\]'), '')
           .replaceAll(RegExp(r'\[tax_cat:[^\]]+\]'), '')
@@ -895,13 +910,28 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
           .replaceAll(RegExp(r'\[day_of_month:\d+\]'), '')
           .trim();
 
-      // Signature for recurring auto duplicates: same date, same amount, same type, same account, same clean note
+      // Signature for recurring duplicates: same date, same amount, same type, same account, same clean note
       final sig = '$dateKey|${tx.amountThbSatang}|${tx.transactionType}|${tx.sourceAccountId ?? ""}|$cleanNote';
+      recurringGroups.putIfAbsent(sig, () => []).add(tx);
+    }
 
-      if (seen.containsKey(sig)) {
-        duplicateIds.add(tx.id);
-      } else {
-        seen[sig] = tx;
+    final List<String> duplicateIds = [];
+    for (final group in recurringGroups.values) {
+      if (group.length <= 1) continue;
+
+      final confirmed = group.where((t) => !isPureAutoRecurring(t)).toList();
+      final autos = group.where(isPureAutoRecurring).toList();
+
+      if (confirmed.isNotEmpty) {
+        // Keep all user-confirmed/early-posted recurring items, remove redundant auto-posts
+        for (final autoTx in autos) {
+          duplicateIds.add(autoTx.id);
+        }
+      } else if (autos.length > 1) {
+        // Keep the earliest auto-post and remove subsequent duplicate auto-posts
+        for (var i = 1; i < autos.length; i++) {
+          duplicateIds.add(autos[i].id);
+        }
       }
     }
 

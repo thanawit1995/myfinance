@@ -276,5 +276,83 @@ void main() {
       );
       expect(hasInternForOctober, isFalse);
     });
+
+    test('deduplicateTransactions removes duplicate recurring_auto when recurring_manual_confirmed exists regardless of order', () async {
+      final accounts = await db.accountsDao.getActiveAccounts();
+      final scb = accounts.firstWhere((a) => a.name == 'SCB');
+      final nov26 = DateTime(2026, 11, 26);
+
+      // 1. Device A auto-posted earlier
+      await db.into(db.transactions).insert(
+        TransactionsCompanion.insert(
+          id: 'tx-salary-auto',
+          transactionType: 'income',
+          amountOriginalSatang: 2422000,
+          currencyCode: 'THB',
+          amountThbSatang: 2422000,
+          sourceAccountId: Value(scb.id),
+          transactionDate: nov26,
+          note: const Value('สร้างอัตโนมัติจากกฎ: เงินเดือน'),
+          tag: const Value('recurring_auto, รายได้ พ.ย. 2026'),
+          createdAt: nov26,
+          updatedAt: nov26,
+        ),
+      );
+
+      // 2. Mobile confirmed/edited version synced later
+      await db.into(db.transactions).insert(
+        TransactionsCompanion.insert(
+          id: 'tx-salary-confirmed',
+          transactionType: 'income',
+          amountOriginalSatang: 2422000,
+          currencyCode: 'THB',
+          amountThbSatang: 2422000,
+          sourceAccountId: Value(scb.id),
+          transactionDate: nov26.add(const Duration(hours: 8)),
+          note: const Value('เงินเดือน'),
+          tag: const Value('recurring_manual_confirmed, รายได้ พ.ย. 2026'),
+          createdAt: nov26.add(const Duration(hours: 8)),
+          updatedAt: nov26.add(const Duration(hours: 8)),
+        ),
+      );
+
+      final deletedIds = await db.transactionsDao.deduplicateTransactions();
+      expect(deletedIds, equals(['tx-salary-auto']));
+
+      final remaining = await db.transactionsDao.getAllTransactions();
+      final salaryTxs = remaining.where((t) => t.amountOriginalSatang == 2422000).toList();
+      expect(salaryTxs.length, equals(1));
+      expect(salaryTxs.first.id, equals('tx-salary-confirmed'));
+    });
+
+    test('deduplicateTransactions NEVER deletes intentional duplicate manual transactions even if named like recurring', () async {
+      final accounts = await db.accountsDao.getActiveAccounts();
+      final scb = accounts.firstWhere((a) => a.name == 'SCB');
+      final nov26 = DateTime(2026, 11, 26);
+
+      for (int i = 1; i <= 2; i++) {
+        await db.into(db.transactions).insert(
+          TransactionsCompanion.insert(
+            id: 'tx-manual-salary-$i',
+            transactionType: 'income',
+            amountOriginalSatang: 2422000,
+            currencyCode: 'THB',
+            amountThbSatang: 2422000,
+            sourceAccountId: Value(scb.id),
+            transactionDate: nov26.add(Duration(hours: i)),
+            note: const Value('เงินเดือน'),
+            tag: const Value(null), // Pure manual user entry
+            createdAt: nov26.add(Duration(hours: i)),
+            updatedAt: nov26.add(Duration(hours: i)),
+          ),
+        );
+      }
+
+      final deletedIds = await db.transactionsDao.deduplicateTransactions();
+      expect(deletedIds, isEmpty);
+
+      final remaining = await db.transactionsDao.getAllTransactions();
+      expect(remaining.where((t) => t.id.startsWith('tx-manual-salary-')).length, equals(2));
+    });
   });
 }

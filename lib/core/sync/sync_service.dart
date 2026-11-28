@@ -616,6 +616,11 @@ class SyncService extends StateNotifier<SyncState> {
         await _executeFullSync(userId, forceFullSync: true, pullOnly: true);
       }
 
+      // Ensure local recurring auto-duplicates are cleaned after pull
+      try {
+        await _db.transactionsDao.deduplicateTransactions();
+      } catch (_) {}
+
       final now = DateTime.now();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());

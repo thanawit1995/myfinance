@@ -485,14 +485,8 @@ class VaultHomeScreen extends ConsumerWidget {
                                                   padding: const EdgeInsets.symmetric(horizontal: 8),
                                                 ),
                                                 onPressed: () async {
-                                                  final prefs = await SharedPreferences.getInstance();
-                                                  final dismissed = prefs.getStringList('dismissed_recurring_notification_ids')?.toSet() ?? <String>{};
-                                                  for (final r in recent) {
-                                                    dismissed.add(r.id);
-                                                  }
-                                                  await prefs.setStringList('dismissed_recurring_notification_ids', dismissed.toList());
+                                                  await _acknowledgeRecurringTransactions(ref, recent);
                                                   setSheetState(() {});
-                                                  ref.read(transactionsVersionProvider.notifier).state++;
                                                 },
                                                 child: Text(
                                                   isThai ? 'รับทราบทั้งหมด' : 'Clear all',
@@ -584,12 +578,8 @@ class VaultHomeScreen extends ConsumerWidget {
                                                     padding: EdgeInsets.zero,
                                                     constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                                                     onPressed: () async {
-                                                      final prefs = await SharedPreferences.getInstance();
-                                                      final dismissed = prefs.getStringList('dismissed_recurring_notification_ids')?.toSet() ?? <String>{};
-                                                      dismissed.add(tx.id);
-                                                      await prefs.setStringList('dismissed_recurring_notification_ids', dismissed.toList());
+                                                      await _acknowledgeRecurringTransactions(ref, [tx]);
                                                       setSheetState(() {});
-                                                      ref.read(transactionsVersionProvider.notifier).state++;
                                                     },
                                                   ),
                                                 ],
@@ -806,6 +796,37 @@ class VaultHomeScreen extends ConsumerWidget {
     );
   }
 
+  /// Marks recurring notification transactions as acknowledged both locally and
+  /// via the synced `tag` column (`recurring_ack`) so acknowledgement syncs
+  /// across devices via Supabase without requiring a schema change.
+  Future<void> _acknowledgeRecurringTransactions(WidgetRef ref, List<Transaction> txs) async {
+    if (txs.isEmpty) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final dismissed = prefs.getStringList('dismissed_recurring_notification_ids')?.toSet() ?? <String>{};
+    final db = ref.read(databaseProvider);
+    final now = DateTime.now();
+
+    await db.transaction(() async {
+      for (final tx in txs) {
+        dismissed.add(tx.id);
+        final currentTag = tx.tag?.trim() ?? '';
+        if (!currentTag.contains('recurring_ack')) {
+          final nextTag = currentTag.isEmpty ? 'recurring_ack' : '$currentTag, recurring_ack';
+          await (db.update(db.transactions)..where((t) => t.id.equals(tx.id))).write(
+            TransactionsCompanion(
+              tag: Value(nextTag),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+    });
+
+    await prefs.setStringList('dismissed_recurring_notification_ids', dismissed.toList());
+    ref.read(transactionsVersionProvider.notifier).state++;
+  }
+
   Future<({
     List<({RecurringRule rule, DateTime projectedDate})> upcoming,
     List<Transaction> recent,
@@ -826,7 +847,9 @@ class VaultHomeScreen extends ConsumerWidget {
 
     final prefs = await SharedPreferences.getInstance();
     final dismissedIds = prefs.getStringList('dismissed_recurring_notification_ids')?.toSet() ?? <String>{};
-    final recent = rawRecent.where((tx) => !dismissedIds.contains(tx.id)).toList();
+    final recent = rawRecent
+        .where((tx) => !dismissedIds.contains(tx.id) && !(tx.tag?.contains('recurring_ack') ?? false))
+        .toList();
 
     final accounts = await ref.read(accountsDaoProvider).getAllAccounts();
     final categories = await ref.read(categoriesDaoProvider).getAllCategories();
@@ -2240,7 +2263,9 @@ class VaultHomeScreen extends ConsumerWidget {
             ..limit(30))
           .get();
 
-      final unacknowledgedPosted = recentRecurring.where((t) => !dismissedIds.contains(t.id)).toList();
+      final unacknowledgedPosted = recentRecurring
+          .where((t) => !dismissedIds.contains(t.id) && !(t.tag?.contains('recurring_ack') ?? false))
+          .toList();
       unreadRecurring = unacknowledgedPosted.length + dueRecurringRules.length;
     } catch (_) {}
 

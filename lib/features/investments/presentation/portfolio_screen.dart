@@ -13,6 +13,8 @@ import 'buy_sell_trade_dialog.dart';
 import 'dividend_income_dialog.dart';
 import 'monthly_valuation_screen.dart';
 import 'lot_inspection_screen.dart';
+import 'price_sync_summary_sheet.dart';
+import '../data/market_price_sync_controller.dart';
 import '../../settings/presentation/trash_bin_screen.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
@@ -30,6 +32,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   String? _selectedPortfolioFilter; // null means 'all', or portfolio UUID
   String _selectedSortOption = 'value_desc'; // 'value_desc', 'value_asc', 'pnl_pct_desc', 'pnl_pct_asc', 'name_asc'
   bool _isPortfolioFilterMode = false; // toggle between Category chips and Portfolio chips
+  bool _isSyncingPrices = false;
   late Future<List<dynamic>> _dataFuture;
 
   @override
@@ -52,6 +55,30 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       setState(() {
         _reloadFuture();
       });
+    }
+  }
+
+  Future<void> _syncMarketPrices() async {
+    if (_isSyncingPrices) return;
+    setState(() => _isSyncingPrices = true);
+    try {
+      final report = await ref
+          .read(marketPriceSyncControllerProvider)
+          .syncAllAssets(persistToDb: true, forceRefresh: true);
+      if (!mounted) return;
+      ref.read(transactionsVersionProvider.notifier).state++;
+      _refreshData();
+      await PriceSyncSummarySheet.show(context, report);
+    } catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.priceSyncReasonFetchError}: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSyncingPrices = false);
+      }
     }
   }
 
@@ -500,10 +527,23 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       appBar: AppBar(
         title: Text((l10n?.portfolio ?? (isThai ? 'พอร์ตการลงทุน' : 'PORTFOLIO')).toUpperCase()),
         actions: [
+          IconButton(
+            tooltip: l10n?.syncMarketPrices ?? (isThai ? 'ซิงก์ราคาล่าสุด' : 'Sync Market Prices'),
+            onPressed: _isSyncingPrices ? null : _syncMarketPrices,
+            icon: _isSyncingPrices
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync_rounded),
+          ),
           PopupMenuButton<String>(
             tooltip: isThai ? 'เมนูเพิ่มเติม' : 'More Options',
             onSelected: (val) async {
-              if (val == 'manage_portfolios') {
+              if (val == 'sync_prices') {
+                await _syncMarketPrices();
+              } else if (val == 'manage_portfolios') {
                 await _showManagePortfoliosDialog(context, invDao, isThai);
                 if (mounted) _refreshData();
               } else if (val == 'new_asset') {
@@ -526,6 +566,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem(value: 'sync_prices', child: Row(children: [Icon(Icons.sync_rounded, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), Text(l10n?.syncMarketPrices ?? (isThai ? 'ซิงก์ราคาล่าสุด' : 'Sync Market Prices'))])),
               PopupMenuItem(value: 'manage_portfolios', child: Row(children: [const Icon(Icons.folder_special_rounded, color: Colors.indigo), const SizedBox(width: 8), Text(isThai ? 'จัดการพอร์ตการลงทุน (Portfolios)' : 'Manage Portfolios')])),
               PopupMenuItem(value: 'new_asset', child: Row(children: [const Icon(Icons.add), const SizedBox(width: 8), Text(isThai ? 'เพิ่มสินทรัพย์ใหม่' : 'Add New Asset')])),
               PopupMenuItem(value: 'income', child: Row(children: [const Icon(Icons.attach_money), const SizedBox(width: 8), Text(isThai ? 'บันทึกเงินปันผล/ดอกเบี้ย' : 'Record Dividend / Interest')])),

@@ -238,5 +238,55 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "syncMarketPrices": "Sync Market Prices",
+  "syncingMarketPrices": "Syncing market prices...",
+  "fetchCurrentPricesAuto": "Fetch Current Prices Automatically",
+  "priceSyncSummaryTitle": "Market Price Sync Summary",
+  "priceSyncFxRateLabel": "Latest USD/THB Exchange Rate",
+  "priceSyncUpdatedCount": "Updated {count} assets",
+  "@priceSyncUpdatedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncSkippedCount": "Skipped {count} assets",
+  "@priceSyncSkippedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncFailedCount": "Failed {count} assets",
+  "@priceSyncFailedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncStatusUpdated": "Updated",
+  "priceSyncStatusSkipped": "Skipped",
+  "priceSyncStatusFailed": "Failed",
+  "priceSyncReasonMutualFundPhaseB": "Thai mutual fund (coming in Phase B — manual entry)",
+  "priceSyncReasonBondManual": "Bond (manual valuation)",
+  "priceSyncReasonManualMode": "Set to manual entry",
+  "priceSyncReasonWebProxyNeeded": "Web App requires deploying the Supabase Edge Function proxy to fetch stocks",
+  "priceSyncReasonFetchError": "Temporarily unable to fetch price",
+  "priceSyncSectionTitle": "Auto Price Sync",
+  "priceSyncModeLabel": "Price Source",
+  "priceSyncSymbolLabel": "Custom Price Ticker (Optional)",
+  "priceSyncSymbolHint": "e.g. NVDA, PTT.BK, GC=F, BTCUSDT",
+  "priceSyncModeAuto": "Auto (Recommended)",
+  "priceSyncModeYahoo": "Yahoo Finance (Stocks/ETFs)",
+  "priceSyncModeGoldSpotUsd": "Spot Gold 99.99% (USD/oz)",
+  "priceSyncModeGoldTh965": "Thai Gold Bar 96.5% (THB/Baht)",
+  "priceSyncModeBinance": "Binance (Crypto USDT)",
+  "priceSyncModeManual": "Manual Only (No Auto Sync)",
+  "priceSyncFxFetchFailed": "Could not fetch FX rate; keeping existing rate",
+  "priceSyncNoAssets": "No assets available to sync",
+  "priceSyncAppliedToForm": "Filled {count} asset prices into the form (review before saving)",
+  "@priceSyncAppliedToForm": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncClose": "Close"
 }

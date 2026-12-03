@@ -1225,6 +1225,186 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ข้าม lot ซ้ำ: {count}'**
   String importInvestDuplicateSkipped(int count);
+
+  /// No description provided for @syncMarketPrices.
+  ///
+  /// In th, this message translates to:
+  /// **'ซิงก์ราคาล่าสุด'**
+  String get syncMarketPrices;
+
+  /// No description provided for @syncingMarketPrices.
+  ///
+  /// In th, this message translates to:
+  /// **'กำลังซิงก์ราคาตลาด...'**
+  String get syncingMarketPrices;
+
+  /// No description provided for @fetchCurrentPricesAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'ดึงราคาปัจจุบันอัตโนมัติ'**
+  String get fetchCurrentPricesAuto;
+
+  /// No description provided for @priceSyncSummaryTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สรุปผลการซิงก์ราคาตลาด'**
+  String get priceSyncSummaryTitle;
+
+  /// No description provided for @priceSyncFxRateLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'อัตราแลกเปลี่ยน USD/THB ล่าสุด'**
+  String get priceSyncFxRateLabel;
+
+  /// No description provided for @priceSyncUpdatedCount.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดตสำเร็จ {count} รายการ'**
+  String priceSyncUpdatedCount(int count);
+
+  /// No description provided for @priceSyncSkippedCount.
+  ///
+  /// In th, this message translates to:
+  /// **'ข้าม {count} รายการ'**
+  String priceSyncSkippedCount(int count);
+
+  /// No description provided for @priceSyncFailedCount.
+  ///
+  /// In th, this message translates to:
+  /// **'ดึงไม่สำเร็จ {count} รายการ'**
+  String priceSyncFailedCount(int count);
+
+  /// No description provided for @priceSyncStatusUpdated.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดตแล้ว'**
+  String get priceSyncStatusUpdated;
+
+  /// No description provided for @priceSyncStatusSkipped.
+  ///
+  /// In th, this message translates to:
+  /// **'ข้าม'**
+  String get priceSyncStatusSkipped;
+
+  /// No description provided for @priceSyncStatusFailed.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่สำเร็จ'**
+  String get priceSyncStatusFailed;
+
+  /// No description provided for @priceSyncReasonMutualFundPhaseB.
+  ///
+  /// In th, this message translates to:
+  /// **'กองทุนรวมไทย (รองรับใน Phase B — กรอกมือได้)'**
+  String get priceSyncReasonMutualFundPhaseB;
+
+  /// No description provided for @priceSyncReasonBondManual.
+  ///
+  /// In th, this message translates to:
+  /// **'พันธบัตร/หุ้นกู้ (คงราคาหน้าตั๋ว)'**
+  String get priceSyncReasonBondManual;
+
+  /// No description provided for @priceSyncReasonManualMode.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่าเป็นกรอกมือ'**
+  String get priceSyncReasonManualMode;
+
+  /// No description provided for @priceSyncReasonWebProxyNeeded.
+  ///
+  /// In th, this message translates to:
+  /// **'บน Web App ต้องติดตั้งตัวกลาง Supabase Edge Function ก่อนจึงจะดึงราคาหุ้นได้'**
+  String get priceSyncReasonWebProxyNeeded;
+
+  /// No description provided for @priceSyncReasonFetchError.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่สามารถเชื่อมต่อแหล่งข้อมูลได้ชั่วคราว'**
+  String get priceSyncReasonFetchError;
+
+  /// No description provided for @priceSyncSectionTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'การซิงก์ราคาอัตโนมัติ (Price Sync)'**
+  String get priceSyncSectionTitle;
+
+  /// No description provided for @priceSyncModeLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'แหล่งดึงราคา'**
+  String get priceSyncModeLabel;
+
+  /// No description provided for @priceSyncSymbolLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'รหัสอ้างอิงเสริม (ไม่บังคับ)'**
+  String get priceSyncSymbolLabel;
+
+  /// No description provided for @priceSyncSymbolHint.
+  ///
+  /// In th, this message translates to:
+  /// **'เช่น NVDA, PTT.BK, GC=F, BTCUSDT'**
+  String get priceSyncSymbolHint;
+
+  /// No description provided for @priceSyncModeAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'อัตโนมัติ (แนะนำ)'**
+  String get priceSyncModeAuto;
+
+  /// No description provided for @priceSyncModeYahoo.
+  ///
+  /// In th, this message translates to:
+  /// **'Yahoo Finance (หุ้น/ETF)'**
+  String get priceSyncModeYahoo;
+
+  /// No description provided for @priceSyncModeGoldSpotUsd.
+  ///
+  /// In th, this message translates to:
+  /// **'ทองคำโลก 99.99% (USD/oz)'**
+  String get priceSyncModeGoldSpotUsd;
+
+  /// No description provided for @priceSyncModeGoldTh965.
+  ///
+  /// In th, this message translates to:
+  /// **'ทองคำแท่งไทย 96.5% (บาทละ)'**
+  String get priceSyncModeGoldTh965;
+
+  /// No description provided for @priceSyncModeBinance.
+  ///
+  /// In th, this message translates to:
+  /// **'Binance (คริปโต USDT)'**
+  String get priceSyncModeBinance;
+
+  /// No description provided for @priceSyncModeManual.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่ซิงก์ (กรอกมือเท่านั้น)'**
+  String get priceSyncModeManual;
+
+  /// No description provided for @priceSyncFxFetchFailed.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่สามารถดึงอัตราแลกเปลี่ยนได้ ใช้ค่าเดิม'**
+  String get priceSyncFxFetchFailed;
+
+  /// No description provided for @priceSyncNoAssets.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีสินทรัพย์ให้ซิงก์ราคา'**
+  String get priceSyncNoAssets;
+
+  /// No description provided for @priceSyncAppliedToForm.
+  ///
+  /// In th, this message translates to:
+  /// **'เติมราคาตลาดลงฟอร์มแล้ว {count} รายการ (ตรวจทานก่อนกดบันทึก)'**
+  String priceSyncAppliedToForm(int count);
+
+  /// No description provided for @priceSyncClose.
+  ///
+  /// In th, this message translates to:
+  /// **'ปิด'**
+  String get priceSyncClose;
 }
 
 class _AppLocalizationsDelegate

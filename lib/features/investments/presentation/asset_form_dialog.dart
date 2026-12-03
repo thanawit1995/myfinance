@@ -8,6 +8,8 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../domain/market_price_config.dart';
 
 class AssetFormDialog extends ConsumerStatefulWidget {
   final Asset? assetToEdit;
@@ -47,6 +49,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   late TextEditingController _marketController;
   late TextEditingController _noteController;
   late TextEditingController _couponRateController;
+  late TextEditingController _priceSyncSymbolController;
 
   String _selectedAssetType = 'thai_stock';
   String _selectedCurrency = 'THB';
@@ -55,6 +58,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   DateTime? _maturityDate;
   String _couponFrequency = 'semi_annually';
   String? _selectedIcon;
+  PriceSyncMode _priceSyncMode = PriceSyncMode.auto;
 
   List<Account> _accounts = [];
   List<InvestmentPortfolio> _portfolios = [];
@@ -79,6 +83,9 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     _marketController = TextEditingController(text: a?.market ?? '');
     _noteController = TextEditingController(text: a?.note ?? '');
     _couponRateController = TextEditingController();
+    final syncConfig = AssetPriceSyncConfig.fromExtraDetailsJson(a?.extraDetailsJson);
+    _priceSyncMode = syncConfig.mode;
+    _priceSyncSymbolController = TextEditingController(text: syncConfig.customSymbol ?? '');
 
     if (a != null) {
       _selectedAssetType = a.assetType;
@@ -138,6 +145,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     _marketController.dispose();
     _noteController.dispose();
     _couponRateController.dispose();
+    _priceSyncSymbolController.dispose();
     super.dispose();
   }
 
@@ -151,14 +159,22 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     }
 
     final now = DateTime.now();
-    String? extraJson;
+    String? baseExtraJson;
     if (_selectedAssetType == 'bond') {
-      extraJson = jsonEncode({
+      baseExtraJson = jsonEncode({
         'couponRate': _couponRateController.text.trim(),
         'maturityDate': _maturityDate?.toIso8601String(),
         'frequency': _couponFrequency,
       });
     }
+    final customSyncSymbol = _priceSyncSymbolController.text.trim().toUpperCase();
+    final extraJson = AssetPriceSyncConfig.mergeIntoExtraDetailsJson(
+      baseExtraJson,
+      AssetPriceSyncConfig(
+        mode: _priceSyncMode,
+        customSymbol: customSyncSymbol.isEmpty ? null : customSyncSymbol,
+      ),
+    );
 
     final invDao = ref.read(investmentsDaoProvider);
 
@@ -434,7 +450,84 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                   const SizedBox(height: 12),
                 ],
 
-                // 6. Note
+                // 6. Auto Price Sync Settings
+                Builder(
+                  builder: (context) {
+                    final l10n = AppLocalizations.of(context)!;
+                    String modeLabel(PriceSyncMode mode) {
+                      switch (mode) {
+                        case PriceSyncMode.auto:
+                          return l10n.priceSyncModeAuto;
+                        case PriceSyncMode.yahoo:
+                          return l10n.priceSyncModeYahoo;
+                        case PriceSyncMode.goldSpotUsd:
+                          return l10n.priceSyncModeGoldSpotUsd;
+                        case PriceSyncMode.goldTh965:
+                          return l10n.priceSyncModeGoldTh965;
+                        case PriceSyncMode.binance:
+                          return l10n.priceSyncModeBinance;
+                        case PriceSyncMode.manual:
+                          return l10n.priceSyncModeManual;
+                      }
+                    }
+
+                    final showCustomSymbol = _priceSyncMode == PriceSyncMode.auto ||
+                        _priceSyncMode == PriceSyncMode.yahoo ||
+                        _priceSyncMode == PriceSyncMode.binance;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          l10n.priceSyncSectionTitle,
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<PriceSyncMode>(
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: l10n.priceSyncModeLabel,
+                            border: const OutlineInputBorder(),
+                          ),
+                          initialValue: _priceSyncMode,
+                          items: PriceSyncMode.values
+                              .map(
+                                (m) => DropdownMenuItem<PriceSyncMode>(
+                                  value: m,
+                                  child: Text(
+                                    modeLabel(m),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _priceSyncMode = val);
+                            }
+                          },
+                        ),
+                        if (showCustomSymbol) ...[
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _priceSyncSymbolController,
+                            textCapitalization: TextCapitalization.characters,
+                            decoration: InputDecoration(
+                              labelText: l10n.priceSyncSymbolLabel,
+                              hintText: l10n.priceSyncSymbolHint,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+
+                // 7. Note
                 TextFormField(
                   controller: _noteController,
                   decoration: const InputDecoration(

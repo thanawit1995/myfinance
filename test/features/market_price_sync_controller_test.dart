@@ -1,0 +1,256 @@
+import 'dart:convert';
+import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:myfinance/core/database/app_database.dart';
+import 'package:myfinance/core/database/connection/connection.dart';
+import 'package:myfinance/features/investments/data/market_price_service.dart';
+import 'package:myfinance/features/investments/data/market_price_sync_controller.dart';
+import 'package:myfinance/features/investments/domain/market_price_models.dart';
+
+void main() {
+  late AppDatabase db;
+  late String accountId;
+
+  setUp(() async {
+    db = AppDatabase.forTesting(inMemoryConnection());
+    final accs = await db.accountsDao.getActiveAccounts();
+    accountId = accs.first.id;
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  MockClient buildMockMarketClient({
+    String fxRate = '34.123456',
+    double nvdaPrice = 155.50,
+    double pttPrice = 38.25,
+    double goldPrice = 3650.75,
+  }) {
+    return MockClient((request) async {
+      if (request.url.host == 'api.frankfurter.app') {
+        return http.Response(
+          jsonEncode({
+            'amount': 1.0,
+            'base': 'USD',
+            'date': '2026-12-03',
+            'rates': {'THB': fxRate},
+          }),
+          200,
+        );
+      }
+      if (request.url.host == 'query1.finance.yahoo.com') {
+        if (request.url.path.endsWith('/NVDA')) {
+          return http.Response(
+            jsonEncode({
+              'chart': {
+                'result': [
+                  {
+                    'meta': {'symbol': 'NVDA', 'currency': 'USD', 'regularMarketPrice': nvdaPrice},
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }
+        if (request.url.path.endsWith('/PTT.BK')) {
+          return http.Response(
+            jsonEncode({
+              'chart': {
+                'result': [
+                  {
+                    'meta': {'symbol': 'PTT.BK', 'currency': 'THB', 'regularMarketPrice': pttPrice},
+                  },
+                ],
+              },
+            }),
+            200,
+          );
+        }
+      }
+      if (request.url.host == 'api.gold-api.com') {
+        return http.Response(
+          jsonEncode({
+            'symbol': 'XAU',
+            'currency': 'USD',
+            'price': goldPrice,
+          }),
+          200,
+        );
+      }
+      return http.Response('Unhandled ${request.url}', 404);
+    });
+  }
+
+  Future<void> seedSamplePortfolio() async {
+    final now = DateTime(2026, 12, 3);
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-nvda',
+        symbol: 'NVDA',
+        name: 'NVIDIA Corp',
+        assetType: 'foreign_stock',
+        currencyCode: 'USD',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    // Historical buy lot with locked historical FX 36.50
+    await db.investmentsDao.recordBuyTrade(
+      assetId: 'asset-nvda',
+      accountId: accountId,
+      tradeDate: DateTime(2025, 1, 30),
+      quantity: Decimal.parse('2'),
+      priceOriginalSatang: 12000,
+      pricePerUnitOriginal: Decimal.parse('120.00'),
+      currencyCode: 'USD',
+      fxRate: Decimal.parse('36.50'),
+      feeThbSatang: 0,
+    );
+
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-ptt',
+        symbol: 'PTT',
+        name: 'PTT PCL',
+        assetType: 'thai_stock',
+        currencyCode: 'THB',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-gold',
+        symbol: 'MST-GOLD 99.99%',
+        name: 'MST Gold 99.99%',
+        assetType: 'gold',
+        currencyCode: 'USD',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-fund',
+        symbol: 'K-SET50',
+        name: 'K-SET50 Fund',
+        assetType: 'mutual_fund',
+        currencyCode: 'THB',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-bond',
+        symbol: 'GOV-2030',
+        name: 'Thai Gov Bond',
+        assetType: 'bond',
+        currencyCode: 'THB',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  test('syncAllAssets persists FX & prices without touching historical FIFO lots or duplicating daily rows', () async {
+    await seedSamplePortfolio();
+
+    final service = MarketPriceService(
+      httpClient: buildMockMarketClient(),
+      isWebOverride: false,
+    );
+    final controller = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service,
+      clock: () => DateTime(2026, 12, 3, 14, 30),
+      yahooRequestDelay: Duration.zero,
+    );
+
+    final report1 = await controller.syncAllAssets(persistToDb: true, forceRefresh: true);
+    expect(report1.fxQuote, isNotNull);
+    expect(report1.fxQuote!.rate, Decimal.parse('34.123456'));
+    expect(report1.updatedCount, 3);
+    expect(report1.skippedCount, 2);
+    expect(report1.failedCount, 0);
+
+    // Verify mutual fund and bond were skipped with expected reasons
+    final fundResult = report1.results.firstWhere((r) => r.asset.id == 'asset-fund');
+    final bondResult = report1.results.firstWhere((r) => r.asset.id == 'asset-bond');
+    expect(fundResult.reasonCode, PriceSyncReasonCode.mutualFundPhaseB);
+    expect(bondResult.reasonCode, PriceSyncReasonCode.bondManual);
+
+    // Verify latest price & FX persisted accurately
+    final latestNvda = await db.investmentsDao.getLatestPriceForAsset('asset-nvda');
+    expect(latestNvda, isNotNull);
+    expect(Decimal.parse(latestNvda!.marketPriceOriginal!), Decimal.parse('155.5'));
+    expect(latestNvda.marketPriceOriginalSatang, 15550);
+    expect(await db.investmentsDao.getLatestUsdFxRate(), Decimal.parse('34.123456'));
+
+    // Verify historical buy lot is 100% untouched
+    final lots = await (db.select(db.investmentLots)..where((l) => l.assetId.equals('asset-nvda'))).get();
+    expect(lots.length, 1);
+    expect(lots.first.fxRate, '36.5');
+    expect(lots.first.costPerUnitOriginalSatang, 12000);
+    expect(lots.first.totalCostThbSatang, 876000); // 2 * 120 * 36.50 * 100
+
+    // Run a second sync on the SAME calendar day with updated prices -> no duplicate rows!
+    final service2 = MarketPriceService(
+      httpClient: buildMockMarketClient(fxRate: '34.250000', nvdaPrice: 158.00),
+      isWebOverride: false,
+    );
+    final controller2 = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service2,
+      clock: () => DateTime(2026, 12, 3, 18, 45),
+      yahooRequestDelay: Duration.zero,
+    );
+    final report2 = await controller2.syncAllAssets(persistToDb: true, forceRefresh: true);
+    expect(report2.updatedCount, 3);
+
+    final nvdaItem2 = report2.results.firstWhere((r) => r.asset.id == 'asset-nvda');
+    expect(nvdaItem2.previousPriceOriginal, Decimal.parse('155.5'));
+    expect(nvdaItem2.newPriceOriginal, Decimal.parse('158'));
+
+    final nvdaPrices = await (db.select(db.assetPrices)
+          ..where((p) => p.assetId.equals('asset-nvda') & p.deletedAt.isNull()))
+        .get();
+    expect(nvdaPrices.length, 1);
+
+    final dec3FxRows = await (db.select(db.fxRates)
+          ..where((f) =>
+              f.effectiveDate.equals(DateTime(2026, 12, 3)) &
+              f.deletedAt.isNull()))
+        .get();
+    expect(dec3FxRows.length, 1);
+    expect(dec3FxRows.first.rate, '34.250000');
+  });
+
+  test('syncAllAssets with persistToDb=false returns quotes without writing to DB', () async {
+    await seedSamplePortfolio();
+
+    final service = MarketPriceService(
+      httpClient: buildMockMarketClient(),
+      isWebOverride: false,
+    );
+    final controller = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service,
+      yahooRequestDelay: Duration.zero,
+    );
+
+    final report = await controller.syncAllAssets(persistToDb: false, forceRefresh: true);
+    expect(report.updatedCount, 3);
+    expect(await db.investmentsDao.getLatestPriceForAsset('asset-nvda'), isNull);
+  });
+}

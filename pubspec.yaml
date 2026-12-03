@@ -78,6 +78,9 @@ dependencies:
   # Cloud Sync & Auth
   supabase_flutter: ^2.9.0
   connectivity_plus: ^6.1.4
+
+  # Network / Market Prices
+  http: ^1.2.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

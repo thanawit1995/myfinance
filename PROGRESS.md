@@ -1,6 +1,25 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 28 พฤศจิกายน 2026 (แก้ไขบั๊กการล้างรายการ Recurring ซ้ำข้ามเครื่อง และคุ้มครองรายการ Manual)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase A: ระบบซิงก์อัตราแลกเปลี่ยน USD/THB และราคาตลาดปัจจุบันฟรี 0 บาท)
+
+- [x] **Investment Market Price & FX Rate Auto-Sync — Phase A (3 ธ.ค. 2026)**:
+  - **1. ระบบตั้งค่าและจับคู่แหล่งราคาฟรีอัตโนมัติ (`market_price_config.dart`, `market_price_models.dart`)**:
+    - รองรับการดึง **อัตราแลกเปลี่ยน `USD/THB`** (Frankfurter ECB + สำรอง ExchangeRate-API), **หุ้นต่างประเทศ/ETF & หุ้นไทย `.BK`** (Yahoo Finance v8), **ทองคำโลก 99.99% USD/oz** (Gold-API + สำรอง Yahoo `GC=F`), **ทองแท่งไทย 96.5% ราคารับซื้อ** (`api.chnwt.dev` + สำรอง `ราคาทองไทย.com`) และ **คริปโตเคอร์เรนซี** (Binance Public API) แบบฟรี 0 บาท ไม่ต้องใช้ API Key
+    - ข้ามกองทุนรวมไทย (`mutual_fund` — รอ Phase B ผ่าน SEC Open API) และพันธบัตร (`bond`) อย่างสุภาพโดยคงราคาเดิมไว้
+    - จัดเก็บการตั้งค่าโหมดซิงก์ (`priceSyncMode`) และรหัสอ้างอิงเสริม (`priceSyncSymbol`) ลงใน `extraDetailsJson` โดยไม่แก้ Schema ฐานข้อมูลและคงข้อมูลพันธบัตรเดิมไว้ครบถ้วน
+  - **2. ตัวดึงราคาและตัวประสานงานลงฐานข้อมูล (`market_price_service.dart`, `market_price_sync_controller.dart`, `investments_dao.dart`)**:
+    - เพิ่ม Cache ในหน่วยความจำ 5 นาทีเพื่อลดการยิง API ซ้ำซ้อน
+    - เพิ่ม `InvestmentsDao.recordFxRate()` และปรับการบันทึก `fx_rates` ให้จัดรูปทศนิยม 6 ตำแหน่งสม่ำเสมอ ไม่ซ้ำแถวภายในวันเดียวกัน และ **ไม่แก้ไข** ต้นทุนหรือเรตย้อนหลังใน `investment_lots` / FIFO
+  - **3. ตัวกลางสำหรับ Web App (`supabase/functions/market-price-proxy/index.ts`)**:
+    - สร้าง Supabase Edge Function Proxy เพื่อช่วยให้ Web App (GitHub Pages) ดึงราคาหุ้นจาก Yahoo Finance ได้โดยไม่ติดข้อจำกัด CORS ของเบราว์เซอร์
+  - **4. ปรับปรุงหน้าจอและการรองรับ 2 ภาษา (`portfolio_screen.dart`, `monthly_valuation_screen.dart`, `asset_form_dialog.dart`, `price_sync_summary_sheet.dart`, `app_th.arb`, `app_en.arb`)**:
+    - เพิ่มปุ่ม **"ซิงก์ราคาล่าสุด"** บนหน้าพอร์ตการลงทุน พร้อม BottomSheet สรุปผลแบบแบ่งกลุ่มสีอ่านชัดเจนทั้งธีม VAULT/Lumi โหมดกลางวันและกลางคืน
+    - เพิ่มปุ่ม **"ดึงราคาปัจจุบันอัตโนมัติ"** ในหน้าอัปเดตราคาตลาดประจำเดือน เพื่อเติมค่าเงินและราคาตลาดลงในช่องกรอกให้ตรวจทานก่อนบันทึก
+    - เพิ่มส่วนตั้งค่าแหล่งซิงก์ราคาและรหัสอ้างอิงในหน้าเพิ่ม/แก้ไขสินทรัพย์
+  - **5. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Tests ใน `test/features/market_price_config_test.dart`, `test/features/market_price_service_test.dart` และ `test/features/market_price_sync_controller_test.dart`
+    - `flutter test`: **275/275 tests passed (100%)**
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
 
 - [x] **Recurring Cross-Device Deduplication & Manual Entry Protection Fix (28 พ.ย. 2026)**:
   - **1. แก้ไข `deduplicateTransactions()` ให้รู้จักรายการ Recurring ทุกสถานะ (`lib/core/database/daos/transactions_dao.dart`)**:

@@ -1,0 +1,355 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../domain/market_price_models.dart';
+
+/// Modal bottom sheet summarizing the results of a market price & FX sync run.
+class PriceSyncSummarySheet extends StatelessWidget {
+  final PortfolioPriceSyncReport report;
+
+  const PriceSyncSummarySheet({
+    super.key,
+    required this.report,
+  });
+
+  static Future<void> show(BuildContext context, PortfolioPriceSyncReport report) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => PriceSyncSummarySheet(report: report),
+    );
+  }
+
+  String _formatDecimalPrice(Decimal? value, String currencyCode) {
+    if (value == null) return '-';
+    final rounded = value.round(scale: 4);
+    final str = rounded.toString();
+    final symbol = currencyCode == 'USD' ? '\$' : '฿';
+    return '$symbol$str';
+  }
+
+  String _reasonText(AppLocalizations l10n, PriceSyncItemResult item) {
+    switch (item.reasonCode) {
+      case PriceSyncReasonCode.mutualFundPhaseB:
+        return l10n.priceSyncReasonMutualFundPhaseB;
+      case PriceSyncReasonCode.bondManual:
+        return l10n.priceSyncReasonBondManual;
+      case PriceSyncReasonCode.manualMode:
+        return l10n.priceSyncReasonManualMode;
+      case PriceSyncReasonCode.webProxyNeeded:
+        return l10n.priceSyncReasonWebProxyNeeded;
+      case PriceSyncReasonCode.fetchError:
+        return item.errorDetail != null && item.errorDetail!.isNotEmpty
+            ? '${l10n.priceSyncReasonFetchError} (${item.errorDetail})'
+            : l10n.priceSyncReasonFetchError;
+      case PriceSyncReasonCode.none:
+        return item.sourceName ?? '';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final updatedBg = isDark ? const Color(0xFF143D29) : const Color(0xFFE6F6EC);
+    final updatedFg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF136F3D);
+
+    final skippedBg = isDark ? const Color(0xFF3A2E14) : const Color(0xFFFFF4DE);
+    final skippedFg = isDark ? const Color(0xFFFCD34D) : const Color(0xFF925800);
+
+    final failedBg = isDark ? const Color(0xFF471C1F) : const Color(0xFFFDECEC);
+    final failedFg = isDark ? const Color(0xFFFCA5A5) : const Color(0xFFB42318);
+
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 600,
+          maxHeight: MediaQuery.of(context).size.height * 0.85,
+        ),
+        child: Material(
+          color: colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Icon(Icons.sync_rounded, color: colorScheme.primary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          l10n.priceSyncSummaryTitle,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            height: 1.3,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // FX Card
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colorScheme.outlineVariant),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          report.fxQuote != null ? Icons.currency_exchange_rounded : Icons.warning_amber_rounded,
+                          color: report.fxQuote != null ? colorScheme.primary : skippedFg,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                l10n.priceSyncFxRateLabel,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  height: 1.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                report.fxQuote != null
+                                    ? '1 USD = ${report.fxQuote!.rate.round(scale: 6)} THB (${report.fxQuote!.sourceName})'
+                                    : l10n.priceSyncFxFetchFailed,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Status count chips
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _SummaryBadge(
+                        label: l10n.priceSyncUpdatedCount(report.updatedCount),
+                        backgroundColor: updatedBg,
+                        foregroundColor: updatedFg,
+                      ),
+                      if (report.skippedCount > 0)
+                        _SummaryBadge(
+                          label: l10n.priceSyncSkippedCount(report.skippedCount),
+                          backgroundColor: skippedBg,
+                          foregroundColor: skippedFg,
+                        ),
+                      if (report.failedCount > 0)
+                        _SummaryBadge(
+                          label: l10n.priceSyncFailedCount(report.failedCount),
+                          backgroundColor: failedBg,
+                          foregroundColor: failedFg,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Items list
+                  if (report.results.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Center(
+                        child: Text(
+                          l10n.priceSyncNoAssets,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: report.results.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (ctx, index) {
+                          final item = report.results[index];
+                          final Color chipBg;
+                          final Color chipFg;
+                          final String chipLabel;
+
+                          switch (item.status) {
+                            case PriceSyncItemStatus.updated:
+                              chipBg = updatedBg;
+                              chipFg = updatedFg;
+                              chipLabel = l10n.priceSyncStatusUpdated;
+                            case PriceSyncItemStatus.skipped:
+                              chipBg = skippedBg;
+                              chipFg = skippedFg;
+                              chipLabel = l10n.priceSyncStatusSkipped;
+                            case PriceSyncItemStatus.failed:
+                              chipBg = failedBg;
+                              chipFg = failedFg;
+                              chipLabel = l10n.priceSyncStatusFailed;
+                          }
+
+                          return Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerLow,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: colorScheme.outlineVariant),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${item.asset.symbol} · ${item.asset.name}',
+                                        style: theme.textTheme.bodyMedium?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          height: 1.3,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: chipBg,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        chipLabel,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: chipFg,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                if (item.status == PriceSyncItemStatus.updated) ...[
+                                  Text(
+                                    item.previousPriceOriginal != null
+                                        ? '${_formatDecimalPrice(item.previousPriceOriginal, item.currencyCode)} → ${_formatDecimalPrice(item.newPriceOriginal, item.currencyCode)}'
+                                        : _formatDecimalPrice(item.newPriceOriginal, item.currencyCode),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: updatedFg,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                  if (item.sourceName != null && item.sourceName!.isNotEmpty)
+                                    Text(
+                                      item.sourceName!,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                        height: 1.3,
+                                      ),
+                                    ),
+                                ] else
+                                  Text(
+                                    _reasonText(l10n, item),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(l10n.priceSyncClose),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryBadge extends StatelessWidget {
+  final String label;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  const _SummaryBadge({
+    required this.label,
+    required this.backgroundColor,
+    required this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+          color: foregroundColor,
+          height: 1.25,
+        ),
+      ),
+    );
+  }
+}

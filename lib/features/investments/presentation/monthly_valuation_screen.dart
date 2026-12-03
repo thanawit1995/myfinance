@@ -6,6 +6,9 @@ import 'package:intl/intl.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/investments_dao.dart';
 import '../../../../core/money/money.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../data/market_price_sync_controller.dart';
+import '../domain/market_price_models.dart';
 
 class MonthlyValuationScreen extends ConsumerStatefulWidget {
   const MonthlyValuationScreen({super.key});
@@ -25,6 +28,7 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
   late TextEditingController _usdFxController;
   final Map<String, TextEditingController> _priceControllers = {};
   bool _isSaving = false;
+  bool _isFetchingPrices = false;
 
   @override
   void initState() {
@@ -96,10 +100,54 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
     }
   }
 
+  Future<void> _fetchAutoPrices() async {
+    if (_isFetchingPrices || _isSaving) return;
+    setState(() => _isFetchingPrices = true);
+    try {
+      final report = await ref
+          .read(marketPriceSyncControllerProvider)
+          .syncAllAssets(persistToDb: false, forceRefresh: true);
+      if (!mounted) return;
+
+      if (report.fxQuote != null) {
+        _usdFxController.text = report.fxQuote!.rate.round(scale: 6).toStringAsFixed(6);
+      }
+
+      for (final item in report.results) {
+        if (item.status == PriceSyncItemStatus.updated && item.newPriceOriginal != null) {
+          final ctrl = _priceControllers[item.asset.id];
+          final formatted = item.newPriceOriginal!.round(scale: 6).toString();
+          if (ctrl != null) {
+            ctrl.text = formatted;
+          } else {
+            _priceControllers[item.asset.id] = TextEditingController(text: formatted);
+          }
+        }
+      }
+
+      setState(() {});
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.priceSyncAppliedToForm(report.updatedCount))),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${l10n.priceSyncReasonFetchError}: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingPrices = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final invDao = ref.watch(investmentsDaoProvider);
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
@@ -110,77 +158,96 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
           softWrap: true,
         ),
       ),
-      body: FutureBuilder<PortfolioSummary>(
-        future: invDao.getPortfolioSummary(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: SafeArea(
+        child: FutureBuilder<PortfolioSummary>(
+          future: invDao.getPortfolioSummary(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          final summary = snapshot.data;
-          final holdings = summary?.holdings ?? [];
+            final summary = snapshot.data;
+            final holdings = summary?.holdings ?? [];
 
-          if (holdings.isEmpty) {
-            return const Center(
-              child: Text('ยังไม่มีสินทรัพย์คงเหลือในพอร์ตที่ต้องประเมินราคา'),
-            );
-          }
-
-          // Initialize controllers for each holding if not already
-          for (final h in holdings) {
-            if (!_priceControllers.containsKey(h.asset.id)) {
-              final currentDec = h.currentPriceOriginal;
-              final currentDouble = h.currentPriceOriginalSatang / 100.0;
-              _priceControllers[h.asset.id] = TextEditingController(
-                text: currentDec != null
-                    ? currentDec.toString()
-                    : (currentDouble > 0 ? currentDouble.toStringAsFixed(2) : ''),
+            if (holdings.isEmpty) {
+              return const Center(
+                child: Text('ยังไม่มีสินทรัพย์คงเหลือในพอร์ตที่ต้องประเมินราคา'),
               );
             }
-          }
 
-          final hasUsdAsset = holdings.any((h) => h.asset.currencyCode == 'USD');
+            // Initialize controllers for each holding if not already
+            for (final h in holdings) {
+              if (!_priceControllers.containsKey(h.asset.id)) {
+                final currentDec = h.currentPriceOriginal;
+                final currentDouble = h.currentPriceOriginalSatang / 100.0;
+                _priceControllers[h.asset.id] = TextEditingController(
+                  text: currentDec != null
+                      ? currentDec.toString()
+                      : (currentDouble > 0 ? currentDouble.toStringAsFixed(2) : ''),
+                );
+              }
+            }
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // 1. Month Header & FX Rate
-              Card(
-                elevation: 0,
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          Text(
-                            'ประจำเดือน: ${DateFormat("MMMM yyyy", "th").format(_selectedMonth)}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            final hasUsdAsset = holdings.any((h) => h.asset.currencyCode == 'USD');
+
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // 1. Month Header & FX Rate
+                Card(
+                  elevation: 0,
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            Text(
+                              'ประจำเดือน: ${DateFormat("MMMM yyyy", "th").format(_selectedMonth)}',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            ),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.calendar_month, size: 18),
+                              label: const Text('เปลี่ยนเดือน'),
+                              onPressed: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _selectedMonth,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2030),
+                                );
+                                if (picked != null) {
+                                  setState(() => _selectedMonth = DateTime(picked.year, picked.month, 1));
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            icon: _isFetchingPrices
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.sync_rounded, size: 18),
+                            label: Text(
+                              _isFetchingPrices ? l10n.syncingMarketPrices : l10n.fetchCurrentPricesAuto,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: _isFetchingPrices || _isSaving ? null : _fetchAutoPrices,
                           ),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.calendar_month, size: 18),
-                            label: const Text('เปลี่ยนเดือน'),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _selectedMonth,
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2030),
-                              );
-                              if (picked != null) {
-                                setState(() => _selectedMonth = DateTime(picked.year, picked.month, 1));
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      if (hasUsdAsset) ...[
+                        ),
+                        if (hasUsdAsset) ...[
                         const Divider(height: 24),
                         Row(
                           children: [
@@ -289,10 +356,11 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
                 label: Text(_isSaving ? 'กำลังบันทึก...' : 'บันทึกราคาตลาดทั้งหมด (${holdings.length} รายการ)'),
                 onPressed: _isSaving ? null : () => _saveAll(holdings),
               ),
-              const SizedBox(height: 32),
-            ],
-          );
-        },
+                const SizedBox(height: 32),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -238,5 +238,55 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "syncMarketPrices": "ซิงก์ราคาล่าสุด",
+  "syncingMarketPrices": "กำลังซิงก์ราคาตลาด...",
+  "fetchCurrentPricesAuto": "ดึงราคาปัจจุบันอัตโนมัติ",
+  "priceSyncSummaryTitle": "สรุปผลการซิงก์ราคาตลาด",
+  "priceSyncFxRateLabel": "อัตราแลกเปลี่ยน USD/THB ล่าสุด",
+  "priceSyncUpdatedCount": "อัปเดตสำเร็จ {count} รายการ",
+  "@priceSyncUpdatedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncSkippedCount": "ข้าม {count} รายการ",
+  "@priceSyncSkippedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncFailedCount": "ดึงไม่สำเร็จ {count} รายการ",
+  "@priceSyncFailedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncStatusUpdated": "อัปเดตแล้ว",
+  "priceSyncStatusSkipped": "ข้าม",
+  "priceSyncStatusFailed": "ไม่สำเร็จ",
+  "priceSyncReasonMutualFundPhaseB": "กองทุนรวมไทย (รองรับใน Phase B — กรอกมือได้)",
+  "priceSyncReasonBondManual": "พันธบัตร/หุ้นกู้ (คงราคาหน้าตั๋ว)",
+  "priceSyncReasonManualMode": "ตั้งค่าเป็นกรอกมือ",
+  "priceSyncReasonWebProxyNeeded": "บน Web App ต้องติดตั้งตัวกลาง Supabase Edge Function ก่อนจึงจะดึงราคาหุ้นได้",
+  "priceSyncReasonFetchError": "ไม่สามารถเชื่อมต่อแหล่งข้อมูลได้ชั่วคราว",
+  "priceSyncSectionTitle": "การซิงก์ราคาอัตโนมัติ (Price Sync)",
+  "priceSyncModeLabel": "แหล่งดึงราคา",
+  "priceSyncSymbolLabel": "รหัสอ้างอิงเสริม (ไม่บังคับ)",
+  "priceSyncSymbolHint": "เช่น NVDA, PTT.BK, GC=F, BTCUSDT",
+  "priceSyncModeAuto": "อัตโนมัติ (แนะนำ)",
+  "priceSyncModeYahoo": "Yahoo Finance (หุ้น/ETF)",
+  "priceSyncModeGoldSpotUsd": "ทองคำโลก 99.99% (USD/oz)",
+  "priceSyncModeGoldTh965": "ทองคำแท่งไทย 96.5% (บาทละ)",
+  "priceSyncModeBinance": "Binance (คริปโต USDT)",
+  "priceSyncModeManual": "ไม่ซิงก์ (กรอกมือเท่านั้น)",
+  "priceSyncFxFetchFailed": "ไม่สามารถดึงอัตราแลกเปลี่ยนได้ ใช้ค่าเดิม",
+  "priceSyncNoAssets": "ยังไม่มีสินทรัพย์ให้ซิงก์ราคา",
+  "priceSyncAppliedToForm": "เติมราคาตลาดลงฟอร์มแล้ว {count} รายการ (ตรวจทานก่อนกดบันทึก)",
+  "@priceSyncAppliedToForm": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncClose": "ปิด"
 }

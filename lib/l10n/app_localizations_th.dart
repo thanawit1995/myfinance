@@ -612,4 +612,106 @@ class AppLocalizationsTh extends AppLocalizations {
   String importInvestDuplicateSkipped(int count) {
     return 'ข้าม lot ซ้ำ: $count';
   }
+
+  @override
+  String get syncMarketPrices => 'ซิงก์ราคาล่าสุด';
+
+  @override
+  String get syncingMarketPrices => 'กำลังซิงก์ราคาตลาด...';
+
+  @override
+  String get fetchCurrentPricesAuto => 'ดึงราคาปัจจุบันอัตโนมัติ';
+
+  @override
+  String get priceSyncSummaryTitle => 'สรุปผลการซิงก์ราคาตลาด';
+
+  @override
+  String get priceSyncFxRateLabel => 'อัตราแลกเปลี่ยน USD/THB ล่าสุด';
+
+  @override
+  String priceSyncUpdatedCount(int count) {
+    return 'อัปเดตสำเร็จ $count รายการ';
+  }
+
+  @override
+  String priceSyncSkippedCount(int count) {
+    return 'ข้าม $count รายการ';
+  }
+
+  @override
+  String priceSyncFailedCount(int count) {
+    return 'ดึงไม่สำเร็จ $count รายการ';
+  }
+
+  @override
+  String get priceSyncStatusUpdated => 'อัปเดตแล้ว';
+
+  @override
+  String get priceSyncStatusSkipped => 'ข้าม';
+
+  @override
+  String get priceSyncStatusFailed => 'ไม่สำเร็จ';
+
+  @override
+  String get priceSyncReasonMutualFundPhaseB =>
+      'กองทุนรวมไทย (รองรับใน Phase B — กรอกมือได้)';
+
+  @override
+  String get priceSyncReasonBondManual => 'พันธบัตร/หุ้นกู้ (คงราคาหน้าตั๋ว)';
+
+  @override
+  String get priceSyncReasonManualMode => 'ตั้งค่าเป็นกรอกมือ';
+
+  @override
+  String get priceSyncReasonWebProxyNeeded =>
+      'บน Web App ต้องติดตั้งตัวกลาง Supabase Edge Function ก่อนจึงจะดึงราคาหุ้นได้';
+
+  @override
+  String get priceSyncReasonFetchError =>
+      'ไม่สามารถเชื่อมต่อแหล่งข้อมูลได้ชั่วคราว';
+
+  @override
+  String get priceSyncSectionTitle => 'การซิงก์ราคาอัตโนมัติ (Price Sync)';
+
+  @override
+  String get priceSyncModeLabel => 'แหล่งดึงราคา';
+
+  @override
+  String get priceSyncSymbolLabel => 'รหัสอ้างอิงเสริม (ไม่บังคับ)';
+
+  @override
+  String get priceSyncSymbolHint => 'เช่น NVDA, PTT.BK, GC=F, BTCUSDT';
+
+  @override
+  String get priceSyncModeAuto => 'อัตโนมัติ (แนะนำ)';
+
+  @override
+  String get priceSyncModeYahoo => 'Yahoo Finance (หุ้น/ETF)';
+
+  @override
+  String get priceSyncModeGoldSpotUsd => 'ทองคำโลก 99.99% (USD/oz)';
+
+  @override
+  String get priceSyncModeGoldTh965 => 'ทองคำแท่งไทย 96.5% (บาทละ)';
+
+  @override
+  String get priceSyncModeBinance => 'Binance (คริปโต USDT)';
+
+  @override
+  String get priceSyncModeManual => 'ไม่ซิงก์ (กรอกมือเท่านั้น)';
+
+  @override
+  String get priceSyncFxFetchFailed =>
+      'ไม่สามารถดึงอัตราแลกเปลี่ยนได้ ใช้ค่าเดิม';
+
+  @override
+  String get priceSyncNoAssets => 'ยังไม่มีสินทรัพย์ให้ซิงก์ราคา';
+
+  @override
+  String priceSyncAppliedToForm(int count) {
+    return 'เติมราคาตลาดลงฟอร์มแล้ว $count รายการ (ตรวจทานก่อนกดบันทึก)';
+  }
+
+  @override
+  String get priceSyncClose => 'ปิด';
 }

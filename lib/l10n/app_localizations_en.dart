@@ -611,4 +611,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String importInvestDuplicateSkipped(int count) {
     return 'Skipped duplicates: $count';
   }
+
+  @override
+  String get syncMarketPrices => 'Sync Market Prices';
+
+  @override
+  String get syncingMarketPrices => 'Syncing market prices...';
+
+  @override
+  String get fetchCurrentPricesAuto => 'Fetch Current Prices Automatically';
+
+  @override
+  String get priceSyncSummaryTitle => 'Market Price Sync Summary';
+
+  @override
+  String get priceSyncFxRateLabel => 'Latest USD/THB Exchange Rate';
+
+  @override
+  String priceSyncUpdatedCount(int count) {
+    return 'Updated $count assets';
+  }
+
+  @override
+  String priceSyncSkippedCount(int count) {
+    return 'Skipped $count assets';
+  }
+
+  @override
+  String priceSyncFailedCount(int count) {
+    return 'Failed $count assets';
+  }
+
+  @override
+  String get priceSyncStatusUpdated => 'Updated';
+
+  @override
+  String get priceSyncStatusSkipped => 'Skipped';
+
+  @override
+  String get priceSyncStatusFailed => 'Failed';
+
+  @override
+  String get priceSyncReasonMutualFundPhaseB =>
+      'Thai mutual fund (coming in Phase B — manual entry)';
+
+  @override
+  String get priceSyncReasonBondManual => 'Bond (manual valuation)';
+
+  @override
+  String get priceSyncReasonManualMode => 'Set to manual entry';
+
+  @override
+  String get priceSyncReasonWebProxyNeeded =>
+      'Web App requires deploying the Supabase Edge Function proxy to fetch stocks';
+
+  @override
+  String get priceSyncReasonFetchError => 'Temporarily unable to fetch price';
+
+  @override
+  String get priceSyncSectionTitle => 'Auto Price Sync';
+
+  @override
+  String get priceSyncModeLabel => 'Price Source';
+
+  @override
+  String get priceSyncSymbolLabel => 'Custom Price Ticker (Optional)';
+
+  @override
+  String get priceSyncSymbolHint => 'e.g. NVDA, PTT.BK, GC=F, BTCUSDT';
+
+  @override
+  String get priceSyncModeAuto => 'Auto (Recommended)';
+
+  @override
+  String get priceSyncModeYahoo => 'Yahoo Finance (Stocks/ETFs)';
+
+  @override
+  String get priceSyncModeGoldSpotUsd => 'Spot Gold 99.99% (USD/oz)';
+
+  @override
+  String get priceSyncModeGoldTh965 => 'Thai Gold Bar 96.5% (THB/Baht)';
+
+  @override
+  String get priceSyncModeBinance => 'Binance (Crypto USDT)';
+
+  @override
+  String get priceSyncModeManual => 'Manual Only (No Auto Sync)';
+
+  @override
+  String get priceSyncFxFetchFailed =>
+      'Could not fetch FX rate; keeping existing rate';
+
+  @override
+  String get priceSyncNoAssets => 'No assets available to sync';
+
+  @override
+  String priceSyncAppliedToForm(int count) {
+    return 'Filled $count asset prices into the form (review before saving)';
+  }
+
+  @override
+  String get priceSyncClose => 'Close';
 }

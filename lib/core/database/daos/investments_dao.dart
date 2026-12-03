@@ -1111,6 +1111,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
 
     // Also sync USD FX rate into fx_rates table
     if (fxRate != Decimal.one) {
+      final formattedFxRate = fxRate.round(scale: 6).toStringAsFixed(6);
       final existingFx = await (select(fxRates)
             ..where((f) =>
                 f.baseCurrency.equals('USD') &
@@ -1123,7 +1124,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       if (existingFx.isNotEmpty) {
         await (update(fxRates)..where((f) => f.id.equals(existingFx.first.id))).write(
           FxRatesCompanion(
-            rate: Value(fxRate.toString()),
+            rate: Value(formattedFxRate),
             updatedAt: Value(now),
           ),
         );
@@ -1141,7 +1142,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
             id: _uuid.v4(),
             baseCurrency: 'USD',
             targetCurrency: 'THB',
-            rate: fxRate.toString(),
+            rate: formattedFxRate,
             effectiveDate: priceDate,
             note: const Value('อัปเดตจากราคาตลาดประจำเดือน'),
             createdAt: now,
@@ -1183,6 +1184,68 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       }
     }
     return Decimal.parse('35.000000');
+  }
+
+  /// Records or updates a daily FX rate in [fxRates] without duplicating rows for the same calendar day.
+  Future<void> recordFxRate({
+    required String baseCurrency,
+    String targetCurrency = 'THB',
+    required Decimal rate,
+    required DateTime effectiveDate,
+    String? note,
+  }) async {
+    if (rate <= Decimal.zero) return;
+
+    final now = DateTime.now();
+    final dayStart = DateTime(effectiveDate.year, effectiveDate.month, effectiveDate.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
+    final formattedRate = rate.round(scale: 6).toStringAsFixed(6);
+
+    final existingList = await (select(fxRates)
+          ..where((f) =>
+              f.baseCurrency.equals(baseCurrency) &
+              f.targetCurrency.equals(targetCurrency) &
+              f.effectiveDate.isBiggerOrEqualValue(dayStart) &
+              f.effectiveDate.isSmallerThanValue(dayEnd) &
+              f.deletedAt.isNull())
+          ..orderBy([
+            (f) => OrderingTerm.desc(f.updatedAt),
+            (f) => OrderingTerm.desc(f.createdAt),
+          ]))
+        .get();
+
+    if (existingList.isNotEmpty) {
+      final primary = existingList.first;
+      await (update(fxRates)..where((f) => f.id.equals(primary.id))).write(
+        FxRatesCompanion(
+          rate: Value(formattedRate),
+          effectiveDate: Value(dayStart),
+          note: note != null ? Value(note) : const Value.absent(),
+          updatedAt: Value(now),
+        ),
+      );
+      for (int i = 1; i < existingList.length; i++) {
+        await (update(fxRates)..where((f) => f.id.equals(existingList[i].id))).write(
+          FxRatesCompanion(
+            deletedAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    } else {
+      await into(fxRates).insert(
+        FxRatesCompanion.insert(
+          id: _uuid.v4(),
+          baseCurrency: baseCurrency,
+          targetCurrency: targetCurrency,
+          rate: formattedRate,
+          effectiveDate: dayStart,
+          note: Value(note ?? 'อัปเดตอัตราแลกเปลี่ยนอัตโนมัติ'),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
   }
 
   // -------------------------------------------------------------

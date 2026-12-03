@@ -31,32 +31,32 @@ class LumiTipCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: borderColor,
-              width: 1.0,
+              width: 0.8,
             ),
             boxShadow: [
               BoxShadow(
                 color: isDark
-                    ? Colors.black.withValues(alpha: 0.25)
-                    : (isWarning ? const Color(0x0DE64A63) : const Color(0x0DFF9800)),
-                blurRadius: 10,
+                    ? Colors.black.withValues(alpha: 0.16)
+                    : (isWarning ? const Color(0x0AE64A63) : const Color(0x0AFF9800)),
+                blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
             ],
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // Momo cat mascot avatar
-              const LumiMascotAvatar(size: 44),
-              const SizedBox(width: 14),
+              const LumiMascotAvatar(size: 34),
+              const SizedBox(width: 10),
 
               // Advice content
               Expanded(

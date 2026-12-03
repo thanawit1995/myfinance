@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide TableUpdate;
@@ -19,6 +19,7 @@ enum SyncStatus { idle, syncing, offline, error }
 
 class SyncState {
   final SyncStatus status;
+  final bool isBackgroundSyncing;
   final DateTime? lastSyncAt;
   final String? errorMessage;
   final String? masterDeviceName;
@@ -26,6 +27,7 @@ class SyncState {
 
   const SyncState({
     this.status = SyncStatus.idle,
+    this.isBackgroundSyncing = false,
     this.lastSyncAt,
     this.errorMessage,
     this.masterDeviceName,
@@ -34,6 +36,7 @@ class SyncState {
 
   SyncState copyWith({
     SyncStatus? status,
+    bool? isBackgroundSyncing,
     DateTime? lastSyncAt,
     String? errorMessage,
     String? masterDeviceName,
@@ -41,6 +44,7 @@ class SyncState {
   }) =>
       SyncState(
         status: status ?? this.status,
+        isBackgroundSyncing: isBackgroundSyncing ?? this.isBackgroundSyncing,
         lastSyncAt: lastSyncAt ?? this.lastSyncAt,
         errorMessage: errorMessage ?? this.errorMessage,
         masterDeviceName: masterDeviceName ?? this.masterDeviceName,
@@ -63,11 +67,23 @@ class SyncService extends StateNotifier<SyncState> {
   StreamSubscription? _authSub;
   StreamSubscription? _dbUpdatesSub;
   Timer? _autoSyncDebounceTimer;
-  Timer? _periodicSyncTimer;
+  final Set<String> _pendingPushTables = <String>{};
+  DateTime? _lastPushAt;
   bool _isPerformingSync = false;
   DateTime? _lastSyncCompletedAt;
   DateTime? _lastResumeSyncTime;
   void Function()? onSyncCompleted;
+
+  /// คำนวณว่าหลังซิงค์เสร็จควรแจ้งเตือนหน้าจอให้โหลดข้อมูลใหม่หรือไม่
+  /// จะแจ้งเฉพาะกรณีมีข้อมูลใหม่จากเครื่องอื่นหรือรายการเปลี่ยนแปลงจริงในเครื่องเท่านั้น
+  @visibleForTesting
+  static bool shouldNotifyUiAfterSync({
+    required int pulledRows,
+    required int repairedRows,
+    required int dedupedRows,
+    required int postedRecurring,
+  }) =>
+      (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
 
   /// ตั้งค่าสถานะเปิด-ปิด Quick Startup Sync
   static Future<void> setQuickStartupSyncEnabled(bool enabled) async {
@@ -128,7 +144,7 @@ class SyncService extends StateNotifier<SyncState> {
         if (p.getBool(_prefForcePushNext) ?? false) {
           await forcePushLocalToCloud();
         } else if (p.getBool(_prefQuickStartupSyncEnabled) ?? true) {
-          await quickStartupSync();
+          await quickStartupSync(silent: true);
         }
       } else if (!online) {
         state = state.copyWith(status: SyncStatus.offline);
@@ -141,7 +157,7 @@ class SyncService extends StateNotifier<SyncState> {
         if (p.getBool(_prefForcePushNext) ?? false) {
           await forcePushLocalToCloud();
         } else if (p.getBool(_prefQuickStartupSyncEnabled) ?? true) {
-          await quickStartupSync();
+          await quickStartupSync(silent: true);
         }
       } else {
         state = const SyncState();
@@ -155,25 +171,15 @@ class SyncService extends StateNotifier<SyncState> {
       if (p.getBool(_prefForcePushNext) ?? false) {
         await forcePushLocalToCloud();
       } else if (p.getBool(_prefQuickStartupSyncEnabled) ?? true) {
-        await quickStartupSync();
+        await quickStartupSync(silent: true);
       }
     }
   }
 
   void _initAutoSync() {
-    // 1. Listen for local database modifications with 3-second debounce
+    // 1. Listen for local database modifications -> silent push-only with 4s debounce
+    //    No periodic polling timer while using the app to prevent unexpected screen refreshes.
     _dbUpdatesSub = _db.tableUpdates().listen(_onDatabaseChanged);
-
-    // 2. Periodic background delta sync every 2 minutes when app is active & logged in
-    _periodicSyncTimer = Timer.periodic(const Duration(minutes: 2), (timer) async {
-      if (_auth.isLoggedIn && !_isPerformingSync && state.status != SyncStatus.syncing) {
-        final p = await SharedPreferences.getInstance();
-        if (p.getBool(_prefQuickStartupSyncEnabled) ?? true) {
-          debugPrint('[Sync] Periodic background delta sync triggered.');
-          await quickStartupSync();
-        }
-      }
-    });
   }
 
   void _onDatabaseChanged(Set<TableUpdate> updates) {
@@ -186,7 +192,7 @@ class SyncService extends StateNotifier<SyncState> {
     }
 
     // Ignore tables that shouldn't trigger network sync
-    final relevantTableNames = {
+    const relevantTableNames = {
       'transactions',
       'categories',
       'accounts',
@@ -202,33 +208,106 @@ class SyncService extends StateNotifier<SyncState> {
       'credit_card_installments',
     };
 
-    final hasRelevant = updates.any((u) => relevantTableNames.contains(u.table));
-    if (!hasRelevant) return;
+    for (final u in updates) {
+      if (relevantTableNames.contains(u.table)) {
+        _pendingPushTables.add(u.table);
+      }
+    }
+    if (_pendingPushTables.isEmpty) return;
 
     _autoSyncDebounceTimer?.cancel();
-    _autoSyncDebounceTimer = Timer(const Duration(seconds: 3), () async {
-      if (!_auth.isLoggedIn || _isPerformingSync || state.status == SyncStatus.syncing) return;
-      debugPrint('[Sync] Auto-sync debounced trigger executing for: ${updates.map((u) => u.table).join(", ")}...');
-      await quickStartupSync();
+    _autoSyncDebounceTimer = Timer(const Duration(seconds: 4), () async {
+      final tablesToPush = Set<String>.from(_pendingPushTables);
+      _pendingPushTables.clear();
+      if (!_auth.isLoggedIn || _isPerformingSync || state.status == SyncStatus.syncing || tablesToPush.isEmpty) {
+        return;
+      }
+      debugPrint('[Sync] Silent push triggered for: ${tablesToPush.join(", ")}...');
+      await pushLocalChangesSilently(tablesToPush);
     });
   }
 
-  /// ดึงข้อมูลอัปเดตทันทีเมื่อกลับมาเปิดหน้าจอแอป (Throttle 45 วินาที)
+  /// ส่งเฉพาะข้อมูลที่เพิ่งแก้ไขในเครื่องขึ้นคลาวด์แบบเงียบๆ
+  /// ไม่ดึงข้อมูลซ้ำ ไม่โชว์ตัวหมุน และไม่สั่งรีเฟรชหน้าจอเพราะ UI ในเครื่องอัปเดตแล้ว
+  Future<void> pushLocalChangesSilently(Set<String> tablesToPush) async {
+    if (!_auth.isLoggedIn || tablesToPush.isEmpty) return;
+    if (state.status == SyncStatus.syncing || _isPerformingSync) return;
+
+    final userId = _auth.currentUser!.id;
+    // Use dedicated _lastPushAt so we never advance state.lastSyncAt (which tracks last full pull).
+    final pushSince = _lastPushAt ?? state.lastSyncAt ?? DateTime.now().subtract(const Duration(minutes: 5));
+
+    _isPerformingSync = true;
+    state = state.copyWith(isBackgroundSyncing: true);
+
+    try {
+      if (tablesToPush.contains('accounts')) {
+        await _syncAccounts(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('categories')) {
+        await _syncCategories(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('investment_portfolios')) {
+        await _syncInvestmentPortfolios(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('assets')) {
+        await _syncAssets(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('fx_rates')) {
+        await _syncFxRates(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('asset_prices')) {
+        await _syncAssetPrices(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('insurance_policies')) {
+        await _syncInsurance(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('liabilities')) {
+        await _syncLiabilities(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('budgets')) {
+        await _syncBudgets(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('recurring_rules')) {
+        await _syncRecurring(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('projects')) {
+        await _syncProjects(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('credit_card_installments')) {
+        await _syncCreditCardInstallments(userId, pushSince, pushOnly: true);
+      }
+      if (tablesToPush.contains('transactions')) {
+        await _syncTransactions(userId, pushSince, pushOnly: true);
+      }
+      _lastPushAt = DateTime.now();
+    } catch (e) {
+      debugPrint('[Sync] Silent push error: $e');
+    } finally {
+      _isPerformingSync = false;
+      _lastSyncCompletedAt = DateTime.now();
+      state = state.copyWith(isBackgroundSyncing: false);
+    }
+  }
+
+  /// ดึงข้อมูลอัปเดตเมื่อกลับมาเปิดหน้าจอแอปหลังพักไปเกิน 3 นาที (ทำแบบเงียบๆ)
   Future<void> syncOnAppResumed() async {
     final now = DateTime.now();
-    if (_lastResumeSyncTime != null && now.difference(_lastResumeSyncTime!) < const Duration(seconds: 45)) {
+    if (_lastResumeSyncTime != null && now.difference(_lastResumeSyncTime!) < const Duration(minutes: 3)) {
       return;
     }
     _lastResumeSyncTime = now;
     if (_auth.isLoggedIn && !_isPerformingSync && state.status != SyncStatus.syncing) {
-      debugPrint('[Sync] App resumed -> Triggering quick delta sync...');
-      await quickStartupSync();
+      final p = await SharedPreferences.getInstance();
+      if (!(p.getBool(_prefQuickStartupSyncEnabled) ?? true)) return;
+      debugPrint('[Sync] App resumed -> Triggering silent delta sync...');
+      await quickStartupSync(silent: true);
     }
   }
 
   /// ซิงค์ด่วนเมื่อเปิดแอป (Quick Startup Sync)
-  /// ซิงค์เฉพาะรายการที่มีการเปลี่ยนแปลงล่าสุด (Delta) อย่างรวดเร็ว ไม่รัน Loop ตรวจจับความซ้ำซ้อนทั้งฐานข้อมูล
-  Future<void> quickStartupSync() async {
+  /// ซิงค์เฉพาะรายการที่มีการเปลี่ยนแปลงล่าสุด (Delta) และสั่งรีเฟรชหน้าจอเฉพาะเมื่อมีข้อมูลใหม่จริง
+  Future<void> quickStartupSync({bool silent = true}) async {
     if (!_auth.isLoggedIn) return;
     if (state.status == SyncStatus.syncing || _isPerformingSync) return;
 
@@ -241,29 +320,37 @@ class SyncService extends StateNotifier<SyncState> {
     }
 
     _isPerformingSync = true;
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = silent
+        ? state.copyWith(isBackgroundSyncing: true, errorMessage: null)
+        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, errorMessage: null);
+
+    int pulledRows = 0;
+    int repairedRows = 0;
+    int dedupedRows = 0;
+    int postedRecurring = 0;
 
     try {
       // Purge any legacy historical settle transactions locally
       await _db.creditCardDao.purgeHistoricalSettlements();
 
-      // Delta sync for all tables
-      await _syncAccounts(userId, lastSync);
-      await _syncCategories(userId, lastSync);
-      await _syncInvestmentPortfolios(userId, lastSync);
-      await _syncAssets(userId, lastSync);
-      await _syncFxRates(userId, lastSync);
-      await _syncAssetPrices(userId, lastSync);
-      await _syncInsurance(userId, lastSync);
-      await _syncLiabilities(userId, lastSync);
-      await _syncBudgets(userId, lastSync);
-      await _syncRecurring(userId, lastSync);
-      await _syncProjects(userId, lastSync);
-      await _syncCreditCardInstallments(userId, lastSync);
-      await _syncTransactions(userId, lastSync);
+      // Delta sync for all tables and count remote changes actually pulled
+      pulledRows += await _syncAccounts(userId, lastSync);
+      pulledRows += await _syncCategories(userId, lastSync);
+      pulledRows += await _syncInvestmentPortfolios(userId, lastSync);
+      pulledRows += await _syncAssets(userId, lastSync);
+      pulledRows += await _syncFxRates(userId, lastSync);
+      pulledRows += await _syncAssetPrices(userId, lastSync);
+      pulledRows += await _syncInsurance(userId, lastSync);
+      pulledRows += await _syncLiabilities(userId, lastSync);
+      pulledRows += await _syncBudgets(userId, lastSync);
+      pulledRows += await _syncRecurring(userId, lastSync);
+      pulledRows += await _syncProjects(userId, lastSync);
+      pulledRows += await _syncCreditCardInstallments(userId, lastSync);
+      pulledRows += await _syncTransactions(userId, lastSync);
 
       // Repair erroneous recurring auto-posts and push soft-deletes to Supabase
       final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
+      repairedRows = repairedTxIds.length;
       if (_auth.isLoggedIn) {
         if (repairedTxIds.isNotEmpty) {
           const chunkSize = 150;
@@ -296,6 +383,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       // Auto-clean duplicates after pull to guarantee zero duplicate rows locally and on cloud
       final dupTxIds = await _db.transactionsDao.deduplicateTransactions();
+      dedupedRows = dupTxIds.length;
       if (dupTxIds.isNotEmpty && _auth.isLoggedIn) {
         const chunkSize = 150;
         for (var i = 0; i < dupTxIds.length; i += chunkSize) {
@@ -308,10 +396,11 @@ class SyncService extends StateNotifier<SyncState> {
 
       // Process due recurring rules after sync
       try {
-        await _db.recurringTransactionsDao.processDueRules();
+        postedRecurring = await _db.recurringTransactionsDao.processDueRules();
       } catch (_) {}
 
       final now = DateTime.now();
+      _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
 
@@ -321,18 +410,29 @@ class SyncService extends StateNotifier<SyncState> {
 
       state = state.copyWith(
         status: SyncStatus.idle,
+        isBackgroundSyncing: false,
         lastSyncAt: now,
         masterDeviceName: _getDeviceDisplayName(),
         totalSynced: txCount ?? 0,
       );
-      debugPrint('[Sync] Quick startup sync completed in background at $now.');
+      debugPrint('[Sync] Quick startup sync completed (pulled=$pulledRows, repaired=$repairedRows, deduped=$dedupedRows, posted=$postedRecurring) at $now.');
     } catch (e) {
       debugPrint('[Sync] Quick startup sync error: $e');
-      state = state.copyWith(status: SyncStatus.idle);
+      state = state.copyWith(status: SyncStatus.idle, isBackgroundSyncing: false);
     } finally {
       _isPerformingSync = false;
       _lastSyncCompletedAt = DateTime.now();
-      onSyncCompleted?.call();
+      if (state.isBackgroundSyncing) {
+        state = state.copyWith(isBackgroundSyncing: false);
+      }
+      if (shouldNotifyUiAfterSync(
+        pulledRows: pulledRows,
+        repairedRows: repairedRows,
+        dedupedRows: dedupedRows,
+        postedRecurring: postedRecurring,
+      )) {
+        onSyncCompleted?.call();
+      }
     }
   }
 
@@ -391,6 +491,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
 
       final now = DateTime.now();
+      _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
 
@@ -491,6 +592,7 @@ class SyncService extends StateNotifier<SyncState> {
       } catch (_) {}
 
       final now = DateTime.now();
+      _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
       await prefs.remove(_prefForcePushNext);
@@ -628,6 +730,7 @@ class SyncService extends StateNotifier<SyncState> {
       } catch (_) {}
 
       final now = DateTime.now();
+      _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
 
@@ -738,6 +841,7 @@ class SyncService extends StateNotifier<SyncState> {
           .getSingle();
 
       final now = DateTime.now();
+      _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
       state = state.copyWith(
@@ -887,7 +991,7 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 1. Accounts ────────────────────────────────────────────────────────────
 
-  Future<void> _syncAccounts(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncAccounts(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
     if (!pullOnly) {
       final q = _db.select(_db.accounts);
       if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
@@ -930,7 +1034,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     }
 
-    if (pushOnly) return;
+    if (pushOnly) return 0;
 
     var query = _supabase.from('accounts').select().eq('user_id', userId);
     if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
@@ -970,11 +1074,12 @@ class SyncService extends StateNotifier<SyncState> {
         }
       });
     }
+    return cloudRows.length;
   }
 
   // ─── 2. Categories ──────────────────────────────────────────────────────────
 
-  Future<void> _syncCategories(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncCategories(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
     if (!pullOnly) {
       final q = _db.select(_db.categories);
       if (lastSync != null) q.where((c) => c.updatedAt.isBiggerThanValue(lastSync));
@@ -1003,7 +1108,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     }
 
-    if (pushOnly) return;
+    if (pushOnly) return 0;
 
     var query = _supabase.from('categories').select().eq('user_id', userId);
     if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
@@ -1044,11 +1149,13 @@ class SyncService extends StateNotifier<SyncState> {
         }
       });
     }
+    return cloudRows.length;
   }
 
   // ─── 2.5 Investment Portfolios ──────────────────────────────────────────────
 
-  Future<void> _syncInvestmentPortfolios(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInvestmentPortfolios(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.investmentPortfolios);
@@ -1077,7 +1184,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       try {
         var query = _supabase.from('investment_portfolios').select().eq('user_id', userId);
@@ -1085,6 +1192,7 @@ class SyncService extends StateNotifier<SyncState> {
         final cloudRows = await query as List<dynamic>;
 
         if (cloudRows.isNotEmpty) {
+          pulled = cloudRows.length;
           await _db.batch((batch) {
             for (final r in cloudRows) {
               final row = r as Map<String, dynamic>;
@@ -1112,11 +1220,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] _syncInvestmentPortfolios error: $e');
     }
+    return pulled;
   }
 
   // ─── 3. Assets (Investments) ────────────────────────────────────────────────
 
-  Future<void> _syncAssets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncAssets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.assets);
@@ -1174,13 +1284,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('assets').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        pulled = cloudRows.length;
         final localAssets = await _db.select(_db.assets).get();
         final localIconMap = {for (final a in localAssets) a.id: a.icon};
         final localPortfolioMap = {for (final a in localAssets) a.id: a.portfolioId};
@@ -1221,16 +1332,18 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Assets sync info: $e');
     }
+    return pulled;
   }
 
   // ─── 3.5 FX Rates & Asset Prices ───────────────────────────────────────────
 
-  Future<void> _syncFxRates(
+  Future<int> _syncFxRates(
     String userId,
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
   }) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.fxRates);
@@ -1264,7 +1377,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       try {
         var query = _supabase.from('fx_rates').select().eq('user_id', userId);
@@ -1289,6 +1402,7 @@ class SyncService extends StateNotifier<SyncState> {
               final localUpdated = existingUpdatedMap[id];
               if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
 
+              pulled++;
               batch.insert(
                 _db.fxRates,
                 FxRatesCompanion(
@@ -1315,14 +1429,16 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] _syncFxRates error: $e');
     }
+    return pulled;
   }
 
-  Future<void> _syncAssetPrices(
+  Future<int> _syncAssetPrices(
     String userId,
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
   }) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.assetPrices);
@@ -1358,7 +1474,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       try {
         var query = _supabase.from('asset_prices').select().eq('user_id', userId);
@@ -1382,6 +1498,7 @@ class SyncService extends StateNotifier<SyncState> {
               final localUpdated = existingUpdatedMap[id];
               if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
 
+              pulled++;
               batch.insert(
                 _db.assetPrices,
                 AssetPricesCompanion(
@@ -1411,11 +1528,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] _syncAssetPrices error: $e');
     }
+    return pulled;
   }
 
   // ─── 4. Insurance Policies ──────────────────────────────────────────────────
 
-  Future<void> _syncInsurance(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInsurance(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.insurancePolicies);
@@ -1445,13 +1564,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('insurance_policies').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        pulled = cloudRows.length;
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
@@ -1482,11 +1602,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Insurance sync info: $e');
     }
+    return pulled;
   }
 
   // ─── 5. Liabilities (Debts) ─────────────────────────────────────────────────
 
-  Future<void> _syncLiabilities(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncLiabilities(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.liabilities);
@@ -1514,13 +1636,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('liabilities').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        pulled = cloudRows.length;
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
@@ -1549,11 +1672,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Liabilities sync info: $e');
     }
+    return pulled;
   }
 
   // ─── 6. Budgets ─────────────────────────────────────────────────────────────
 
-  Future<void> _syncBudgets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncBudgets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.budgets);
@@ -1574,13 +1699,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('budgets').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        pulled = cloudRows.length;
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
@@ -1603,6 +1729,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Budgets sync info: $e');
     }
+    return pulled;
   }
 
   // ─── 7. Recurring Rules ─────────────────────────────────────────────────────
@@ -1614,7 +1741,8 @@ class SyncService extends StateNotifier<SyncState> {
     return base.isEmpty ? '[dom:$dayOfMonth]' : '$base [dom:$dayOfMonth]';
   }
 
-  Future<void> _syncRecurring(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncRecurring(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.recurringRules);
@@ -1675,7 +1803,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('recurring_rules').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
@@ -1696,6 +1824,7 @@ class SyncService extends StateNotifier<SyncState> {
             if (local != null && !cloudUpdatedAt.isAfter(local.updatedAt)) {
               continue;
             }
+            pulled++;
 
             final freq = row['frequency'] as String? ?? (local?.frequency ?? 'monthly');
             int? dayOfMonth = row['day_of_month'] as int? ?? local?.dayOfMonth;
@@ -1775,11 +1904,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Recurring rules sync info: $e');
     }
+    return pulled;
   }
 
   // ─── 8. Projects ────────────────────────────────────────────────────────────
 
-  Future<void> _syncProjects(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncProjects(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.projects);
@@ -1803,7 +1934,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('projects').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
@@ -1814,6 +1945,7 @@ class SyncService extends StateNotifier<SyncState> {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
             if (row['id'] == '__cloud_vault_master_backup__') continue;
+            pulled++;
             batch.insert(
               _db.projects,
               ProjectsCompanion(
@@ -1839,11 +1971,13 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] _syncProjects info (cloud table may not be provisioned): $e');
     }
+    return pulled;
   }
 
   // ─── 9. Credit Card Installments ────────────────────────────────────────────
 
-  Future<void> _syncCreditCardInstallments(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncCreditCardInstallments(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+    int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.creditCardInstallments);
@@ -1869,13 +2003,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      if (pushOnly) return;
+      if (pushOnly) return 0;
 
       var query = _supabase.from('credit_card_installments').select().eq('user_id', userId);
       if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        pulled = cloudRows.length;
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
@@ -1902,11 +2037,12 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] _syncCreditCardInstallments info (cloud table may not be provisioned): $e');
     }
+    return pulled;
   }
 
   // ─── 10. Transactions ────────────────────────────────────────────────────────
 
-  Future<void> _syncTransactions(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncTransactions(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
     // 1. PUSH
     if (!pullOnly) {
       final q = _db.select(_db.transactions);
@@ -1923,9 +2059,10 @@ class SyncService extends StateNotifier<SyncState> {
       }
     }
 
-    if (pushOnly) return;
+    if (pushOnly) return 0;
 
     // 2. PULL: with deterministic ordering and batch inserts
+    int pulled = 0;
     int offset = 0;
     const pageSize = 1000;
 
@@ -1937,6 +2074,7 @@ class SyncService extends StateNotifier<SyncState> {
       final page = await query.range(offset, offset + pageSize - 1) as List<dynamic>;
       if (page.isEmpty) break;
 
+      pulled += page.length;
       await _db.batch((batch) {
         for (final row in page) {
           final map = row as Map<String, dynamic>;
@@ -1951,6 +2089,7 @@ class SyncService extends StateNotifier<SyncState> {
       if (page.length < pageSize) break;
       offset += pageSize;
     }
+    return pulled;
   }
 
   Map<String, dynamic> _txToJson(Transaction tx, String userId) => {
@@ -2019,7 +2158,6 @@ class SyncService extends StateNotifier<SyncState> {
     _authSub?.cancel();
     _dbUpdatesSub?.cancel();
     _autoSyncDebounceTimer?.cancel();
-    _periodicSyncTimer?.cancel();
     super.dispose();
   }
 }

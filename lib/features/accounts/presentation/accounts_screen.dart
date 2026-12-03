@@ -22,11 +22,50 @@ class AccountsScreen extends ConsumerStatefulWidget {
 }
 
 class _AccountsScreenState extends ConsumerState<AccountsScreen> {
+  ({List<Account> accounts, int totalCash, int portValue})? _cachedData;
+  Object? _loadError;
+  int _loadGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadData();
+  }
+
+  Future<void> _reloadData() async {
+    final gen = ++_loadGeneration;
+    try {
+      final accDao = ref.read(accountsDaoProvider);
+      final accounts = await accDao.getAllAccounts();
+      int portValue = 0;
+      try {
+        final portSummary = await ref.read(investmentsDaoProvider).getPortfolioSummary();
+        portValue = portSummary.totalValueThbSatang;
+      } catch (_) {}
+      final totalCash = await accDao.getTotalCashSatang();
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _cachedData = (accounts: accounts, totalCash: totalCash, portValue: portValue);
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted || gen != _loadGeneration) return;
+      if (_cachedData == null) {
+        setState(() {
+          _loadError = e;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    ref.watch(transactionsVersionProvider);
+    ref.listen(transactionsVersionProvider, (prev, next) {
+      if (prev != next && mounted) {
+        _reloadData();
+      }
+    });
     final theme = Theme.of(context);
-    final accDao = ref.watch(accountsDaoProvider);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
 
     return Scaffold(
@@ -39,33 +78,23 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             onPressed: () async {
               final added = await AddAccountDialog.show(context);
               if (added == true && mounted) {
-                setState(() {});
+                _reloadData();
               }
             },
           ),
         ],
       ),
-      body: FutureBuilder(
-        future: () async {
-          final accounts = await accDao.getAllAccounts();
-          int portValue = 0;
-          try {
-            final portSummary = await ref.read(investmentsDaoProvider).getPortfolioSummary();
-            portValue = portSummary.totalValueThbSatang;
-          } catch (_) {}
-          final totalCash = await accDao.getTotalCashSatang();
-          return (accounts: accounts, totalCash: totalCash, portValue: portValue);
-        }(),
-        builder: (context, AsyncSnapshot<({List<Account> accounts, int totalCash, int portValue})> snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      body: Builder(
+        builder: (context) {
+          if (_cachedData == null && _loadError == null) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          if (snapshot.hasError) {
-            return Center(child: Text('${isThai ? "เกิดข้อผิดพลาด" : "Error"}: ${snapshot.error}'));
+          if (_cachedData == null && _loadError != null) {
+            return Center(child: Text('${isThai ? "เกิดข้อผิดพลาด" : "Error"}: $_loadError'));
           }
 
-          final data = snapshot.data!;
+          final data = _cachedData!;
           final accounts = data.accounts;
           final totalCash = data.totalCash;
           final portValue = data.portValue;
@@ -77,6 +106,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           final creditCards = accounts.where((a) => a.accountType == 'credit_card').toList();
 
           return ListView(
+            key: const PageStorageKey('accounts_screen_scroll'),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             children: [
               // Liquid Cash / Cash Flow Card
@@ -139,7 +169,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                           builder: (_) => const PortfolioScreen(),
                         ),
                       );
-                      if (mounted) setState(() {});
+                      if (mounted) _reloadData();
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -239,7 +269,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                   builder: (_) => AccountDetailScreen(account: account),
                 ),
               );
-              if (mounted) setState(() {});
+              if (mounted) _reloadData();
             },
             onLongPress: () => _showEditAccountDialog(account, isThai),
             child: Padding(
@@ -485,7 +515,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     if (account.accountType == 'credit_card') {
       final changed = await EditCreditCardDialog.show(context, account: account);
       if (changed == true && mounted) {
-        setState(() {});
+        _reloadData();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 4),
@@ -590,7 +620,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                         Navigator.of(ctx).pop(false);
                       }
                       if (mounted) {
-                        setState(() {});
+                        _reloadData();
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(isThai
@@ -648,7 +678,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       final trimmed = controller.text.trim();
       await ref.read(accountsDaoProvider).updateAccountName(account.id, trimmed, icon: editedIcon);
       if (mounted) {
-        setState(() {});
+        _reloadData();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 4),

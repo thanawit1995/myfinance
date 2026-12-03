@@ -225,5 +225,74 @@ void main() {
       expect(imageFinder, findsOneWidget);
     });
   });
+
+  group('Lumi Mobile Bento Layout Tests (Light & Dark)', () {
+    for (final isDark in [false, true]) {
+      testWidgets('renders mobile Bento layout cleanly without overflow (isDark=$isDark)', (tester) async {
+        // Simulate OPPO Find X9 narrow vertical screen
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final bundle = LumiHomeDataBundle(
+          netWorthSatang: 85000000,
+          momChangePercent: 3.2,
+          cashFlowMonthSatang: 2400000,
+          totalIncomeSatang: 6500000,
+          totalExpenseSatang: 4100000,
+          remainingBudgetSatang: 1400000,
+          totalBudgetSatang: 5500000,
+          portfolioValueSatang: 55794439,
+          portfolioReturnPercent: -5.07,
+          creditCardCurrentDebtSatang: 1250000,
+          creditCardNextCloseText: 'ปิดยอด 25 ธ.ค.',
+          recentTransactions: const [],
+          attentionMessage: 'ใช้จ่ายตามแผนได้ดีมาก',
+          attentionIsWarning: false,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: isDark ? LumiTheme.darkTheme : LumiTheme.lightTheme,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              supportedLocales: const [Locale('th'), Locale('en')],
+              locale: const Locale('th'),
+              home: Scaffold(
+                body: LumiDesktopLayout(
+                  data: bundle,
+                  headerWidget: const Text('OURS Header'),
+                  onNavigateToBudget: () {},
+                  onNavigateToMoney: () {},
+                  onNavigateToInvest: () {},
+                  onNavigateToCreditCards: () {},
+                  onNavigateToPlan: () {},
+                  onViewMonthlySummary: () {},
+                  onAddTransaction: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(BudgetHeroCard), findsOneWidget);
+        expect(find.byType(ExpenseTrendProjectionCard), findsOneWidget);
+
+        final portfolioRect = tester.getRect(find.byType(PortfolioCard));
+        final creditRect = tester.getRect(find.byType(CreditCardCard));
+        // Side-by-side Bento row: same top Y coordinate and CreditCard is to the right of Portfolio
+        expect(portfolioRect.top, closeTo(creditRect.top, 2.0));
+        expect(creditRect.left, greaterThan(portfolioRect.left));
+      });
+    }
+  });
 }
 

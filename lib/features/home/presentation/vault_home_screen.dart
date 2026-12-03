@@ -23,7 +23,7 @@ import 'widgets/lumi/lumi_desktop_layout.dart';
 import 'widgets/lumi/lumi_mascot_avatar.dart';
 import '../../budget/presentation/widgets/expense_trend_projection_chart.dart';
 
-class VaultHomeScreen extends ConsumerWidget {
+class VaultHomeScreen extends ConsumerStatefulWidget {
   final VoidCallback onNavigateToMoney;
   final VoidCallback onNavigateToInvest;
   final VoidCallback onNavigateToBudget;
@@ -42,8 +42,51 @@ class VaultHomeScreen extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(transactionsVersionProvider);
+  ConsumerState<VaultHomeScreen> createState() => _VaultHomeScreenState();
+}
+
+class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
+  _VaultHomeData? _cachedData;
+  Object? _loadError;
+  Locale? _lastLocale;
+  int _loadGeneration = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (_lastLocale != locale) {
+      _lastLocale = locale;
+      _reloadData();
+    }
+  }
+
+  Future<void> _reloadData() async {
+    final gen = ++_loadGeneration;
+    try {
+      final fresh = await _loadHomeData(ref, DateTime.now(), context);
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _cachedData = fresh;
+        _loadError = null;
+      });
+    } catch (e) {
+      if (!mounted || gen != _loadGeneration) return;
+      if (_cachedData == null) {
+        setState(() {
+          _loadError = e;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(transactionsVersionProvider, (prev, next) {
+      if (prev != next && mounted) {
+        _reloadData();
+      }
+    });
     final now = DateTime.now();
 
     return Scaffold(
@@ -52,31 +95,25 @@ class VaultHomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           color: VaultTheme.accent(context),
           backgroundColor: VaultTheme.surface(context),
-          onRefresh: () async {
-            ref.invalidate(accountsDaoProvider);
-            ref.invalidate(transactionsDaoProvider);
-            ref.invalidate(investmentsDaoProvider);
-            ref.invalidate(budgetsDaoProvider);
-          },
-          child: FutureBuilder<_VaultHomeData>(
-            future: _loadHomeData(ref, now, context),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
+          onRefresh: _reloadData,
+          child: Builder(
+            builder: (context) {
+              if (_cachedData == null && _loadError == null) {
                 return Center(
                   child: CircularProgressIndicator(color: VaultTheme.accent(context)),
                 );
               }
 
-              if (snapshot.hasError) {
+              if (_cachedData == null && _loadError != null) {
                 return Center(
                   child: Text(
-                    'เกิดข้อผิดพลาดในการโหลดข้อมูล: ${snapshot.error}',
+                    'เกิดข้อผิดพลาดในการโหลดข้อมูล: $_loadError',
                     style: TextStyle(color: VaultTheme.negative(context)),
                   ),
                 );
               }
 
-              final data = snapshot.data!;
+              final data = _cachedData!;
               final isLumi = VaultTheme.isLumi(context);
 
               if (isLumi) {
@@ -108,11 +145,11 @@ class VaultHomeScreen extends ConsumerWidget {
                 return LumiDesktopLayout(
                   data: bundle,
                   headerWidget: _buildHeader(context, ref, now, data),
-                  onNavigateToBudget: onNavigateToBudget,
-                  onNavigateToMoney: onNavigateToMoney,
-                  onNavigateToInvest: onNavigateToInvest,
-                  onNavigateToCreditCards: onNavigateToCreditCards,
-                  onNavigateToPlan: onNavigateToPlan ?? onNavigateToBudget,
+                  onNavigateToBudget: widget.onNavigateToBudget,
+                  onNavigateToMoney: widget.onNavigateToMoney,
+                  onNavigateToInvest: widget.onNavigateToInvest,
+                  onNavigateToCreditCards: widget.onNavigateToCreditCards,
+                  onNavigateToPlan: widget.onNavigateToPlan ?? widget.onNavigateToBudget,
                   onViewMonthlySummary: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const MonthlySummaryScreen()),
@@ -121,7 +158,7 @@ class VaultHomeScreen extends ConsumerWidget {
                   onAddTransaction: () {
                     VaultAddSheet.show(
                       context,
-                      onNavigateToTransactions: onNavigateToMoney,
+                      onNavigateToTransactions: widget.onNavigateToMoney,
                     );
                   },
                   onNavigateToAccruedIncome: () {
@@ -139,16 +176,17 @@ class VaultHomeScreen extends ConsumerWidget {
 
               // VAULT Mode: Quiet Luxury single-column dashboard
               return ListView(
+                key: const PageStorageKey('vault_home_scroll'),
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 children: [
                   // 1. Header: OURS + เดือนปัจจุบัน + ไอคอนค้นหาและตั้งค่า
                   _buildHeader(context, ref, now, data),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
 
                   // 2. Master Budget — Hero card เดียวของหน้า
                   _buildMasterBudgetCard(context, data, now),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   ExpenseTrendProjectionCard(
                     dailyExpenses: data.dailyExpenses,
                     currentDay: now.day,
@@ -159,25 +197,25 @@ class VaultHomeScreen extends ConsumerWidget {
                       MaterialPageRoute(builder: (_) => const MonthlySummaryScreen()),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
                   // 2.5 Insurance Due Alert Banner (แจ้งเตือนล่วงหน้า 1 เดือน)
                   if (data.upcomingDuePolicies.isNotEmpty) ...[
                     _buildInsuranceDueAlert(context, data),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                   ],
 
                   // 3. Today / Attention — แสดงเฉพาะสิ่งที่ต้องตัดสินใจหรือควรรู้
                   _buildAttentionCard(context, data),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 14),
 
                   // 4. Financial Position — Net Worth เด่นคู่กับแนวโน้ม vs last month
                   _buildFinancialPosition(context, data),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
                   // 5. Snapshot — แถวเดียว 2 ช่อง: Portfolio และ Credit Card
                   _buildSnapshotRow(context, data),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   // 6. Recent Activity — แสดง 3 รายการล่าสุดเท่านั้น
                   _buildRecentActivity(context, ref, data),
@@ -1123,7 +1161,7 @@ class VaultHomeScreen extends ConsumerWidget {
     final cardRadius = isLumi ? 24.0 : 16.0;
 
     return InkWell(
-      onTap: onNavigateToBudget,
+      onTap: widget.onNavigateToBudget,
       borderRadius: BorderRadius.circular(cardRadius),
       child: Container(
         padding: const EdgeInsets.all(22),
@@ -1212,7 +1250,7 @@ class VaultHomeScreen extends ConsumerWidget {
                     ),
                   ),
                   ElevatedButton.icon(
-                    onPressed: onNavigateToBudget,
+                    onPressed: widget.onNavigateToBudget,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: isLumi ? const Color(0xFFFF5C9D) : VaultTheme.accent(context),
                       foregroundColor: Colors.white,
@@ -1625,7 +1663,7 @@ class VaultHomeScreen extends ConsumerWidget {
                   iconColor: Colors.blueAccent.shade200,
                   label: isThai ? 'เงินสด/เงินฝาก' : 'Cash & Bank',
                   amountSatang: data.totalCashSatang,
-                  onTap: onNavigateToMoney,
+                  onTap: widget.onNavigateToMoney,
                 ),
               ),
               const SizedBox(width: 8),
@@ -1636,7 +1674,7 @@ class VaultHomeScreen extends ConsumerWidget {
                   iconColor: Colors.purpleAccent.shade100,
                   label: l10n?.portfolio ?? (isThai ? 'พอร์ตลงทุน' : 'Portfolio'),
                   amountSatang: data.portfolioValueSatang,
-                  onTap: onNavigateToInvest,
+                  onTap: widget.onNavigateToInvest,
                 ),
               ),
             ],
@@ -1767,7 +1805,7 @@ class VaultHomeScreen extends ConsumerWidget {
         // Portfolio Snapshot
         Expanded(
           child: InkWell(
-            onTap: onNavigateToInvest,
+            onTap: widget.onNavigateToInvest,
             borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
             child: Container(
               padding: const EdgeInsets.all(14),
@@ -1841,7 +1879,7 @@ class VaultHomeScreen extends ConsumerWidget {
         // Credit Card Snapshot
         Expanded(
           child: InkWell(
-            onTap: onNavigateToCreditCards,
+            onTap: widget.onNavigateToCreditCards,
             borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
             child: Container(
               padding: const EdgeInsets.all(14),
@@ -1943,7 +1981,7 @@ class VaultHomeScreen extends ConsumerWidget {
               ),
             ),
             TextButton(
-              onPressed: onNavigateToMoney,
+              onPressed: widget.onNavigateToMoney,
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 visualDensity: VisualDensity.compact,

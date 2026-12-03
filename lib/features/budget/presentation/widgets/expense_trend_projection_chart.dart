@@ -92,24 +92,24 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
         : Colors.black.withValues(alpha: 0.28);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isLumi
             ? (isDark ? const Color(0xFF231825) : Colors.white)
             : VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(isLumi ? 22 : 16),
+        borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
         border: Border.all(
           color: isLumi
-              ? (isDark ? const Color(0xFF4A3448) : const Color(0xFFF3DCE5))
+              ? (isDark ? const Color(0xFF4A3448).withValues(alpha: 0.7) : const Color(0xFFF3DCE5))
               : VaultTheme.border(context),
-          width: 0.8,
+          width: 0.75,
         ),
         boxShadow: isLumi && !isDark
             ? [
                 BoxShadow(
-                  color: const Color(0x10FF5B9A),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
+                  color: const Color(0x0AFF5B9A),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
                 ),
               ]
             : null,
@@ -199,7 +199,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // Key Metrics: Actual so far (burn rate) vs Projected End of Month
           Row(
@@ -219,12 +219,16 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          isThai ? 'ใช้จริงถึงวันที่ $currentDay' : 'Actual to Day $currentDay',
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 11,
-                            color: VaultTheme.secondaryText(context),
+                        Expanded(
+                          child: Text(
+                            isThai ? 'ใช้จริงถึงวันที่ $currentDay' : 'Actual to Day $currentDay',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11,
+                              color: VaultTheme.secondaryText(context),
+                            ),
                           ),
                         ),
                       ],
@@ -244,6 +248,8 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                     ),
                     Text(
                       '${isThai ? 'เฉลี่ยวันละ' : 'Avg/day'} ${Money(dailyAverageSatang).format(symbol: '฿')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: VaultTheme.fontFamily,
                         fontSize: 10,
@@ -269,12 +275,16 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        Text(
-                          isThai ? 'คาดการณ์สิ้นเดือน' : 'Projected End',
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 11,
-                            color: VaultTheme.secondaryText(context),
+                        Expanded(
+                          child: Text(
+                            isThai ? 'คาดการณ์สิ้นเดือน' : 'Projected End',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11,
+                              color: VaultTheme.secondaryText(context),
+                            ),
                           ),
                         ),
                       ],
@@ -298,6 +308,8 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                               ? '${isThai ? 'เกินงบ' : 'Over'} +${Money(diffSatang).format(symbol: '฿')}'
                               : '${isThai ? 'เหลืองบ' : 'Under'} ${Money(diffSatang).format(symbol: '฿')}')
                           : (isThai ? 'ไม่มีเพดานงบ' : 'No budget set'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: VaultTheme.fontFamily,
                         fontSize: 10,
@@ -313,11 +325,11 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
 
           // The Line Chart
           SizedBox(
-            height: 145,
+            height: 124,
             child: LineChart(
               LineChartData(
                 minX: 1,

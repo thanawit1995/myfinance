@@ -95,17 +95,18 @@ class LumiDesktopLayout extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1240),
         child: ListView(
+          key: const PageStorageKey('lumi_home_scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.symmetric(
-            horizontal: isDesktopGrid ? 32 : 20,
-            vertical: 16,
+            horizontal: isDesktopGrid ? 32 : 16,
+            vertical: 12,
           ),
           children: [
             // 1. Personal greeting header
             headerWidget,
-            const SizedBox(height: 20),
+            const SizedBox(height: 14),
 
-            // 2. Main content area: 2 columns on desktop, 1 column on tablet/mobile
+            // 2. Main content area: 2 columns on desktop, 1 column with Bento row on tablet/mobile
             if (isDesktopGrid)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,7 +135,7 @@ class LumiDesktopLayout extends StatelessWidget {
                           totalBudgetSatang: data.totalBudgetSatang,
                           onTap: onViewMonthlySummary,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
 
                         // Lumi Tip / Advice Card
                         LumiTipCard(
@@ -142,7 +143,7 @@ class LumiDesktopLayout extends StatelessWidget {
                           isWarning: data.attentionIsWarning,
                           onTap: onNavigateToBudget,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
 
                         // Financial Overview Card (Net Worth & Cash Flow & Breakdown Tiles)
                         FinancialOverviewCard(
@@ -180,7 +181,7 @@ class LumiDesktopLayout extends StatelessWidget {
                           returnPercent: data.portfolioReturnPercent,
                           onTap: onNavigateToInvest,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
 
                         // Credit Card Summary Card
                         CreditCardCard(
@@ -188,7 +189,7 @@ class LumiDesktopLayout extends StatelessWidget {
                           nextCloseText: data.creditCardNextCloseText,
                           onTap: onNavigateToCreditCards,
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 14),
 
                         // Recent Activity Card
                         RecentActivityCard(
@@ -203,7 +204,7 @@ class LumiDesktopLayout extends StatelessWidget {
                 ],
               )
             else
-              // Single-column layout for mobile / tablet (< 1024px)
+              // Compact layout for mobile / tablet (< 1024px)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -213,7 +214,7 @@ class LumiDesktopLayout extends StatelessWidget {
                     totalExpenseSatang: data.totalExpenseSatang,
                     onTap: onNavigateToBudget,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   ExpenseTrendProjectionCard(
                     dailyExpenses: data.dailyExpenses,
                     currentDay: data.currentDay,
@@ -222,13 +223,13 @@ class LumiDesktopLayout extends StatelessWidget {
                     totalBudgetSatang: data.totalBudgetSatang,
                     onTap: onViewMonthlySummary,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   LumiTipCard(
                     message: data.attentionMessage,
                     isWarning: data.attentionIsWarning,
                     onTap: onNavigateToBudget,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   FinancialOverviewCard(
                     netWorthSatang: data.netWorthSatang,
                     momChangePercent: data.momChangePercent,
@@ -246,19 +247,33 @@ class LumiDesktopLayout extends StatelessWidget {
                     onNavigateToAccruedIncome: onNavigateToAccruedIncome,
                     onNavigateToInsurance: onNavigateToInsurance,
                   ),
-                  const SizedBox(height: 16),
-                  PortfolioCard(
-                    portfolioValueSatang: data.portfolioValueSatang,
-                    returnPercent: data.portfolioReturnPercent,
-                    onTap: onNavigateToInvest,
+                  const SizedBox(height: 12),
+                  // Bento 2-Column Row: Portfolio + Credit Card side by side
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: PortfolioCard(
+                            portfolioValueSatang: data.portfolioValueSatang,
+                            returnPercent: data.portfolioReturnPercent,
+                            onTap: onNavigateToInvest,
+                            compact: true,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: CreditCardCard(
+                            currentDebtSatang: data.creditCardCurrentDebtSatang,
+                            nextCloseText: data.creditCardNextCloseText,
+                            onTap: onNavigateToCreditCards,
+                            compact: true,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  CreditCardCard(
-                    currentDebtSatang: data.creditCardCurrentDebtSatang,
-                    nextCloseText: data.creditCardNextCloseText,
-                    onTap: onNavigateToCreditCards,
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   RecentActivityCard(
                     transactions: data.recentTransactions,
                     categoriesMap: data.categoriesMap,

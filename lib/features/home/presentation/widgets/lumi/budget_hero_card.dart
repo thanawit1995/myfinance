@@ -59,21 +59,21 @@ class BudgetHeroCard extends ConsumerWidget {
       label: isThai ? 'งบประมาณคงเหลือ' : 'Remaining Budget',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(22),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: (isOverBudget || isWarning)
-                  ? const Color(0xFFFF6E82).withValues(alpha: 0.5)
+                  ? const Color(0xFFFF6E82).withValues(alpha: 0.45)
                   : (isDark ? const Color(0xFF4A3448) : const Color(0xFFFFDDE5)),
-              width: 1.2,
+              width: 0.9,
             ),
             boxShadow: [
               BoxShadow(
-                color: isDark ? Colors.black.withValues(alpha: 0.3) : const Color(0x14FF5B9A),
-                blurRadius: 18,
-                offset: const Offset(0, 4),
+                color: isDark ? Colors.black.withValues(alpha: 0.22) : const Color(0x10FF5B9A),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
               ),
             ],
             gradient: !hasCustomBg
@@ -101,14 +101,14 @@ class BudgetHeroCard extends ConsumerWidget {
                 : null,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(22),
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Layer 1: Big Mascot sitting on the right, layered behind the budget progress bar
+                // Layer 1: Mascot sitting on the right, layered behind the budget progress bar
                 Positioned(
-                  right: -4,
-                  bottom: -6,
+                  right: -2,
+                  bottom: -4,
                   child: IgnorePointer(
                     child: Builder(
                       builder: (context) {
@@ -119,16 +119,16 @@ class BudgetHeroCard extends ConsumerWidget {
                             final b64 = commaIdx != -1 ? customData.substring(commaIdx + 1) : customData;
                             final bytes = base64Decode(b64);
                             return ClipRRect(
-                              borderRadius: BorderRadius.circular(20),
+                              borderRadius: BorderRadius.circular(18),
                               child: Image.memory(
                                 bytes,
-                                width: 175,
-                                height: 185,
+                                width: 148,
+                                height: 154,
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, _, _) => Image.asset(
                                   defaultMascotAsset,
-                                  width: 175,
-                                  height: 185,
+                                  width: 148,
+                                  height: 154,
                                   fit: BoxFit.contain,
                                 ),
                               ),
@@ -137,8 +137,8 @@ class BudgetHeroCard extends ConsumerWidget {
                         }
                         return Image.asset(
                           defaultMascotAsset,
-                          width: 175,
-                          height: 185,
+                          width: 148,
+                          height: 154,
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         );
@@ -149,14 +149,14 @@ class BudgetHeroCard extends ConsumerWidget {
 
                 // Layer 2: Main Card Content in foreground
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Card Header badge
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                           decoration: BoxDecoration(
                             color: isDark
                                 ? Colors.white.withValues(alpha: 0.08)
@@ -169,7 +169,7 @@ class BudgetHeroCard extends ConsumerWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text('✨', style: TextStyle(fontSize: 12)),
+                              const Text('✨', style: TextStyle(fontSize: 11.5)),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
@@ -177,7 +177,7 @@ class BudgetHeroCard extends ConsumerWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: isDark ? const Color(0xFFD3C5D0) : const Color(0xFF87767F),
                                   ),
@@ -187,7 +187,7 @@ class BudgetHeroCard extends ConsumerWidget {
                           ),
                         ),
 
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 8),
 
                         if (!hasBudget) ...[
                           // No Budget State: friendly prompt to set a budget
@@ -195,12 +195,12 @@ class BudgetHeroCard extends ConsumerWidget {
                             l10n?.noBudgetSet ?? 'ยังไม่ได้ตั้งงบประมาณเดือนนี้',
                             style: TextStyle(
                               fontFamily: VaultTheme.fontFamily,
-                              fontSize: 18,
+                              fontSize: 17,
                               fontWeight: FontWeight.w800,
                               color: VaultTheme.primaryText(context),
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Row(
                             children: [
                               _buildSubMetric(
@@ -211,7 +211,7 @@ class BudgetHeroCard extends ConsumerWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           ElevatedButton.icon(
                             onPressed: onTap,
                             style: ElevatedButton.styleFrom(
@@ -239,7 +239,7 @@ class BudgetHeroCard extends ConsumerWidget {
                             child: Text(
                               Money(remainingSatang).format(symbol: '฿'),
                               style: VaultTheme.tabular(
-                                fontSize: 30,
+                                fontSize: 28,
                                 fontWeight: FontWeight.w900,
                                 color: isWarning
                                     ? const Color(0xFFE64A63)
@@ -249,7 +249,7 @@ class BudgetHeroCard extends ConsumerWidget {
                             ),
                           ),
 
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
 
                           // Metric: Total Budget (simplified)
                           _buildSubMetric(
@@ -261,21 +261,21 @@ class BudgetHeroCard extends ConsumerWidget {
                         ],
 
                         if (hasBudget) ...[
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 10),
                           Text(
                             l10n?.spendingProgress ?? 'ความคืบหน้าการใช้เงิน',
                             style: TextStyle(
                               fontFamily: VaultTheme.fontFamily,
-                              fontSize: 11.5,
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: isDark ? const Color(0xFFD8C7D2) : const Color(0xFF87767F),
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           BudgetProgressBar(
                             spentSatang: totalExpenseSatang,
                             limitSatang: totalBudgetSatang,
-                            height: isDark ? 11.0 : 10.0,
+                            height: isDark ? 10.0 : 9.0,
                             opaqueBadge: true,
                           ),
                         ],

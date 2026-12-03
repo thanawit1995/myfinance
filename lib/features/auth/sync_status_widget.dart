@@ -224,7 +224,7 @@ class SyncStatusWidget extends ConsumerWidget {
                       ? null
                       : () async {
                           Navigator.of(ctx).pop();
-                          await ref.read(syncServiceProvider.notifier).quickStartupSync();
+                          await ref.read(syncServiceProvider.notifier).quickStartupSync(silent: false);
                         },
                   icon: const Icon(Icons.sync_rounded, size: 20),
                   label: Text(

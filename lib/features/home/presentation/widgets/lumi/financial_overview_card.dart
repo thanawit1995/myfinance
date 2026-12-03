@@ -50,20 +50,20 @@ class FinancialOverviewCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? VaultTheme.surface(context) : Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark ? VaultTheme.border(context) : const Color(0xFFF3DCE5),
-          width: 1.0,
+          width: 0.8,
         ),
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0x0CFF5B9A),
-            blurRadius: 14,
-            offset: const Offset(0, 3),
+            color: isDark ? Colors.black.withValues(alpha: 0.16) : const Color(0x08FF5B9A),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -82,7 +82,7 @@ class FinancialOverviewCard extends StatelessWidget {
                         l10n?.financialOverview ?? 'ภาพรวมสถานะการเงิน',
                         style: TextStyle(
                           fontFamily: VaultTheme.fontFamily,
-                          fontSize: 14,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
                         ),
@@ -96,7 +96,7 @@ class FinancialOverviewCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Primary Net Worth
           Row(
@@ -110,7 +110,7 @@ class FinancialOverviewCard extends StatelessWidget {
                   child: Text(
                     Money(netWorthSatang).format(symbol: '฿'),
                     style: VaultTheme.tabular(
-                      fontSize: 28,
+                      fontSize: 26,
                       fontWeight: FontWeight.w800,
                       color: isNetWorthPositive
                           ? (isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32))
@@ -150,17 +150,17 @@ class FinancialOverviewCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           Text(
             l10n?.netWorthDesc ?? 'ความมั่งคั่งสุทธิ (สินทรัพย์ - หนี้สิน)',
             style: TextStyle(
               fontFamily: VaultTheme.fontFamily,
-              fontSize: 12,
+              fontSize: 11.5,
               color: isDark ? const Color(0xFFA594A1) : const Color(0xFF87767F),
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // 2x2 Clickable Breakdown Tiles (Cash, Portfolio, Accrued Income, Insurance)
           Row(

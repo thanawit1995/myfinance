@@ -1,6 +1,22 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (ปรับดีไซน์หน้าพอร์ตการลงทุนให้กระชับ มินิมอล และย้ายปุ่มบันทึกปันผลเข้าเมนูแตะสินทรัพย์)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (รายการสินทรัพย์แบบแถวบางไร้กรอบ + ปรับหน้าแรกกระชับแบบ Bento พร้อมกราฟและมาสคอต + ระบบซิงค์เงียบไม่กระพริบ)
+
+- [x] **Minimal Flat Asset List, Compact Home Bento UI & Silent Non-Flashing Sync (3 ธ.ค. 2026)**:
+  - **1. รายการสินทรัพย์แบบแถวบางไร้กรอบ (`portfolio_screen.dart`)**:
+    - เปลี่ยนรายการสินทรัพย์ที่ถือครองและรอเข้าซื้อจาก `Card` ทรงใหญ่มาเป็นแถวบางไร้กรอบ (Minimal Flat List) คั่นด้วยเส้นแบ่ง `Divider` จางๆ ไอคอนขนาด 34×34px ลดความสูงต่อแถวให้เห็นสินทรัพย์ได้มากขึ้นบนหน้าจอมือถือ พร้อมรักษาเมนูตัวเลือกเมื่อแตะสินทรัพย์ครบทุกฟังก์ชัน
+  - **2. ปรับปรุงหน้าแรกให้กระชับและมินิมอล (`lumi_desktop_layout.dart`, `budget_hero_card.dart`, `expense_trend_projection_chart.dart`, `lumi_tip_card.dart`, `financial_overview_card.dart`, `portfolio_card.dart`, `credit_card_card.dart`, `recent_activity_card.dart`, `vault_home_screen.dart`)**:
+    - คงกราฟแนวโน้มรายจ่ายแสดงไว้ตลอด (พร้อมแก้จุด overflow ในแถวข้อความ `Row` บนหน้าจอมือถือแคบ 390px) และคงมาสคอต Lumi ที่เปลี่ยนอารมณ์ตามสัดส่วนเงินที่ใช้ไว้ครบทั้งกลางวันและกลางคืน
+    - จัดวาง **พอร์ตการลงทุน + บัตรเครดิต** แบบ **Bento 2 คอลัมน์** บนมือถือเพื่อลดระยะไถหน้าจอ ลดความหนาของเส้นขอบ เงา และระยะขอบด้านในให้กลมกลืนทั้งธีม **Lumi** และ **VAULT**
+  - **3. แก้ระบบซิงค์ไม่ให้แอปรีเฟรชหรือกระพริบระหว่างใช้งาน (`sync_service.dart`, `sync_status_widget.dart`, `vault_home_screen.dart`, `accounts_screen.dart`)**:
+    - ยกเลิกการตั้งเวลาดึงข้อมูลซ้ำทุก 2 นาทีขณะกำลังเปิดใช้งาน และขยายระยะเว้นช่วงเมื่อสลับกลับมาเปิดแอป (`syncOnAppResumed`) เป็น 3 นาทีแบบทำงานเงียบๆ (`isBackgroundSyncing`)
+    - แยกการบันทึกข้อมูลในเครื่องเป็น `pushLocalChangesSilently()` (รอ 4 วินาทีแล้วส่งเฉพาะตารางที่แก้ขึ้น Supabase เบื้องหลัง โดยไม่ขยับ `lastSyncAt` และไม่สั่งรีเฟรชหน้าจอ)
+    - ให้ `quickStartupSync()` สั่งแจ้งเตือนรีเฟรช UI เฉพาะเมื่อดึงข้อมูลใหม่จากคลาวด์หรือมีการอัปเดตจริงในเครื่อง (`shouldNotifyUiAfterSync`) เท่านั้น
+    - ปรับ `VaultHomeScreen` และ `AccountsScreen` ให้เก็บข้อมูลเดิมแสดงค้างไว้ระหว่างโหลดเบื้องหลัง ไม่ลบหน้าจอเป็นวงกลมหมุนให้กระพริบหรือเด้งกลับบนสุด
+  - **4. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Test `test/core/sync_service_silent_refresh_test.dart` และ Widget Test มือถือ 390×844 (Light & Dark) ใน `test/features/lumi_home_dashboard_test.dart`
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
+    - `flutter test`: **285/285 tests passed (100%)**
 
 - [x] **Portfolio Screen Minimal Redesign & Asset-Tap Dividend Action (3 ธ.ค. 2026)**:
   - **1. ปรับดีไซน์หน้าหลักการลงทุน (`portfolio_screen.dart`, `app_th.arb`, `app_en.arb`)**:

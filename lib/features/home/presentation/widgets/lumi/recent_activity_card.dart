@@ -29,20 +29,20 @@ class RecentActivityCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? VaultTheme.surface(context) : Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isDark ? VaultTheme.border(context) : const Color(0xFFF3DCE5),
-          width: 1.0,
+          width: 0.8,
         ),
         boxShadow: [
           BoxShadow(
-            color: isDark ? Colors.black.withValues(alpha: 0.25) : const Color(0x0CFF5B9A),
-            blurRadius: 14,
-            offset: const Offset(0, 3),
+            color: isDark ? Colors.black.withValues(alpha: 0.16) : const Color(0x08FF5B9A),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -102,7 +102,7 @@ class RecentActivityCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           if (transactions.isEmpty)
             _buildEmptyState(context)
@@ -113,10 +113,10 @@ class RecentActivityCard extends StatelessWidget {
               itemCount: transactions.length,
               separatorBuilder: (_, _) => Divider(
                 color: isDark
-                    ? VaultTheme.border(context).withValues(alpha: 0.5)
-                    : const Color(0xFFF3DCE5).withValues(alpha: 0.6),
-                height: 16,
-                thickness: 0.75,
+                    ? VaultTheme.border(context).withValues(alpha: 0.45)
+                    : const Color(0xFFF3DCE5).withValues(alpha: 0.55),
+                height: 12,
+                thickness: 0.65,
               ),
               itemBuilder: (context, index) {
                 final tx = transactions[index];
@@ -178,17 +178,17 @@ class RecentActivityCard extends StatelessWidget {
         }
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
         child: Row(
         children: [
           CategoryColorHelper.buildCategorySquircleBadge(
             context,
             icon: catIcon,
             color: catColor,
-            size: 40,
-            iconSize: 20,
+            size: 36,
+            iconSize: 18,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
           // Title & Date
           Expanded(

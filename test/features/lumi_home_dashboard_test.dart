@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfinance/core/database/app_database.dart';
+import 'package:myfinance/core/database/daos/insurance_dao.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/budget_hero_card.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/credit_card_card.dart';
@@ -306,6 +308,115 @@ void main() {
         expect(tipRect.top, greaterThanOrEqualTo(heroRect.bottom));
         expect(tipRect.top - heroRect.bottom, lessThanOrEqualTo(8.0));
       });
+    }
+
+    for (final isDesktop in [true, false]) {
+      for (final isDark in [false, true]) {
+        testWidgets(
+          'LumiDesktopLayout renders insurance due alert banner (${isDesktop ? "desktop" : "mobile"}, ${isDark ? "dark" : "light"})',
+          (tester) async {
+            tester.view.physicalSize = isDesktop ? const Size(1280, 900) : const Size(390, 844);
+            tester.view.devicePixelRatio = 1.0;
+            addTearDown(tester.view.resetPhysicalSize);
+
+            final now = DateTime(2026, 12, 3);
+            final policy = InsurancePolicy(
+              id: 'pol-1',
+              policyName: 'เมืองไทยประกันชีวิต ออมมั่งคั่ง 15/20',
+              insuranceType: 'savings',
+              sumInsuredSatang: 10000000,
+              medicalCoverageSatang: 0,
+              annualPremiumSatang: 4500000,
+              dueDate: null,
+              totalPeriods: 15,
+              paymentDueDay: 10,
+              paymentDueMonth: 12,
+              note: null,
+              createdAt: now,
+              updatedAt: now,
+              deletedAt: null,
+              syncVersion: 1,
+            );
+
+            final dueItem = PolicyProgress(
+              policy: policy,
+              paidPeriods: 2,
+              totalPeriods: 15,
+              totalPaidSatang: 9000000,
+              remainingSatang: 58500000,
+              isPaidForCurrentYear: false,
+              nextDueDate: DateTime(2026, 12, 10),
+              daysUntilDue: 7,
+            );
+
+            InsurancePolicy? paidPolicy;
+
+            final bundle = LumiHomeDataBundle(
+              netWorthSatang: 120000000,
+              momChangePercent: 3.1,
+              cashFlowMonthSatang: 2500000,
+              totalIncomeSatang: 6500000,
+              totalExpenseSatang: 4000000,
+              remainingBudgetSatang: 1500000,
+              totalBudgetSatang: 5500000,
+              portfolioValueSatang: 50000000,
+              portfolioReturnPercent: 6.4,
+              creditCardCurrentDebtSatang: 1000000,
+              creditCardNextCloseText: 'ปิดยอด 25 ธ.ค.',
+              recentTransactions: const [],
+              attentionMessage: 'ใช้จ่ายตามแผนได้ดีมาก',
+              attentionIsWarning: false,
+              upcomingDuePolicies: [dueItem],
+            );
+
+            await tester.pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  theme: isDark ? LumiTheme.darkTheme : LumiTheme.lightTheme,
+                  localizationsDelegates: const [
+                    AppLocalizations.delegate,
+                    GlobalMaterialLocalizations.delegate,
+                    GlobalWidgetsLocalizations.delegate,
+                    GlobalCupertinoLocalizations.delegate,
+                  ],
+                  supportedLocales: const [Locale('th'), Locale('en')],
+                  locale: const Locale('th'),
+                  home: Scaffold(
+                    body: LumiDesktopLayout(
+                      data: bundle,
+                      headerWidget: const Text('OURS Header'),
+                      onNavigateToBudget: () {},
+                      onNavigateToMoney: () {},
+                      onNavigateToInvest: () {},
+                      onNavigateToCreditCards: () {},
+                      onNavigateToPlan: () {},
+                      onViewMonthlySummary: () {},
+                      onAddTransaction: () {},
+                      onPayInsurancePremium: (p) => paidPolicy = p,
+                    ),
+                  ),
+                ),
+              ),
+            );
+
+            await tester.pumpAndSettle();
+
+            expect(tester.takeException(), isNull);
+            expect(find.text('ครบกำหนดชำระในอีก 7 วัน'), findsOneWidget);
+            expect(find.text('เมืองไทยประกันชีวิต ออมมั่งคั่ง 15/20'), findsOneWidget);
+            expect(find.textContaining('฿45,000.00'), findsOneWidget);
+            expect(find.text('ชำระเบี้ย'), findsOneWidget);
+
+            // BudgetHeroCard + LumiTipCard remain attached
+            final heroRect = tester.getRect(find.byType(BudgetHeroCard));
+            final tipRect = tester.getRect(find.byType(LumiTipCard));
+            expect(tipRect.top - heroRect.bottom, lessThanOrEqualTo(8.0));
+
+            await tester.tap(find.text('ชำระเบี้ย'));
+            expect(paidPolicy?.id, 'pol-1');
+          },
+        );
+      }
     }
   });
 }

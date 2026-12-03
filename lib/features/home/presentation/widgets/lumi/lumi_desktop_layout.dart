@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/database/app_database.dart';
+import '../../../../../core/database/daos/insurance_dao.dart';
+import '../../../../../core/money/money.dart';
 import '../../../../../core/theme/vault_theme.dart';
 import 'budget_hero_card.dart';
 import 'financial_overview_card.dart';
@@ -26,6 +28,7 @@ class LumiHomeDataBundle {
   final int accruedIncomeSatang;
   final int accruedIncomeCount;
   final int insuranceSavingsSatang;
+  final List<PolicyProgress> upcomingDuePolicies;
   final Map<int, int> dailyExpenses;
   final int currentDay;
   final int daysInMonth;
@@ -50,6 +53,7 @@ class LumiHomeDataBundle {
     this.accruedIncomeSatang = 0,
     this.accruedIncomeCount = 0,
     this.insuranceSavingsSatang = 0,
+    this.upcomingDuePolicies = const [],
     this.dailyExpenses = const {},
     this.currentDay = 1,
     this.daysInMonth = 30,
@@ -69,6 +73,7 @@ class LumiDesktopLayout extends StatelessWidget {
   final VoidCallback onAddTransaction;
   final VoidCallback? onNavigateToAccruedIncome;
   final VoidCallback? onNavigateToInsurance;
+  final void Function(InsurancePolicy policy)? onPayInsurancePremium;
 
   const LumiDesktopLayout({
     super.key,
@@ -83,6 +88,7 @@ class LumiDesktopLayout extends StatelessWidget {
     required this.onAddTransaction,
     this.onNavigateToAccruedIncome,
     this.onNavigateToInsurance,
+    this.onPayInsurancePremium,
   });
 
   @override
@@ -181,6 +187,10 @@ class LumiDesktopLayout extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         heroWithBubble,
+                        if (data.upcomingDuePolicies.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          _buildLumiInsuranceDueAlert(context),
+                        ],
                         const SizedBox(height: 22),
                         expenseTrendChart,
                       ],
@@ -210,6 +220,10 @@ class LumiDesktopLayout extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   heroWithBubble,
+                  if (data.upcomingDuePolicies.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _buildLumiInsuranceDueAlert(context),
+                  ],
                   const SizedBox(height: 20),
                   expenseTrendChart,
                   const SizedBox(height: 16),
@@ -225,6 +239,134 @@ class LumiDesktopLayout extends StatelessWidget {
 
             const SizedBox(height: 80), // Padding for bottom navigation / FAB
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLumiInsuranceDueAlert(BuildContext context) {
+    final policyProg = data.upcomingDuePolicies.first;
+    final policy = policyProg.policy;
+    final extraCount = data.upcomingDuePolicies.length - 1;
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final daysUntilDue = policyProg.daysUntilDue ?? 0;
+    final isOverdue = daysUntilDue < 0;
+
+    final String daysText = isThai
+        ? (isOverdue
+            ? 'เลยกำหนดชำระ ${daysUntilDue.abs()} วัน'
+            : (daysUntilDue == 0
+                ? 'ครบกำหนดชำระวันนี้'
+                : 'ครบกำหนดชำระในอีก $daysUntilDue วัน'))
+        : (isOverdue
+            ? 'Overdue by ${daysUntilDue.abs()}d'
+            : (daysUntilDue == 0 ? 'Due today' : 'Due in ${daysUntilDue}d'));
+
+    final Color bgColor = isDark
+        ? (isOverdue ? const Color(0xFF341A21) : const Color(0xFF312416))
+        : (isOverdue ? const Color(0xFFFFF0F3) : const Color(0xFFFFF4E6));
+    final Color accentText = isDark
+        ? (isOverdue ? const Color(0xFFFF8A98) : const Color(0xFFFFB74D))
+        : (isOverdue ? const Color(0xFFC62828) : const Color(0xFFB45309));
+    final Color borderColor = accentText.withValues(alpha: isDark ? 0.35 : 0.25);
+    final Color btnBg = isDark
+        ? (isOverdue ? const Color(0xFFFF6B7D) : const Color(0xFFFFA726))
+        : (isOverdue ? const Color(0xFFD32F2F) : const Color(0xFFD97706));
+    final Color btnFg = isDark ? const Color(0xFF1A1216) : Colors.white;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onNavigateToInsurance,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor, width: 1),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: accentText.withValues(alpha: isDark ? 0.2 : 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.notification_important_rounded, color: accentText, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      daysText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: accentText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      policy.policyName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      extraCount > 0
+                          ? '${isThai ? 'เบี้ย' : 'Premium'}: ${Money(policy.annualPremiumSatang).format(symbol: '฿')} • ${isThai ? '+ อีก $extraCount กรมธรรม์' : '+$extraCount more'}'
+                          : '${isThai ? 'เบี้ย' : 'Premium'}: ${Money(policy.annualPremiumSatang).format(symbol: '฿')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11.5,
+                        color: isDark ? const Color(0xFFC2B2BE) : const Color(0xFF6B5B63),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: btnBg,
+                  foregroundColor: btnFg,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  minimumSize: const Size(0, 36),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () {
+                  if (onPayInsurancePremium != null) {
+                    onPayInsurancePremium!(policy);
+                  } else {
+                    onNavigateToInsurance?.call();
+                  }
+                },
+                child: Text(
+                  isThai ? 'ชำระเบี้ย' : 'Pay',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (อัปเกรดพอร์ตแสดงราคาต่อหน่วย + ซิงค์ราคาวันละ 1 ครั้งข้ามเครื่อง + เพิ่มช่องไฟกราฟแนวโน้มรายจ่าย + Export PDF สรุปรายปีแนวนอน)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase 1: คืนแจ้งเตือนประกัน Theme Lumi + ปรับขนาดแถบ Recent Activity ใน VAULT + ยกเครื่องหน้าแก้ไขกรมธรรม์)
+
+- [x] **Phase 1: Lumi Insurance Due Alert, Compact Vault Recent Activity & Responsive Policy Form (3 ธ.ค. 2026)**:
+  - **1. คืนการแจ้งเตือนครบกำหนดชำระเบี้ยประกันใน Theme Lumi (`lumi_desktop_layout.dart`, `vault_home_screen.dart`)**:
+    - ส่งรายการ `upcomingDuePolicies` และ callback `onPayInsurancePremium` เข้าสู่ `LumiHomeDataBundle` / `LumiDesktopLayout` พร้อมสร้างการ์ด `_buildLumiInsuranceDueAlert` ที่คมชัดทั้ง Light/Dark Mode (รองรับทั้งโหมด PC และมือถือ แตะดูกรมธรรม์หรือกด "ชำระเบี้ย" ได้ทันที) และปรับปรุงคอนทราสต์ปุ่ม/ตัวอักษรใน Dark Mode ของ Theme VAULT ด้วย
+  - **2. ปรับแถบรายการ Recent Activity ของ Theme Vault ให้กะทัดรัดเท่า Theme Lumi (`vault_home_screen.dart`)**:
+    - เปลี่ยน `_buildRecentActivity` จาก `ListTile` เป็นแถว `Row` กะทัดรัด (`36px` icon, `13.5px` title, `11.5px` subtitle, `14px` amount via `Money`) ให้มีขนาดและจังหวะเดียวกับ Lumi
+  - **3. ยกเครื่องหน้าต่างแก้ไข/เพิ่มกรมธรรม์ (`insurance_policy_form_dialog.dart`)**:
+    - ปรับเป็น Adaptive Modal (Bottom Sheet เต็มความกว้างบนมือถือ <600px หลบคีย์บอร์ดอัตโนมัติ / Dialog 560px บน PC/Tablet) จัดฟอร์ม 4 ส่วน พร้อม Choice Chips ประเภทประกัน, ช่องกรอก `วงเงินค่ารักษาพยาบาล`, แยกแถวรอบชำระไม่ให้แคบ, กล่องพรีวิวแจ้งเตือนล่วงหน้า 30 วันแบบ Live, รองรับข้อมูลเก่า `endowment` และคำนวณเป็นหน่วยสตางค์ผ่าน `Money.tryParse`
+  - **4. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม/อัปเดต Widget Tests ใน `test/features/lumi_home_dashboard_test.dart` และ `test/features/insurance_policy_form_dialog_test.dart`
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **294/294 tests passed (100%)**
 
 - [x] **Portfolio Unit Price Comparison, Daily Cross-Device Auto-Sync (Option A), Airy Trend Spacing & Landscape Annual PDF (3 ธ.ค. 2026)**:
   - **1. พอร์ตลงทุนแสดงราคา/หน่วยเทียบวันก่อนหน้า + รายละเอียดเมื่อกดชื่อสินทรัพย์ (`portfolio_screen.dart`, `investments_dao.dart`, `market_price_service.dart`, `market_price_sync_controller.dart`)**:

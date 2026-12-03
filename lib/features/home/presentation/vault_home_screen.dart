@@ -136,6 +136,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   accruedIncomeSatang: data.accruedIncomeSatang,
                   accruedIncomeCount: data.accruedIncomeCount,
                   insuranceSavingsSatang: data.insuranceSavingsSatang,
+                  upcomingDuePolicies: data.upcomingDuePolicies,
                   dailyExpenses: data.dailyExpenses,
                   currentDay: now.day,
                   daysInMonth: DateTime(now.year, now.month + 1, 0).day,
@@ -169,6 +170,20 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   onNavigateToInsurance: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
+                    );
+                  },
+                  onPayInsurancePremium: (policy) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => QuickAddScreen(
+                          initialType: 'expense',
+                          initialCategoryId: 'cat-exp-0000-4000-8000-000000000015',
+                          initialPolicyId: policy.id,
+                          initialAmountSatang: policy.annualPremiumSatang,
+                          initialNote: 'ชำระเบี้ย ${policy.policyName}',
+                          isModal: true,
+                        ),
+                      ),
                     );
                   },
                 );
@@ -1385,16 +1400,33 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
   Widget _buildInsuranceDueAlert(BuildContext context, _VaultHomeData data) {
     final policyProg = data.upcomingDuePolicies.first;
     final policy = policyProg.policy;
-    final isOverdue = (policyProg.daysUntilDue ?? 0) < 0;
-    final daysText = isOverdue
-        ? 'เลยกำหนดชำระ ${policyProg.daysUntilDue!.abs()} วัน'
-        : (policyProg.daysUntilDue == 0
-            ? 'ครบกำหนดชำระวันนี้'
-            : 'ครบกำหนดชำระในอีก ${policyProg.daysUntilDue} วัน');
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final daysUntilDue = policyProg.daysUntilDue ?? 0;
+    final isOverdue = daysUntilDue < 0;
+    final daysText = isThai
+        ? (isOverdue
+            ? 'เลยกำหนดชำระ ${daysUntilDue.abs()} วัน'
+            : (daysUntilDue == 0
+                ? 'ครบกำหนดชำระวันนี้'
+                : 'ครบกำหนดชำระในอีก $daysUntilDue วัน'))
+        : (isOverdue
+            ? 'Overdue by ${daysUntilDue.abs()}d'
+            : (daysUntilDue == 0 ? 'Due today' : 'Due in ${daysUntilDue}d'));
 
-    final color = isOverdue ? Colors.red : Colors.orange.shade800;
-    final bgColor = isOverdue ? Colors.red.withValues(alpha: 0.08) : Colors.orange.withValues(alpha: 0.08);
-    final borderColor = isOverdue ? Colors.red.withValues(alpha: 0.3) : Colors.orange.withValues(alpha: 0.3);
+    final color = isDark
+        ? (isOverdue ? Colors.redAccent.shade100 : Colors.orange.shade300)
+        : (isOverdue ? Colors.red.shade700 : Colors.orange.shade800);
+    final btnBg = isDark
+        ? (isOverdue ? Colors.redAccent.shade200 : Colors.orange.shade400)
+        : (isOverdue ? Colors.red.shade700 : Colors.orange.shade800);
+    final btnFg = isDark ? const Color(0xFF1A1614) : Colors.white;
+    final bgColor = isOverdue
+        ? Colors.red.withValues(alpha: isDark ? 0.14 : 0.08)
+        : Colors.orange.withValues(alpha: isDark ? 0.14 : 0.08);
+    final borderColor = isOverdue
+        ? Colors.red.withValues(alpha: isDark ? 0.4 : 0.3)
+        : Colors.orange.withValues(alpha: isDark ? 0.4 : 0.3);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1422,6 +1454,8 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
               children: [
                 Text(
                   daysText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: VaultTheme.fontFamily,
                     fontSize: 12.5,
@@ -1443,7 +1477,9 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'เบี้ย: ${Money(policy.annualPremiumSatang).format(symbol: '฿')}',
+                  '${isThai ? 'เบี้ย' : 'Premium'}: ${Money(policy.annualPremiumSatang).format(symbol: '฿')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: VaultTheme.fontFamily,
                     fontSize: 12,
@@ -1456,7 +1492,8 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
           const SizedBox(width: 8),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: color,
+              backgroundColor: btnBg,
+              foregroundColor: btnFg,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               visualDensity: VisualDensity.compact,
             ),
@@ -1474,7 +1511,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 ),
               );
             },
-            child: const Text('ชำระเบี้ย', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            child: Text(isThai ? 'ชำระเบี้ย' : 'Pay', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1770,57 +1807,66 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
   Widget _buildRecentActivity(BuildContext context, WidgetRef ref, _VaultHomeData data) {
     final l10n = AppLocalizations.of(context);
     final isLumi = VaultTheme.isLumi(context);
+    final locale = Localizations.localeOf(context).languageCode;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              isLumi ? (l10n?.recentActivity ?? 'รายการล่าสุด') : 'RECENT ACTIVITY',
-              style: TextStyle(
-                fontFamily: VaultTheme.fontFamily,
-                fontSize: isLumi ? 14 : 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: isLumi ? 0.2 : 1.2,
-                color: isLumi ? VaultTheme.primaryText(context) : VaultTheme.secondaryText(context),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                isLumi ? (l10n?.recentActivity ?? 'รายการล่าสุด') : 'RECENT ACTIVITY',
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: isLumi ? 14 : 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: isLumi ? 0.2 : 1.2,
+                  color: isLumi ? VaultTheme.primaryText(context) : VaultTheme.secondaryText(context),
+                ),
               ),
-            ),
-            TextButton(
-              onPressed: widget.onNavigateToMoney,
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                visualDensity: VisualDensity.compact,
-                foregroundColor: isLumi ? const Color(0xFFFF5C9D) : VaultTheme.accent(context),
+              TextButton(
+                onPressed: widget.onNavigateToMoney,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: isLumi ? const Color(0xFFFF5C9D) : VaultTheme.accent(context),
+                ),
+                child: Text(
+                  '${l10n?.viewAll ?? 'ดูทั้งหมด'} →',
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (data.recentTransactions.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              alignment: Alignment.center,
               child: Text(
-                '${l10n?.viewAll ?? 'ดูทั้งหมด'} →',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                l10n?.noTransactionsThisMonth ?? 'ยังไม่มีรายการธุรกรรม',
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 13,
+                  color: VaultTheme.mutedText(context),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (data.recentTransactions.isEmpty)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            alignment: Alignment.center,
-            child: Text(
-              l10n?.noTransactionsThisMonth ?? 'ยังไม่มีรายการธุรกรรม',
-              style: TextStyle(
-                fontFamily: VaultTheme.fontFamily,
-                fontSize: 13,
-                color: VaultTheme.mutedText(context),
-              ),
-            ),
-          )
-        else
-          ListView.separated(
+            )
+          else
+            ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: data.recentTransactions.length,
-              separatorBuilder: (_, index) => Divider(color: VaultTheme.border(context).withValues(alpha: 0.45), height: 1, thickness: 0.55),
+              separatorBuilder: (_, index) => Divider(
+                color: VaultTheme.border(context).withValues(alpha: 0.45),
+                height: 8,
+                thickness: 0.55,
+              ),
               itemBuilder: (context, idx) {
                 final tx = data.recentTransactions[idx];
                 final isIncome = tx.transactionType == 'income';
@@ -1833,86 +1879,98 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                     : (isExpense ? VaultTheme.negative(context) : VaultTheme.accent(context));
 
                 final currency = tx.currencyCode;
-                final symbol = currency == 'USD' ? '\$ ' : (currency == 'THB' ? '฿ ' : '$currency ');
-                final displayAmount = currency == 'USD'
-                    ? tx.amountOriginalSatang / 100.0
-                    : tx.amountThbSatang / 100.0;
+                final symbol = currency == 'USD' ? '\$' : (currency == 'THB' ? '฿' : '$currency ');
+                final amountSatang = currency == 'USD' ? tx.amountOriginalSatang : tx.amountThbSatang;
+                final formattedAmount = Money(amountSatang).format(includeSymbol: false);
 
-                final locale = Localizations.localeOf(context).languageCode;
-                final dateStr = DateFormat('d MMM', locale).format(tx.transactionDate.toLocal());
+                final dateStr = DateFormat('d MMM • HH:mm', locale).format(tx.transactionDate.toLocal());
+                final title = tx.note?.isNotEmpty == true
+                    ? tx.note!
+                    : (isTransfer
+                        ? (l10n?.transfer ?? 'โอนเงิน')
+                        : (isIncome ? (l10n?.income ?? 'รายรับ') : (l10n?.expense ?? 'รายจ่าย')));
 
-                return ListTile(
-                  dense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                final cat = data.categoriesMap[tx.categoryId];
+                final Color catColor;
+                final String catIcon;
+
+                if (isIncome) {
+                  catColor = cat != null
+                      ? CategoryColorHelper.getColor(cat.color, categoryName: cat.nameTh, iconName: cat.icon)
+                      : const Color(0xFF10AC84);
+                  catIcon = cat?.icon ?? 'payments';
+                } else if (isTransfer) {
+                  catColor = const Color(0xFF54A0FF);
+                  catIcon = 'swap_horiz';
+                } else {
+                  catColor = CategoryColorHelper.getColor(cat?.color, categoryName: cat?.nameTh, iconName: cat?.icon);
+                  catIcon = cat?.icon ?? 'shopping_bag';
+                }
+
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
                   onTap: () async {
                     final changed = await EditTransactionDialog.show(context, tx);
                     if (changed == true && context.mounted) {
                       ref.read(transactionsVersionProvider.notifier).state++;
                     }
                   },
-                  leading: Builder(
-                    builder: (context) {
-                      final cat = data.categoriesMap[tx.categoryId];
-                      final Color catColor;
-                      final String catIcon;
-
-                      if (isIncome) {
-                        catColor = cat != null
-                            ? CategoryColorHelper.getColor(cat.color, categoryName: cat.nameTh, iconName: cat.icon)
-                            : const Color(0xFF10AC84);
-                        catIcon = cat?.icon ?? 'payments';
-                      } else if (isTransfer) {
-                        catColor = const Color(0xFF54A0FF);
-                        catIcon = 'swap_horiz';
-                      } else {
-                        catColor = CategoryColorHelper.getColor(cat?.color, categoryName: cat?.nameTh, iconName: cat?.icon);
-                        catIcon = cat?.icon ?? 'shopping_bag';
-                      }
-
-                      return CategoryColorHelper.buildCategorySquircleBadge(
-                        context,
-                        icon: catIcon,
-                        color: catColor,
-                        size: 38,
-                        iconSize: 20,
-                      );
-                    },
-                  ),
-                  title: Text(
-                    tx.note?.isNotEmpty == true
-                        ? tx.note!
-                        : (isTransfer
-                            ? (l10n?.transfer ?? 'โอนเงิน')
-                            : (isIncome ? (l10n?.income ?? 'รายรับ') : (l10n?.expense ?? 'รายจ่าย'))),
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: VaultTheme.primaryText(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    dateStr,
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 12,
-                      color: VaultTheme.mutedText(context),
-                    ),
-                  ),
-                  trailing: Text(
-                    '$sign $symbol${displayAmount.toStringAsFixed(2)}',
-                    style: VaultTheme.tabular(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: amountColor,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+                    child: Row(
+                      children: [
+                        CategoryColorHelper.buildCategorySquircleBadge(
+                          context,
+                          icon: catIcon,
+                          color: catColor,
+                          size: 36,
+                          iconSize: 18,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: VaultTheme.primaryText(context),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                dateStr,
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 11.5,
+                                  color: VaultTheme.mutedText(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '$sign$symbol$formattedAmount',
+                          style: VaultTheme.tabular(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: amountColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
               },
             ),
-      ],
+        ],
+      ),
     );
   }
 

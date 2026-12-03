@@ -307,5 +307,12 @@
       "count": { "type": "int" }
     }
   },
-  "priceSyncPreviewHint": "ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)"
+  "priceSyncPreviewHint": "ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)",
+  "portfolioValueShort": "มูลค่าพอร์ตรวม",
+  "portfolioCostShort": "ต้นทุน",
+  "portfolioPricePnlShort": "กำไรราคา",
+  "portfolioFxPnlShort": "กำไรค่าเงิน",
+  "portfolioAllocationShort": "สัดส่วนสินทรัพย์",
+  "portfolioGroupAllocationShort": "สัดส่วนตามพอร์ต",
+  "recordDividendInterest": "บันทึกเงินปันผล / ดอกเบี้ย"
 }

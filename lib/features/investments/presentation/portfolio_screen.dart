@@ -197,6 +197,21 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.payments_outlined, color: Colors.teal),
+                title: Text(
+                  AppLocalizations.of(context)?.recordDividendInterest ??
+                      (isThai ? 'บันทึกเงินปันผล / ดอกเบี้ย' : 'Record Dividend / Interest'),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  final ok = await DividendIncomeDialog.show(context, initialAsset: holding.asset);
+                  if (ok == true && mounted) {
+                    ref.read(transactionsVersionProvider.notifier).state++;
+                    _refreshData();
+                  }
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.receipt_long, color: Colors.purple),
                 title: Text(isThai ? 'ตรวจสอบ Lot และประวัติการตัดขาย (FIFO)' : 'Inspect Lots & FIFO history'),
                 onTap: () {
@@ -757,6 +772,20 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       }
     }
 
+    final l10n = AppLocalizations.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final totalPnlColor = isTotalProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+    final pricePnlColor = displayPricePnlSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+    final fxPnlColor = displayFxPnlSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+
+    final summaryTitle = _isPortfolioFilterMode
+        ? (currentPortfolioName != null
+            ? (isThai ? 'พอร์ต · $currentPortfolioName' : 'Portfolio · $currentPortfolioName')
+            : (l10n?.portfolioValueShort ?? (isThai ? 'มูลค่าพอร์ตรวม' : 'Portfolio Value')))
+        : (_selectedCategoryFilter == 'all'
+            ? (l10n?.portfolioValueShort ?? (isThai ? 'มูลค่าพอร์ตรวม' : 'Portfolio Value'))
+            : '${l10n?.portfolioValueShort ?? (isThai ? 'มูลค่าพอร์ตรวม' : 'Portfolio Value')} · ${_getCategoryName(_selectedCategoryFilter, isThai)}');
+
     return RefreshIndicator(
       onRefresh: () async {
         setState(() {
@@ -764,189 +793,150 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
         });
       },
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
-          // 1. Overall Portfolio Summary Card (Dynamic based on selected filter)
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: theme.brightness == Brightness.dark ? const Color(0x3334D399) : const Color(0xFF6EE7B7),
+          // 1. Compact Single-Line Portfolio Summary Dashboard
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1A2332) : const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isDark ? const Color(0x2E34D399) : const Color(0xFFBBF7D0),
                 width: 1,
               ),
             ),
-            color: theme.brightness == Brightness.dark
-                ? const Color(0xFF1E293B)
-                : const Color(0xFFECFDF5),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _isPortfolioFilterMode
-                            ? (currentPortfolioName != null
-                                ? (isThai ? 'พอร์ต: $currentPortfolioName' : 'Portfolio: $currentPortfolioName')
-                                : (isThai ? 'มูลค่าพอร์ตลงทุนทุกพอร์ตรวม' : 'Total All Portfolios Value'))
-                            : (_selectedCategoryFilter == 'all'
-                                ? (isThai ? 'มูลค่าพอร์ตปัจจุบันรวม' : 'Total Portfolio Value')
-                                : (isThai
-                                    ? 'มูลค่าพอร์ต (${_getCategoryName(_selectedCategoryFilter, isThai)})'
-                                    : 'Portfolio Value (${_getCategoryName(_selectedCategoryFilter, isThai)})')),
-                        style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.bold),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Row 1: Concise title + % return pill
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        summaryTitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    totalValMoney.format(symbol: '฿'),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -0.5,
                     ),
-                  ),
-                  const SizedBox(height: 14),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: totalPnlColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${isTotalProfit ? '+' : ''}${pnlPct.toStringAsFixed(2)}%',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          color: totalPnlColor,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(isThai ? 'ต้นทุนรวม' : 'Total Cost Basis', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                          const SizedBox(height: 2),
-                          Text(totalCostMoney.format(symbol: '฿'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: (isTotalProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context)).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          '${isTotalProfit ? '+' : ''}${totalPnlMoney.format(symbol: '฿')} (${isTotalProfit ? '+' : ''}${pnlPct.toStringAsFixed(2)}%)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: isTotalProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
+                // Row 2: Main portfolio value + total P&L amount
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            totalValMoney.format(symbol: '฿'),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontSize: 23,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              height: 1.2,
+                            ),
+                            maxLines: 1,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 10),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${isTotalProfit ? '+' : ''}${totalPnlMoney.format(symbol: '฿')}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: totalPnlColor,
+                        height: 1.25,
+                      ),
+                      maxLines: 1,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Divider(
+                  height: 1,
+                  color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: 8),
 
-                  // 2. Split: Price P&L vs FX P&L
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(isThai ? 'กำไรจากราคา (Price P&L)' : 'Price P&L', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${displayPricePnlSatang >= 0 ? '+' : ''}${pricePnlMoney.format(symbol: '฿')}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: displayPricePnlSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                // Row 3: 3 concise single-line metrics separated by vertical hairlines
+                Row(
+                  children: [
+                    Expanded(
+                      child: _CompactSummaryMetric(
+                        label: l10n?.portfolioCostShort ?? (isThai ? 'ต้นทุน' : 'Cost'),
+                        value: totalCostMoney.format(symbol: '฿'),
+                        labelColor: theme.colorScheme.onSurfaceVariant,
+                        valueColor: theme.colorScheme.onSurface,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(isThai ? 'กำไรจากอัตราแลกเปลี่ยน (FX)' : 'FX P&L', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${displayFxPnlSatang >= 0 ? '+' : ''}${fxPnlMoney.format(symbol: '฿')}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: displayFxPnlSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 24,
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                    Expanded(
+                      child: _CompactSummaryMetric(
+                        label: l10n?.portfolioPricePnlShort ?? (isThai ? 'กำไรราคา' : 'Price P&L'),
+                        value: '${displayPricePnlSatang >= 0 ? '+' : ''}${pricePnlMoney.format(symbol: '฿')}',
+                        labelColor: theme.colorScheme.onSurfaceVariant,
+                        valueColor: pricePnlColor,
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 24,
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                    Expanded(
+                      child: _CompactSummaryMetric(
+                        label: l10n?.portfolioFxPnlShort ?? (isThai ? 'กำไรค่าเงิน' : 'FX P&L'),
+                        value: '${displayFxPnlSatang >= 0 ? '+' : ''}${fxPnlMoney.format(symbol: '฿')}',
+                        labelColor: theme.colorScheme.onSurfaceVariant,
+                        valueColor: fxPnlColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
-          // 3. Asset Allocation Donut Chart
+          // 2. Minimalist Frameless Asset Allocation Donut Chart
           _buildAllocationChart(context, filteredHoldings, portfolios, displayValSatang, isThai),
-          // 4. Quick Actions: Update Valuation & Record Dividend
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.price_change_outlined, size: 20),
-                  label: Text(
-                    isThai ? 'อัปเดตราคาตลาด' : 'Update Price',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onPressed: () async {
-                    final ok = await MonthlyValuationScreen.show(context);
-                    if (ok == true && mounted) setState(() {});
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: const Icon(Icons.payments_outlined, size: 20),
-                  label: Text(
-                    isThai ? 'บันทึกเงินปันผล' : 'Record Dividend',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  onPressed: () async {
-                    final ok = await DividendIncomeDialog.show(context);
-                    if (ok == true && mounted) setState(() {});
-                  },
-                ),
-              ),
-            ],
-          ),
           const SizedBox(height: 12),
 
           // 5. Compact 2-Button Control Bar: Portfolio / Category Mode & Sorting
@@ -1624,7 +1614,10 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   ) {
     if (totalValue <= 0) return const SizedBox.shrink();
 
-    // Grouping map and labels
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     final groupMap = <String, int>{};
     final labelMap = <String, String>{};
 
@@ -1632,7 +1625,9 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       final portfolioNameLookup = {for (final p in portfolios) p.id: p.name};
       for (final h in holdings) {
         final pId = h.asset.portfolioId ?? '__unassigned__';
-        final name = pId == '__unassigned__' ? (isThai ? 'ทั่วไป (ไม่มีพอร์ต)' : 'Unassigned') : (portfolioNameLookup[pId] ?? (isThai ? 'ไม่ระบุ' : 'Unknown'));
+        final name = pId == '__unassigned__'
+            ? (isThai ? 'ทั่วไป (ไม่มีพอร์ต)' : 'Unassigned')
+            : (portfolioNameLookup[pId] ?? (isThai ? 'ไม่ระบุ' : 'Unknown'));
         groupMap[pId] = (groupMap[pId] ?? 0) + h.currentValueThbSatang;
         labelMap[pId] = name;
       }
@@ -1644,102 +1639,173 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       }
     }
 
-    final colors = [
-      Colors.blue.shade600,
-      Colors.green.shade600,
-      Colors.amber.shade700,
-      Colors.purple.shade600,
-      Colors.teal.shade600,
-      Colors.orange.shade700,
-      Colors.indigo.shade600,
-      Colors.pink.shade600,
-      Colors.cyan.shade700,
-    ];
+    final sortedEntries = groupMap.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    if (sortedEntries.isEmpty) return const SizedBox.shrink();
+
+    final colors = isDark
+        ? const [
+            Color(0xFF34D399),
+            Color(0xFF60A5FA),
+            Color(0xFFFBBF24),
+            Color(0xFFA78BFA),
+            Color(0xFFFB7185),
+            Color(0xFF2DD4BF),
+            Color(0xFF818CF8),
+          ]
+        : const [
+            Color(0xFF10B981),
+            Color(0xFF3B82F6),
+            Color(0xFFF59E0B),
+            Color(0xFF8B5CF6),
+            Color(0xFFF43F5E),
+            Color(0xFF14B8A6),
+            Color(0xFF6366F1),
+          ];
 
     final sections = <PieChartSectionData>[];
-    int colorIdx = 0;
-
-    groupMap.forEach((key, satang) {
-      final pct = (satang / totalValue) * 100.0;
-      final c = colors[colorIdx % colors.length];
-      colorIdx++;
+    for (int i = 0; i < sortedEntries.length; i++) {
       sections.add(
         PieChartSectionData(
-          color: c,
-          value: satang.toDouble(),
-          title: '${pct.toStringAsFixed(0)}%',
-          radius: 40,
-          titleStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+          color: colors[i % colors.length],
+          value: sortedEntries[i].value.toDouble(),
+          showTitle: false,
+          radius: 14,
         ),
       );
-    });
+    }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _isPortfolioFilterMode && portfolios.isNotEmpty
-                      ? (isThai ? 'สัดส่วนตามพอร์ตการลงทุน' : 'Portfolio Allocation')
-                      : (isThai ? 'สัดส่วนตามประเภทสินทรัพย์' : 'Asset Allocation'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ],
+    final topEntry = sortedEntries.first;
+    final topPct = (topEntry.value / totalValue) * 100.0;
+    final topLabel = labelMap[topEntry.key] ?? topEntry.key;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _isPortfolioFilterMode && portfolios.isNotEmpty
+                ? (l10n?.portfolioGroupAllocationShort ?? (isThai ? 'สัดส่วนตามพอร์ต' : 'Portfolio Allocation'))
+                : (l10n?.portfolioAllocationShort ?? (isThai ? 'สัดส่วนสินทรัพย์' : 'Asset Allocation')),
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 12.5,
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.25,
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 140,
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 1,
-                    child: PieChart(
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 112,
+                height: 112,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    PieChart(
                       PieChartData(
                         sections: sections,
-                        centerSpaceRadius: 30,
-                        sectionsSpace: 2,
+                        centerSpaceRadius: 36,
+                        sectionsSpace: 2.5,
+                        startDegreeOffset: -90,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    flex: 1,
-                    child: SingleChildScrollView(
+                    SizedBox(
+                      width: 62,
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: groupMap.entries.map((e) {
-                          final idx = groupMap.keys.toList().indexOf(e.key);
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${topPct.toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSurface,
+                              height: 1.1,
+                            ),
+                            maxLines: 1,
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            topLabel,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              height: 1.2,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (int i = 0; i < sortedEntries.length; i++) ...[
+                      Builder(
+                        builder: (context) {
+                          final entry = sortedEntries[i];
+                          final pct = (entry.value / totalValue) * 100.0;
+                          final pctText = pct >= 10
+                              ? '${pct.toStringAsFixed(0)}%'
+                              : '${pct.toStringAsFixed(1)}%';
                           return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Row(
                               children: [
-                                Container(width: 10, height: 10, color: colors[idx % colors.length]),
-                                const SizedBox(width: 6),
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: colors[i % colors.length],
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    labelMap[e.key] ?? e.key,
-                                    style: const TextStyle(fontSize: 12),
+                                    labelMap[entry.key] ?? entry.key,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: theme.colorScheme.onSurface,
+                                      height: 1.25,
+                                    ),
+                                    maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  pctText,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurface,
+                                    height: 1.25,
                                   ),
                                 ),
                               ],
                             ),
                           );
-                        }).toList(),
+                        },
                       ),
-                    ),
-                  ),
-                ],
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -2286,6 +2352,57 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           },
         );
       },
+    );
+  }
+}
+
+class _CompactSummaryMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color labelColor;
+  final Color valueColor;
+
+  const _CompactSummaryMetric({
+    required this.label,
+    required this.value,
+    required this.labelColor,
+    required this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: labelColor,
+            height: 1.25,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+                color: valueColor,
+                height: 1.25,
+              ),
+              maxLines: 1,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

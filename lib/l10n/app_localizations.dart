@@ -1459,6 +1459,48 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)'**
   String get priceSyncPreviewHint;
+
+  /// No description provided for @portfolioValueShort.
+  ///
+  /// In th, this message translates to:
+  /// **'มูลค่าพอร์ตรวม'**
+  String get portfolioValueShort;
+
+  /// No description provided for @portfolioCostShort.
+  ///
+  /// In th, this message translates to:
+  /// **'ต้นทุน'**
+  String get portfolioCostShort;
+
+  /// No description provided for @portfolioPricePnlShort.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไรราคา'**
+  String get portfolioPricePnlShort;
+
+  /// No description provided for @portfolioFxPnlShort.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไรค่าเงิน'**
+  String get portfolioFxPnlShort;
+
+  /// No description provided for @portfolioAllocationShort.
+  ///
+  /// In th, this message translates to:
+  /// **'สัดส่วนสินทรัพย์'**
+  String get portfolioAllocationShort;
+
+  /// No description provided for @portfolioGroupAllocationShort.
+  ///
+  /// In th, this message translates to:
+  /// **'สัดส่วนตามพอร์ต'**
+  String get portfolioGroupAllocationShort;
+
+  /// No description provided for @recordDividendInterest.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกเงินปันผล / ดอกเบี้ย'**
+  String get recordDividendInterest;
 }
 
 class _AppLocalizationsDelegate

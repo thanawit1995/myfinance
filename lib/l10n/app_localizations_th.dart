@@ -749,4 +749,25 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get priceSyncPreviewHint =>
       'ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)';
+
+  @override
+  String get portfolioValueShort => 'มูลค่าพอร์ตรวม';
+
+  @override
+  String get portfolioCostShort => 'ต้นทุน';
+
+  @override
+  String get portfolioPricePnlShort => 'กำไรราคา';
+
+  @override
+  String get portfolioFxPnlShort => 'กำไรค่าเงิน';
+
+  @override
+  String get portfolioAllocationShort => 'สัดส่วนสินทรัพย์';
+
+  @override
+  String get portfolioGroupAllocationShort => 'สัดส่วนตามพอร์ต';
+
+  @override
+  String get recordDividendInterest => 'บันทึกเงินปันผล / ดอกเบี้ย';
 }

@@ -747,4 +747,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get priceSyncPreviewHint =>
       'Review prices before saving (no data is modified until you tap Save)';
+
+  @override
+  String get portfolioValueShort => 'Portfolio Value';
+
+  @override
+  String get portfolioCostShort => 'Cost';
+
+  @override
+  String get portfolioPricePnlShort => 'Price P&L';
+
+  @override
+  String get portfolioFxPnlShort => 'FX P&L';
+
+  @override
+  String get portfolioAllocationShort => 'Asset Allocation';
+
+  @override
+  String get portfolioGroupAllocationShort => 'Portfolio Allocation';
+
+  @override
+  String get recordDividendInterest => 'Record Dividend / Interest';
 }

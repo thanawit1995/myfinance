@@ -307,5 +307,12 @@
       "count": { "type": "int" }
     }
   },
-  "priceSyncPreviewHint": "Review prices before saving (no data is modified until you tap Save)"
+  "priceSyncPreviewHint": "Review prices before saving (no data is modified until you tap Save)",
+  "portfolioValueShort": "Portfolio Value",
+  "portfolioCostShort": "Cost",
+  "portfolioPricePnlShort": "Price P&L",
+  "portfolioFxPnlShort": "FX P&L",
+  "portfolioAllocationShort": "Asset Allocation",
+  "portfolioGroupAllocationShort": "Portfolio Allocation",
+  "recordDividendInterest": "Record Dividend / Interest"
 }

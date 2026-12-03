@@ -30,6 +30,7 @@ class MarketPriceSyncController {
     bool forceRefresh = false,
   }) async {
     final now = _clock();
+    final supersedeFuture = valuationDate == null;
     final refDate = valuationDate ?? now;
     final targetDate = DateTime(refDate.year, refDate.month, refDate.day);
 
@@ -49,6 +50,7 @@ class MarketPriceSyncController {
           rate: fxQuote.rate,
           effectiveDate: targetDate,
           note: 'Auto-synced via ${fxQuote.sourceName}',
+          supersedeFutureDates: supersedeFuture,
         );
       }
     } catch (e) {
@@ -146,6 +148,7 @@ class MarketPriceSyncController {
             marketPriceOriginalSatang: satang,
             marketPriceOriginal: finalPriceOriginal,
             fxRate: assetFxRate,
+            supersedeFutureDates: supersedeFuture,
           );
         }
 

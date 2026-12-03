@@ -26,6 +26,7 @@ class MonthlyValuationScreen extends ConsumerStatefulWidget {
 class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen> {
   late DateTime _selectedMonth;
   late TextEditingController _usdFxController;
+  late Future<PortfolioSummary> _summaryFuture;
   final Map<String, TextEditingController> _priceControllers = {};
   bool _isSaving = false;
   bool _isFetchingPrices = false;
@@ -36,6 +37,7 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
     final now = DateTime.now();
     _selectedMonth = DateTime(now.year, now.month, 1);
     _usdFxController = TextEditingController(text: '35.000000');
+    _summaryFuture = ref.read(investmentsDaoProvider).getPortfolioSummary();
     _loadLatestFx();
   }
 
@@ -61,8 +63,13 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
     final rawFx = _usdFxController.text.trim().replaceAll(',', '.');
     final fxRateUsd = Decimal.tryParse(rawFx) ?? Decimal.parse('35.000000');
 
-    // Last day of selected month
-    final lastDay = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
+    // For the current month, record today's date (and supersede stale future end-of-month entries);
+    // for historical months, use the last day of that month.
+    final now = DateTime.now();
+    final isCurrentMonth = _selectedMonth.year == now.year && _selectedMonth.month == now.month;
+    final valuationDate = isCurrentMonth
+        ? DateTime(now.year, now.month, now.day)
+        : DateTime(_selectedMonth.year, _selectedMonth.month + 1, 0);
 
     int savedCount = 0;
     for (final h in holdings) {
@@ -82,10 +89,11 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
 
       await invDao.recordAssetPrice(
         assetId: h.asset.id,
-        priceDate: lastDay,
+        priceDate: valuationDate,
         marketPriceOriginalSatang: pSatang,
         marketPriceOriginal: pDecimal,
         fxRate: fx,
+        supersedeFutureDates: isCurrentMonth,
       );
       savedCount++;
     }
@@ -93,6 +101,7 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
     setState(() => _isSaving = false);
 
     if (mounted) {
+      ref.read(transactionsVersionProvider.notifier).state++;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('บันทึกราคาตลาดประจำเดือนสำเร็จ $savedCount รายการ')),
       );
@@ -146,7 +155,6 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final invDao = ref.watch(investmentsDaoProvider);
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
@@ -160,7 +168,7 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
       ),
       body: SafeArea(
         child: FutureBuilder<PortfolioSummary>(
-          future: invDao.getPortfolioSummary(),
+          future: _summaryFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());

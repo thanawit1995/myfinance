@@ -306,4 +306,98 @@ void main() {
     expect(report.updatedCount, 4);
     expect(await db.investmentsDao.getLatestPriceForAsset('asset-nvda'), isNull);
   });
+
+  test('live sync supersedes stale future end-of-month (Dec 31) prices & FX while keeping past month (Nov 30)', () async {
+    await seedSamplePortfolio();
+
+    // 1. Seed past month (2026-11-30) valuation
+    await db.investmentsDao.recordAssetPrice(
+      assetId: 'asset-nvda',
+      priceDate: DateTime(2026, 11, 30),
+      marketPriceOriginalSatang: 13500,
+      marketPriceOriginal: Decimal.parse('135.00'),
+      fxRate: Decimal.parse('34.500000'),
+    );
+
+    // 2. Seed stale future end-of-month (2026-12-31) valuation (as MonthlyValuationScreen previously wrote)
+    await db.investmentsDao.recordAssetPrice(
+      assetId: 'asset-nvda',
+      priceDate: DateTime(2026, 12, 31),
+      marketPriceOriginalSatang: 14000,
+      marketPriceOriginal: Decimal.parse('140.00'),
+      fxRate: Decimal.parse('35.000000'),
+    );
+
+    // 3. Run live sync on 2026-12-03
+    final service = MarketPriceService(
+      httpClient: buildMockMarketClient(fxRate: '34.123456', nvdaPrice: 155.50),
+      isWebOverride: false,
+    );
+    final controller = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service,
+      clock: () => DateTime(2026, 12, 3, 18, 50),
+      yahooRequestDelay: Duration.zero,
+    );
+
+    final report = await controller.syncAllAssets(persistToDb: true, forceRefresh: true);
+    expect(report.updatedCount, 4);
+
+    // Latest price & portfolio summary must reflect 2026-12-03 live sync (155.5), NOT 2026-12-31 (140.0)
+    final latestNvda = await db.investmentsDao.getLatestPriceForAsset('asset-nvda');
+    expect(latestNvda, isNotNull);
+    expect(Decimal.parse(latestNvda!.marketPriceOriginal!), Decimal.parse('155.5'));
+    expect(await db.investmentsDao.getLatestUsdFxRate(), Decimal.parse('34.123456'));
+
+    final summary = await db.investmentsDao.getPortfolioSummary();
+    final nvdaHolding = summary.holdings.firstWhere((h) => h.asset.id == 'asset-nvda');
+    expect(nvdaHolding.currentPriceOriginal, Decimal.parse('155.5'));
+    expect(nvdaHolding.currentFxRate, Decimal.parse('34.123456'));
+
+    // Historical 2026-11-30 price row must remain intact
+    final activeNvdaPrices = await (db.select(db.assetPrices)
+          ..where((p) => p.assetId.equals('asset-nvda') & p.deletedAt.isNull())
+          ..orderBy([(p) => OrderingTerm.asc(p.priceDate)]))
+        .get();
+    expect(activeNvdaPrices.length, 2);
+    expect(activeNvdaPrices.first.priceDate, DateTime(2026, 11, 30));
+    expect(activeNvdaPrices.last.priceDate, DateTime(2026, 12, 3));
+  });
+
+  test('same-day price recorded earlier with later time-of-day is updated cleanly and kept by deduplicateAssetPrices', () async {
+    await seedSamplePortfolio();
+
+    // Simulate an earlier import on 2026-12-03 with a timestamp of 23:59 inserted directly
+    final oldNow = DateTime(2026, 12, 3, 10, 0);
+    await db.into(db.assetPrices).insert(
+          AssetPricesCompanion.insert(
+            id: 'old-same-day-later-hour',
+            assetId: 'asset-nvda',
+            priceDate: DateTime(2026, 12, 3, 23, 59),
+            marketPriceOriginalSatang: 14500,
+            fxRate: '34.900000',
+            marketPriceThbSatang: 506050,
+            marketPriceOriginal: const Value('145.00'),
+            createdAt: oldNow,
+            updatedAt: oldNow,
+          ),
+        );
+
+    final service = MarketPriceService(
+      httpClient: buildMockMarketClient(nvdaPrice: 162.25),
+      isWebOverride: false,
+    );
+    final controller = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service,
+      clock: () => DateTime(2026, 12, 3, 18, 55),
+      yahooRequestDelay: Duration.zero,
+    );
+    await controller.syncAllAssets(persistToDb: true, forceRefresh: true);
+    await db.investmentsDao.deduplicateAssetPrices();
+
+    final latestNvda = await db.investmentsDao.getLatestPriceForAsset('asset-nvda');
+    expect(latestNvda, isNotNull);
+    expect(Decimal.parse(latestNvda!.marketPriceOriginal!), Decimal.parse('162.25'));
+  });
 }

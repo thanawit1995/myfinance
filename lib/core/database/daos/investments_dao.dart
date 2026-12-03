@@ -1023,9 +1023,9 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           ..where((p) => p.deletedAt.isNull())
           ..orderBy([
             (p) => OrderingTerm.asc(p.assetId),
-            (p) => OrderingTerm.asc(p.priceDate),
             (p) => OrderingTerm.desc(p.updatedAt),
             (p) => OrderingTerm.desc(p.createdAt),
+            (p) => OrderingTerm.desc(p.priceDate),
           ]))
         .get();
 
@@ -1051,19 +1051,23 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     required int marketPriceOriginalSatang,
     Decimal? marketPriceOriginal,
     required Decimal fxRate,
+    bool supersedeFutureDates = false,
   }) async {
     final now = DateTime.now();
+    final dayStart = DateTime(priceDate.year, priceDate.month, priceDate.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
     final Decimal unitMarketPrice = marketPriceOriginal ??
         (Decimal.fromInt(marketPriceOriginalSatang) * Decimal.parse('0.01'));
     final Decimal unitMarketPriceThb = unitMarketPrice * fxRate;
     final priceThbSatang = (unitMarketPriceThb * Decimal.fromInt(100)).round().toBigInt().toInt();
     final effectivePriceOriginalSatang = (unitMarketPrice * Decimal.fromInt(100)).round().toBigInt().toInt();
 
-    // Check if price records for this asset on this priceDate already exist
+    // Check if price records for this asset on this calendar day already exist
     final existingList = await (select(assetPrices)
           ..where((p) =>
               p.assetId.equals(assetId) &
-              p.priceDate.equals(priceDate) &
+              p.priceDate.isBiggerOrEqualValue(dayStart) &
+              p.priceDate.isSmallerThanValue(dayEnd) &
               p.deletedAt.isNull())
           ..orderBy([
             (p) => OrderingTerm.desc(p.updatedAt),
@@ -1075,6 +1079,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       final primary = existingList.first;
       await (update(assetPrices)..where((p) => p.id.equals(primary.id))).write(
         AssetPricesCompanion(
+          priceDate: Value(dayStart),
           marketPriceOriginalSatang: Value(effectivePriceOriginalSatang),
           fxRate: Value(fxRate.toString()),
           marketPriceThbSatang: Value(priceThbSatang),
@@ -1083,7 +1088,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           updatedAt: Value(now),
         ),
       );
-      // Soft delete any older duplicates for the same asset & priceDate
+      // Soft delete any older duplicates for the same asset & calendar day
       for (int i = 1; i < existingList.length; i++) {
         await (update(assetPrices)..where((p) => p.id.equals(existingList[i].id))).write(
           AssetPricesCompanion(
@@ -1097,7 +1102,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         AssetPricesCompanion.insert(
           id: _uuid.v4(),
           assetId: assetId,
-          priceDate: priceDate,
+          priceDate: dayStart,
           marketPriceOriginalSatang: effectivePriceOriginalSatang,
           fxRate: fxRate.toString(),
           marketPriceThbSatang: priceThbSatang,
@@ -1109,47 +1114,30 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       );
     }
 
+    if (supersedeFutureDates) {
+      await (update(assetPrices)
+            ..where((p) =>
+                p.assetId.equals(assetId) &
+                p.priceDate.isBiggerOrEqualValue(dayEnd) &
+                p.deletedAt.isNull()))
+          .write(
+        AssetPricesCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+
     // Also sync USD FX rate into fx_rates table
     if (fxRate != Decimal.one) {
-      final formattedFxRate = fxRate.round(scale: 6).toStringAsFixed(6);
-      final existingFx = await (select(fxRates)
-            ..where((f) =>
-                f.baseCurrency.equals('USD') &
-                f.targetCurrency.equals('THB') &
-                f.effectiveDate.equals(priceDate) &
-                f.deletedAt.isNull())
-            ..orderBy([(f) => OrderingTerm.desc(f.createdAt)]))
-          .get();
-
-      if (existingFx.isNotEmpty) {
-        await (update(fxRates)..where((f) => f.id.equals(existingFx.first.id))).write(
-          FxRatesCompanion(
-            rate: Value(formattedFxRate),
-            updatedAt: Value(now),
-          ),
-        );
-        for (int i = 1; i < existingFx.length; i++) {
-          await (update(fxRates)..where((f) => f.id.equals(existingFx[i].id))).write(
-            FxRatesCompanion(
-              deletedAt: Value(now),
-              updatedAt: Value(now),
-            ),
-          );
-        }
-      } else {
-        await into(fxRates).insert(
-          FxRatesCompanion.insert(
-            id: _uuid.v4(),
-            baseCurrency: 'USD',
-            targetCurrency: 'THB',
-            rate: formattedFxRate,
-            effectiveDate: priceDate,
-            note: const Value('อัปเดตจากราคาตลาดประจำเดือน'),
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-      }
+      await recordFxRate(
+        baseCurrency: 'USD',
+        targetCurrency: 'THB',
+        rate: fxRate,
+        effectiveDate: dayStart,
+        note: 'อัปเดตจากราคาตลาดประจำเดือน',
+        supersedeFutureDates: supersedeFutureDates,
+      );
     }
   }
 
@@ -1193,6 +1181,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     required Decimal rate,
     required DateTime effectiveDate,
     String? note,
+    bool supersedeFutureDates = false,
   }) async {
     if (rate <= Decimal.zero) return;
 
@@ -1243,6 +1232,21 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           note: Value(note ?? 'อัปเดตอัตราแลกเปลี่ยนอัตโนมัติ'),
           createdAt: now,
           updatedAt: now,
+        ),
+      );
+    }
+
+    if (supersedeFutureDates) {
+      await (update(fxRates)
+            ..where((f) =>
+                f.baseCurrency.equals(baseCurrency) &
+                f.targetCurrency.equals(targetCurrency) &
+                f.effectiveDate.isBiggerOrEqualValue(dayEnd) &
+                f.deletedAt.isNull()))
+          .write(
+        FxRatesCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
         ),
       );
     }

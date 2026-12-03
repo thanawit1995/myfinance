@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase B: ซิงก์ราคา NAV กองทุนรวมไทย + ซิงก์ราคา/ค่าเงินข้ามเครื่องผ่าน Supabase)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (แก้ไขบั๊กราคาตลาดที่ซิงก์แล้วยังถูกทับด้วยวันที่สิ้นเดือนในอนาคต)
+
+- [x] **Market Price Sync Persistence & Future End-of-Month Supersession Fix (3 ธ.ค. 2026)**:
+  - **1. สาเหตุรากเหง้า (Root Cause)**:
+    - หน้า `MonthlyValuationScreen` เดิมบันทึกราคาเดือนปัจจุบันด้วยวันที่สิ้นเดือนในอนาคต (เช่น `2026-12-31`) ในขณะที่ระบบซิงก์ราคาอัตโนมัติบันทึกด้วยวันที่วันนี้ (`2026-12-03`) ทำให้ `getLatestPriceForAsset` และ `getLatestUsdFxRate` ดึงแถววันที่ในอนาคตกลับมาแสดงทับราคาล่าสุดที่เพิ่งซิงก์
+    - `InvestmentsDao.deduplicateAssetPrices()` เดิมเรียงด้วย `priceDate ASC` ก่อน `updatedAt DESC` ทำให้เมื่อมีราคา 2 แถวในวันเดียวกันระบบลบแถวใหม่กว่าทิ้ง และ `recordAssetPrice` เดิมจับคู่ `priceDate.equals` แบบรวมเวลาแทนการเทียบช่วงวันปฏิทิน
+  - **2. การแก้ไข (`investments_dao.dart`, `market_price_sync_controller.dart`, `monthly_valuation_screen.dart`)**:
+    - ปรับ `deduplicateAssetPrices()` ให้เรียง `updatedAt DESC`, `createdAt DESC`, `priceDate DESC` เพื่อเก็บแถวที่อัปเดตล่าสุดเสมอ
+    - ปรับ `recordAssetPrice()` และ `recordFxRate()` ให้จับคู่แบบช่วงวันปฏิทิน `[dayStart, dayEnd)` และเพิ่มพารามิเตอร์ `supersedeFutureDates` เพื่อล้างเฉพาะแถววันที่อนาคตที่ล้าสมัยโดยยังรักษาประวัติเดือนก่อนหน้าทั้งหมด
+    - ปรับ `MonthlyValuationScreen` ให้ Cache `_summaryFuture` ไม่รีโหลดฟอร์มซ้ำเมื่อกดดึงราคาอัตโนมัติ, บันทึกเดือนปัจจุบันด้วยวันที่วันนี้แทนวันสิ้นเดือนในอนาคต, และอัปเดต `transactionsVersionProvider` ทันทีหลังบันทึก
+  - **3. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Regression Tests ใน `test/features/market_price_sync_controller_test.dart`
+    - `flutter test`: **279/279 tests passed (100%)**
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
 
 - [x] **Thai Mutual Fund NAV Auto-Sync & Cross-Device Price/FX Sync — Phase B (3 ธ.ค. 2026)**:
   - **1. ซิงก์ราคา NAV กองทุนรวมไทยอัตโนมัติฟรี 0 บาท (`market_price_config.dart`, `market_price_models.dart`, `market_price_service.dart`, `market_price_sync_controller.dart`)**:

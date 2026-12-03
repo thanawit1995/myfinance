@@ -1,6 +1,22 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (ปรับหน้าแรกแบบไร้เส้นขอบ: กล่องคำพูดจากมาสคอต, กราฟไร้กรอบ, รวมบัตรเครดิตในภาพรวมสถานะการเงิน 5 แถว)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (อัปเกรดพอร์ตแสดงราคาต่อหน่วย + ซิงค์ราคาวันละ 1 ครั้งข้ามเครื่อง + เพิ่มช่องไฟกราฟแนวโน้มรายจ่าย + Export PDF สรุปรายปีแนวนอน)
+
+- [x] **Portfolio Unit Price Comparison, Daily Cross-Device Auto-Sync (Option A), Airy Trend Spacing & Landscape Annual PDF (3 ธ.ค. 2026)**:
+  - **1. พอร์ตลงทุนแสดงราคา/หน่วยเทียบวันก่อนหน้า + รายละเอียดเมื่อกดชื่อสินทรัพย์ (`portfolio_screen.dart`, `investments_dao.dart`, `market_price_service.dart`, `market_price_sync_controller.dart`)**:
+    - หน้าหลักพอร์ตตัดการแสดงจำนวนหน่วยและต้นทุนออก เหลือแสดง `ราคาปิดก่อนหน้า (หรือ 00:00 น. สำหรับทอง/คริปโต) -> ราคา/หน่วยปัจจุบัน` แทน
+    - เมื่อแตะที่ชื่อสินทรัพย์ (`_showHoldingOptions`) จะแสดง Chip สรุป **หน่วยถือครอง**, **ต้นทุนรวม**, และ **ราคา/หน่วยปัจจุบัน** ใต้ชื่อสินทรัพย์
+    - รองรับการดึงราคาอ้างอิงวันก่อนหน้า (`previousClosePrice` สำหรับหุ้น/กองทุน และราคา 00:00 น. เมื่อวานจาก Binance `/klines` / Gold APIs) พร้อมอัปเดต `supabase/functions/market-price-proxy/index.ts`
+  - **2. ซิงค์ราคาตลาดอัตโนมัติวันละ 1 ครั้งเมื่อเปิดแอป แบบแชร์ข้ามเครื่อง Option A (`main_shell.dart`, `market_price_sync_controller.dart`, `investments_dao.dart`)**:
+    - เมื่อเปิดแอปครั้งแรกของวันใน Background 1 ครั้ง จะเช็ก `SharedPreferences` และตาราง `asset_prices` ที่ซิงค์ผ่าน Supabase ก่อน หากเครื่องอื่นดึงราคาของวันนี้ไปแล้วจะข้ามการดึงซ้ำ (Option A) และหากออฟไลน์/ซิงค์ไม่สำเร็จจะอนุญาตให้ลองใหม่ได้ในวันเดียวกัน
+  - **3. เพิ่มพื้นที่ว่างให้แนวโน้มรายจ่ายบนหน้าแรก (`expense_trend_projection_chart.dart`, `lumi_desktop_layout.dart`, `vault_home_screen.dart`)**:
+    - เพิ่ม Margin/Padding และความสูงกราฟแนวโน้มรายจ่ายทั้งธีม Lumi (มือถือ/PC) และ VAULT ให้โปร่งสบายตาขึ้น
+  - **4. Export PDF สรุปรายปีแนวนอนแยกหมวดหมู่ครบ 12 เดือน (`financial_reports_service.dart`, `export_pdf_service.dart`, `reports_screen.dart`)**:
+    - แท็บ "2. สรุปรายปี" เมื่อกด Export PDF จะสร้างเอกสาร A4 แนวนอน แสดงตารางเปรียบเทียบรายเดือน (ม.ค.–ธ.ค. + รวมทั้งปี) แยกหมวดหมู่ครบทั้ง **รายรับ, รายจ่าย, การลงทุน, การออม** พร้อมสรุปกระแสเงินสดสุทธิและอัตราการออม
+  - **5. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่มชุดทดสอบ `test/features/daily_market_price_auto_sync_test.dart` และ `test/features/annual_landscape_pdf_report_test.dart`
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
+    - `flutter test`: **288/288 tests passed (100%)**
 
 - [x] **Borderless Home Screen Redesign, Mascot Speech Bubble & Unified 5-Row Overview (3 ธ.ค. 2026)**:
   - **1. กล่องคำพูดจากมาสคอต Lumi (`lumi_tip_card.dart`, `budget_hero_card.dart`, `lumi_desktop_layout.dart`)**:

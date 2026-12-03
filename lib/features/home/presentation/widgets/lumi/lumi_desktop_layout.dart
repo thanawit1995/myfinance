@@ -181,7 +181,7 @@ class LumiDesktopLayout extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         heroWithBubble,
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 22),
                         expenseTrendChart,
                       ],
                     ),
@@ -210,11 +210,11 @@ class LumiDesktopLayout extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   heroWithBubble,
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 20),
                   expenseTrendChart,
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   sectionDivider,
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   overviewSection,
                   const SizedBox(height: 10),
                   sectionDivider,

@@ -102,6 +102,60 @@ class AnnualSummaryReport {
   });
 }
 
+class AnnualCategoryMonthlyRow {
+  final String categoryId;
+  final String categoryName;
+  final List<int> monthlySatang; // length 12: Jan (0) .. Dec (11)
+  final int totalSatang;
+
+  const AnnualCategoryMonthlyRow({
+    required this.categoryId,
+    required this.categoryName,
+    required this.monthlySatang,
+    required this.totalSatang,
+  });
+}
+
+class AnnualDetailedReport {
+  final int year;
+  final List<AnnualCategoryMonthlyRow> incomeRows;
+  final List<int> monthlyTotalIncomeSatang;
+  final int totalIncomeSatang;
+  final List<AnnualCategoryMonthlyRow> expenseRows;
+  final List<int> monthlyTotalExpenseSatang;
+  final int totalExpenseSatang;
+  final List<AnnualCategoryMonthlyRow> investmentRows;
+  final List<int> monthlyTotalInvestmentSatang;
+  final int totalInvestmentSatang;
+  final List<AnnualCategoryMonthlyRow> savingsRows;
+  final List<int> monthlyTotalSavingsSatang;
+  final int totalSavingsSatang;
+  final List<int> monthlyNetCashFlowSatang;
+  final int totalNetCashFlowSatang;
+  final List<double> monthlySavingsRatePercent;
+  final double annualSavingsRatePercent;
+
+  const AnnualDetailedReport({
+    required this.year,
+    required this.incomeRows,
+    required this.monthlyTotalIncomeSatang,
+    required this.totalIncomeSatang,
+    required this.expenseRows,
+    required this.monthlyTotalExpenseSatang,
+    required this.totalExpenseSatang,
+    required this.investmentRows,
+    required this.monthlyTotalInvestmentSatang,
+    required this.totalInvestmentSatang,
+    required this.savingsRows,
+    required this.monthlyTotalSavingsSatang,
+    required this.totalSavingsSatang,
+    required this.monthlyNetCashFlowSatang,
+    required this.totalNetCashFlowSatang,
+    required this.monthlySavingsRatePercent,
+    required this.annualSavingsRatePercent,
+  });
+}
+
 class CashFlowItem {
   final String label;
   final int amountSatang;
@@ -525,6 +579,189 @@ class FinancialReportsService {
       previousYearIncomeSatang: prevTotalIncome,
       previousYearExpenseSatang: prevTotalExpense,
       previousYearNetSatang: prevTotalIncome - prevTotalExpense,
+    );
+  }
+
+  String _thaiInvestmentRowLabel(String? assetType) {
+    switch (assetType) {
+      case 'stock_us':
+      case 'foreign_stock':
+        return 'ลงทุนหุ้นต่างประเทศ';
+      case 'stock_th':
+      case 'thai_stock':
+        return 'ลงทุนหุ้นไทย';
+      case 'etf':
+        return 'ลงทุน ETF';
+      case 'mutual_fund':
+        return 'ลงทุนกองทุนรวม';
+      case 'gold':
+        return 'ลงทุนทองคำ';
+      case 'crypto':
+        return 'ลงทุนคริปโต';
+      case 'bond':
+        return 'ลงทุนพันธบัตร/หุ้นกู้';
+      default:
+        return 'ซื้อสินทรัพย์ลงทุน';
+    }
+  }
+
+  List<AnnualCategoryMonthlyRow> _finalizeAnnualSectionRows(
+    Map<String, List<int>> buckets,
+    Map<String, String> labels,
+  ) {
+    final rows = <AnnualCategoryMonthlyRow>[];
+    for (final entry in buckets.entries) {
+      final total = entry.value.fold<int>(0, (sum, v) => sum + v);
+      if (total == 0 && entry.value.every((v) => v == 0)) continue;
+      rows.add(
+        AnnualCategoryMonthlyRow(
+          categoryId: entry.key,
+          categoryName: labels[entry.key] ?? entry.key,
+          monthlySatang: List<int>.unmodifiable(entry.value),
+          totalSatang: total,
+        ),
+      );
+    }
+    rows.sort((a, b) => b.totalSatang.abs().compareTo(a.totalSatang.abs()));
+    return rows;
+  }
+
+  /// 2.1 Detailed Annual Comparison Report (12 months x categories across Income, Expense, Investment, Savings)
+  Future<AnnualDetailedReport> generateAnnualDetailedReport(int year) async {
+    final yearStart = DateTime(year, 1, 1);
+    final yearEnd = DateTime(year, 12, 31, 23, 59, 59, 999);
+
+    final txList = await transactionsDao.searchTransactions(
+      startDate: yearStart,
+      endDate: yearEnd,
+    );
+    final allCategories = await db.select(db.categories).get();
+    final catLookup = {for (final c in allCategories) c.id: c};
+    final allAssets = await investmentsDao.getAssets();
+    final assetLookup = {for (final a in allAssets) a.id: a};
+
+    final incomeBuckets = <String, List<int>>{};
+    final incomeLabels = <String, String>{};
+    final expenseBuckets = <String, List<int>>{};
+    final expenseLabels = <String, String>{};
+    final investBuckets = <String, List<int>>{};
+    final investLabels = <String, String>{};
+    final savingsBuckets = <String, List<int>>{};
+    final savingsLabels = <String, String>{};
+
+    final monthlyIncome = List<int>.filled(12, 0);
+    final monthlyExpense = List<int>.filled(12, 0);
+    final monthlyInvest = List<int>.filled(12, 0);
+    final monthlySavings = List<int>.filled(12, 0);
+
+    void addToBucket(
+      Map<String, List<int>> buckets,
+      Map<String, String> labels,
+      String key,
+      String label,
+      int monthIdx,
+      int amount,
+    ) {
+      buckets.putIfAbsent(key, () => List<int>.filled(12, 0))[monthIdx] += amount;
+      labels.putIfAbsent(key, () => label);
+    }
+
+    for (final tx in txList) {
+      final mIdx = (tx.transactionDate.month - 1).clamp(0, 11);
+
+      if (tx.transactionType == 'income') {
+        if (!tx.isCleared) continue;
+        final isAssetSale = (tx.tag != null && tx.tag!.startsWith('investment_sell:')) ||
+            (tx.categoryId == 'cat-inc-0000-4000-8000-000000000099');
+
+        if (isAssetSale) {
+          addToBucket(
+            investBuckets,
+            investLabels,
+            'inv_sell',
+            'ขายสินทรัพย์ (รับคืน)',
+            mIdx,
+            -tx.amountThbSatang,
+          );
+          monthlyInvest[mIdx] -= tx.amountThbSatang;
+        } else {
+          final catId = tx.categoryId ?? 'uncategorized_inc';
+          final catName = catLookup[catId]?.nameTh ?? 'รายรับอื่นๆ';
+          addToBucket(incomeBuckets, incomeLabels, catId, catName, mIdx, tx.amountThbSatang);
+          monthlyIncome[mIdx] += tx.amountThbSatang;
+        }
+      } else if (tx.transactionType == 'expense' || tx.transactionType == 'invest_buy') {
+        final cost = tx.amountThbSatang + tx.feeThbSatang;
+        final isInvest = tx.transactionType == 'invest_buy' ||
+            (tx.tag != null && tx.tag!.startsWith('investment_buy:')) ||
+            (tx.categoryId == 'cat-exp-0000-4000-8000-000000000099');
+
+        if (isInvest) {
+          final asset = tx.assetId != null ? assetLookup[tx.assetId!] : null;
+          final key = 'inv_${asset?.assetType ?? 'other'}';
+          final label = _thaiInvestmentRowLabel(asset?.assetType);
+          addToBucket(investBuckets, investLabels, key, label, mIdx, cost);
+          monthlyInvest[mIdx] += cost;
+        } else {
+          final catId = tx.categoryId ?? 'uncategorized_exp';
+          final cat = catLookup[catId];
+          final catName = cat?.nameTh ?? (catId == 'uncategorized_exp' ? 'ไม่ระบุหมวดหมู่' : 'ค่าใช้จ่ายอื่นๆ');
+          final lowerName = catName.toLowerCase();
+          final isSavings = catId == 'cat-exp-0000-4000-8000-000000000014' ||
+              catId == 'cat-exp-0000-4000-8000-000000000015' ||
+              lowerName.contains('ออม') ||
+              lowerName.contains('เงินเก็บ') ||
+              lowerName.contains('saving');
+
+          if (isSavings) {
+            addToBucket(savingsBuckets, savingsLabels, catId, catName, mIdx, cost);
+            monthlySavings[mIdx] += cost;
+          } else {
+            addToBucket(expenseBuckets, expenseLabels, catId, catName, mIdx, cost);
+            monthlyExpense[mIdx] += cost;
+          }
+        }
+      }
+    }
+
+    final totalIncome = monthlyIncome.fold<int>(0, (s, v) => s + v);
+    final totalExpense = monthlyExpense.fold<int>(0, (s, v) => s + v);
+    final totalInvest = monthlyInvest.fold<int>(0, (s, v) => s + v);
+    final totalSavings = monthlySavings.fold<int>(0, (s, v) => s + v);
+
+    final monthlyNet = List<int>.generate(
+      12,
+      (i) => monthlyIncome[i] - monthlyExpense[i] - monthlyInvest[i] - monthlySavings[i],
+    );
+    final totalNet = totalIncome - totalExpense - totalInvest - totalSavings;
+
+    final monthlySavingsRate = List<double>.generate(12, (i) {
+      final inc = monthlyIncome[i];
+      if (inc <= 0) return 0.0;
+      return ((inc - monthlyExpense[i]) / inc) * 100.0;
+    });
+    final annualSavingsRate = totalIncome > 0
+        ? ((totalIncome - totalExpense) / totalIncome) * 100.0
+        : 0.0;
+
+    return AnnualDetailedReport(
+      year: year,
+      incomeRows: _finalizeAnnualSectionRows(incomeBuckets, incomeLabels),
+      monthlyTotalIncomeSatang: List<int>.unmodifiable(monthlyIncome),
+      totalIncomeSatang: totalIncome,
+      expenseRows: _finalizeAnnualSectionRows(expenseBuckets, expenseLabels),
+      monthlyTotalExpenseSatang: List<int>.unmodifiable(monthlyExpense),
+      totalExpenseSatang: totalExpense,
+      investmentRows: _finalizeAnnualSectionRows(investBuckets, investLabels),
+      monthlyTotalInvestmentSatang: List<int>.unmodifiable(monthlyInvest),
+      totalInvestmentSatang: totalInvest,
+      savingsRows: _finalizeAnnualSectionRows(savingsBuckets, savingsLabels),
+      monthlyTotalSavingsSatang: List<int>.unmodifiable(monthlySavings),
+      totalSavingsSatang: totalSavings,
+      monthlyNetCashFlowSatang: List<int>.unmodifiable(monthlyNet),
+      totalNetCashFlowSatang: totalNet,
+      monthlySavingsRatePercent: List<double>.unmodifiable(monthlySavingsRate),
+      annualSavingsRatePercent: annualSavingsRate,
     );
   }
 

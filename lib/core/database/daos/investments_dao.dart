@@ -14,6 +14,9 @@ class PortfolioAssetHolding {
   final int totalCostThbSatang;
   final int currentPriceOriginalSatang;
   final Decimal? currentPriceOriginal;
+  final Decimal? previousPriceOriginal;
+  final DateTime? previousPriceDate;
+  final DateTime? currentPriceDate;
   final Decimal currentFxRate;
   final int currentPriceThbSatang;
   final int currentValueThbSatang;
@@ -27,6 +30,9 @@ class PortfolioAssetHolding {
     required this.totalCostThbSatang,
     required this.currentPriceOriginalSatang,
     this.currentPriceOriginal,
+    this.previousPriceOriginal,
+    this.previousPriceDate,
+    this.currentPriceDate,
     required this.currentFxRate,
     required this.currentPriceThbSatang,
     required this.currentValueThbSatang,
@@ -1154,6 +1160,52 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         .getSingleOrNull();
   }
 
+  /// Returns the most recent price snapshot strictly before [beforeDayStart] for an asset.
+  Future<AssetPrice?> getPreviousPriceForAsset(String assetId, DateTime beforeDayStart) {
+    return (select(assetPrices)
+          ..where((p) =>
+              p.assetId.equals(assetId) &
+              p.deletedAt.isNull() &
+              p.priceDate.isSmallerThanValue(beforeDayStart))
+          ..orderBy([
+            (p) => OrderingTerm.desc(p.priceDate),
+            (p) => OrderingTerm.desc(p.updatedAt),
+            (p) => OrderingTerm.desc(p.createdAt),
+            (p) => OrderingTerm.desc(p.id),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+  }
+
+  /// Returns true if an asset already has a price snapshot stored for the local calendar day of [day].
+  Future<bool> hasPriceForAssetOnDay(String assetId, DateTime day) async {
+    final dayStart = DateTime(day.year, day.month, day.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
+    final row = await (select(assetPrices)
+          ..where((p) =>
+              p.assetId.equals(assetId) &
+              p.deletedAt.isNull() &
+              p.priceDate.isBiggerOrEqualValue(dayStart) &
+              p.priceDate.isSmallerThanValue(dayEnd))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  /// Returns true if ANY asset price snapshot exists for the local calendar day of [day].
+  Future<bool> hasAnyAssetPriceOnDay(DateTime day) async {
+    final dayStart = DateTime(day.year, day.month, day.day);
+    final dayEnd = dayStart.add(const Duration(days: 1));
+    final row = await (select(assetPrices)
+          ..where((p) =>
+              p.deletedAt.isNull() &
+              p.priceDate.isBiggerOrEqualValue(dayStart) &
+              p.priceDate.isSmallerThanValue(dayEnd))
+          ..limit(1))
+        .getSingleOrNull();
+    return row != null;
+  }
+
   Future<Decimal> getLatestUsdFxRate() async {
     final rateRow = await (select(fxRates)
           ..where((f) => f.baseCurrency.equals('USD') & f.targetCurrency.equals('THB') & f.deletedAt.isNull())
@@ -1297,8 +1349,25 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         continue;
       }
 
-      // Get latest market price
+      // Get latest market price & previous close snapshot
       final latestPriceRow = await getLatestPriceForAsset(asset.id);
+      AssetPrice? prevPriceRow;
+      Decimal? previousPriceOrig;
+      if (latestPriceRow != null) {
+        final latestDayStart = DateTime(
+          latestPriceRow.priceDate.year,
+          latestPriceRow.priceDate.month,
+          latestPriceRow.priceDate.day,
+        );
+        prevPriceRow = await getPreviousPriceForAsset(asset.id, latestDayStart);
+        if (prevPriceRow != null) {
+          previousPriceOrig = (prevPriceRow.marketPriceOriginal != null
+                  ? Decimal.tryParse(prevPriceRow.marketPriceOriginal!)
+                  : null) ??
+              (Decimal.fromInt(prevPriceRow.marketPriceOriginalSatang) * Decimal.parse('0.01'));
+        }
+      }
+
       final Decimal unitMarketPriceOrig = (latestPriceRow?.marketPriceOriginal != null)
           ? Decimal.parse(latestPriceRow!.marketPriceOriginal!)
           : (latestPriceRow != null
@@ -1345,6 +1414,9 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         totalCostThbSatang: assetTotalCostThb,
         currentPriceOriginalSatang: currentPriceOrigSatang,
         currentPriceOriginal: unitMarketPriceOrig,
+        previousPriceOriginal: previousPriceOrig,
+        previousPriceDate: prevPriceRow?.priceDate,
+        currentPriceDate: latestPriceRow?.priceDate,
         currentFxRate: currentFx,
         currentPriceThbSatang: currentPriceThb,
         currentValueThbSatang: currentValThb,

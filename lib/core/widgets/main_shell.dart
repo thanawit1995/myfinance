@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'pin_lock_dialog.dart';
 import '../../features/auth/sync_status_widget.dart';
 import '../../features/home/presentation/vault_home_screen.dart';
 import '../../features/money/presentation/money_screen.dart';
+import '../../features/investments/data/market_price_sync_controller.dart';
 import '../../features/investments/presentation/portfolio_screen.dart';
 import '../../features/plan/presentation/plan_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -47,6 +49,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   DateTime? _pausedTime;
   DateTime? _lastBackPressTime;
   bool _isPromptingUnlock = false;
+  Timer? _dailySyncTimer;
 
   @override
   void initState() {
@@ -75,11 +78,30 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       } catch (e) {
         debugPrint('Error processing recurring rules: $e');
       }
+
+      // Run once-per-day background market price auto-sync after startup cloud pull settles
+      _runDailyAutoMarketPriceSync();
+    });
+  }
+
+  void _runDailyAutoMarketPriceSync() {
+    _dailySyncTimer?.cancel();
+    _dailySyncTimer = Timer(const Duration(seconds: 3), () async {
+      if (!mounted) return;
+      try {
+        final updated = await ref.read(marketPriceSyncControllerProvider).syncOncePerDayIfNeeded();
+        if (updated && mounted) {
+          ref.read(transactionsVersionProvider.notifier).state++;
+        }
+      } catch (e) {
+        debugPrint('Daily market price auto-sync skipped: $e');
+      }
     });
   }
 
   @override
   void dispose() {
+    _dailySyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

@@ -186,7 +186,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
 
                   // 2. Master Budget — Hero card เดียวของหน้า
                   _buildMasterBudgetCard(context, data, now),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 18),
                   ExpenseTrendProjectionCard(
                     dailyExpenses: data.dailyExpenses,
                     currentDay: now.day,
@@ -197,7 +197,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                       MaterialPageRoute(builder: (_) => const MonthlySummaryScreen()),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
 
                   // 2.5 Insurance Due Alert Banner (แจ้งเตือนล่วงหน้า 1 เดือน)
                   if (data.upcomingDuePolicies.isNotEmpty) ...[

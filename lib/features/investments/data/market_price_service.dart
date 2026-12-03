@@ -102,6 +102,20 @@ class MarketPriceService {
     return parsed;
   }
 
+  Decimal? _tryParsePositiveDecimal(dynamic rawValue) {
+    if (rawValue == null) return null;
+    final cleaned = rawValue.toString().replaceAll(',', '').trim();
+    final parsed = Decimal.tryParse(cleaned);
+    if (parsed == null || parsed <= Decimal.zero) return null;
+    return parsed;
+  }
+
+  Decimal? _tryParseSignedDecimal(dynamic rawValue) {
+    if (rawValue == null) return null;
+    final cleaned = rawValue.toString().replaceAll(',', '').replaceAll('+', '').trim();
+    return Decimal.tryParse(cleaned);
+  }
+
   /// Fetches the latest USD/THB exchange rate using Frankfurter (primary) with ExchangeRate-API fallback.
   Future<FxQuote> fetchUsdThbRate({bool forceRefresh = false}) async {
     const cacheKey = 'USD_THB';
@@ -217,6 +231,7 @@ class MarketPriceService {
 
     final rawPrice = meta['regularMarketPrice'] ?? meta['chartPreviousClose'];
     final price = _parsePositiveDecimal(rawPrice, 'Yahoo $cleanSymbol');
+    final previousClose = _tryParsePositiveDecimal(meta['chartPreviousClose'] ?? meta['previousClose']);
     final currency = (meta['currency']?.toString().trim().isNotEmpty ?? false)
         ? meta['currency'].toString().trim().toUpperCase()
         : (cleanSymbol.endsWith('.BK') ? 'THB' : 'USD');
@@ -229,6 +244,7 @@ class MarketPriceService {
     return AssetPriceQuote(
       symbol: cleanSymbol,
       price: price,
+      previousClosePrice: previousClose,
       currencyCode: currency,
       sourceName: 'Yahoo Finance',
       asOfDate: asOfDate,
@@ -273,6 +289,7 @@ class MarketPriceService {
     }
 
     final price = _parsePositiveDecimal(entry['price'], 'Proxy Yahoo $cleanSymbol');
+    final previousClose = _tryParsePositiveDecimal(entry['previousClose']);
     final currency = (entry['currency']?.toString().trim().isNotEmpty ?? false)
         ? entry['currency'].toString().trim().toUpperCase()
         : (cleanSymbol.endsWith('.BK') ? 'THB' : 'USD');
@@ -284,6 +301,7 @@ class MarketPriceService {
     return AssetPriceQuote(
       symbol: cleanSymbol,
       price: price,
+      previousClosePrice: previousClose,
       currencyCode: currency,
       sourceName: 'Yahoo Finance (Proxy)',
       asOfDate: asOfDate,
@@ -308,9 +326,11 @@ class MarketPriceService {
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         final price = _parsePositiveDecimal(decoded['price'], 'Gold-API XAU');
+        final prevClose = _tryParsePositiveDecimal(decoded['prev_close_price'] ?? decoded['open_price']);
         final quote = AssetPriceQuote(
           symbol: 'XAU',
           price: price,
+          previousClosePrice: prevClose,
           currencyCode: 'USD',
           sourceName: 'Gold-API (XAU/USD)',
           asOfDate: DateTime.tryParse(decoded['updatedAt']?.toString() ?? '')?.toLocal() ?? _clock(),
@@ -328,6 +348,7 @@ class MarketPriceService {
       final quote = AssetPriceQuote(
         symbol: 'GC=F',
         price: fallback.price,
+        previousClosePrice: fallback.previousClosePrice,
         currencyCode: 'USD',
         sourceName: 'Yahoo Finance (Gold Futures)',
         asOfDate: fallback.asOfDate,
@@ -362,9 +383,15 @@ class MarketPriceService {
         final priceObj = respObj?['price'] as Map<String, dynamic>?;
         final goldBar = priceObj?['gold_bar'] as Map<String, dynamic>?;
         final buyPrice = _parsePositiveDecimal(goldBar?['buy'], 'Thai Gold 96.5% Buy');
+        final changeObj = priceObj?['change'] as Map<String, dynamic>?;
+        final compareYesterday = _tryParseSignedDecimal(changeObj?['compare_yesterday']);
+        final prevClose = (compareYesterday != null && buyPrice - compareYesterday > Decimal.zero)
+            ? (buyPrice - compareYesterday)
+            : null;
         final quote = AssetPriceQuote(
           symbol: 'TH_GOLD_965',
           price: buyPrice,
+          previousClosePrice: prevClose,
           currencyCode: 'THB',
           sourceName: 'สมาคมค้าทองคำ (รับซื้อ)',
           asOfDate: _clock(),
@@ -404,15 +431,19 @@ class MarketPriceService {
   }
 
   /// Fetches spot crypto price from Binance Public Market Data API (no key, CORS-enabled).
+  /// When [includePrevMidnight] is true, also fetches the previous day's 00:00 local-time hourly open price.
   Future<AssetPriceQuote> fetchBinanceCrypto(
     String binanceSymbol, {
     bool forceRefresh = false,
+    bool includePrevMidnight = false,
   }) async {
     final cleanSymbol = binanceSymbol.trim().toUpperCase();
     final cacheKey = 'BINANCE:$cleanSymbol';
     if (!forceRefresh) {
       final cached = _quoteCache[cacheKey];
-      if (cached != null && _isFresh(cached.fetchedAt)) {
+      if (cached != null &&
+          _isFresh(cached.fetchedAt) &&
+          (!includePrevMidnight || cached.value.previousClosePrice != null)) {
         return cached.value;
       }
     }
@@ -427,15 +458,55 @@ class MarketPriceService {
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final price = _parsePositiveDecimal(decoded['price'], 'Binance $cleanSymbol');
+
+    // Best-effort: fetch previous day's 00:00 local-time price from hourly klines
+    final Decimal? prevMidnightPrice =
+        includePrevMidnight ? await _fetchBinancePrevMidnightPrice(cleanSymbol) : null;
+
     final quote = AssetPriceQuote(
       symbol: cleanSymbol,
       price: price,
+      previousClosePrice: prevMidnightPrice,
       currencyCode: 'USD',
       sourceName: 'Binance',
       asOfDate: _clock(),
     );
     _quoteCache[cacheKey] = _CachedEntry(quote, _clock());
     return quote;
+  }
+
+  Future<Decimal?> _fetchBinancePrevMidnightPrice(String cleanSymbol) async {
+    try {
+      final now = _clock();
+      final prevMidnight = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
+      final targetMs = prevMidnight.millisecondsSinceEpoch;
+      final klineUrl = Uri.parse(
+        'https://data-api.binance.vision/api/v3/klines?symbol=${Uri.encodeComponent(cleanSymbol)}&interval=1h&limit=48',
+      );
+      final resp = await _httpClient.get(klineUrl).timeout(_requestTimeout);
+      if (resp.statusCode != 200) return null;
+      final klines = jsonDecode(resp.body);
+      if (klines is! List || klines.isEmpty) return null;
+
+      List<dynamic>? closestCandle;
+      int minDiff = 1 << 62;
+      for (final item in klines) {
+        if (item is List && item.length > 1) {
+          final openTimeMs = (item[0] as num?)?.toInt();
+          if (openTimeMs == null) continue;
+          final diff = (openTimeMs - targetMs).abs();
+          if (diff < minDiff) {
+            minDiff = diff;
+            closestCandle = item;
+          }
+        }
+      }
+      // Accept only candles within 2 hours of yesterday 00:00
+      if (closestCandle != null && minDiff <= const Duration(hours: 2).inMilliseconds) {
+        return _tryParsePositiveDecimal(closestCandle[1]);
+      }
+    } catch (_) {}
+    return null;
   }
 
   String _compactFundCode(String raw) {
@@ -533,11 +604,14 @@ class MarketPriceService {
     }
 
     final price = _parsePositiveDecimal(data['value'], 'Finnomena NAV $normalizedKey');
+    final change = _tryParseSignedDecimal(data['change'] ?? data['nav_change']);
+    final prevClose = (change != null && price - change > Decimal.zero) ? (price - change) : null;
     final asOfDate = DateTime.tryParse(data['date']?.toString() ?? '')?.toLocal() ?? _clock();
 
     return AssetPriceQuote(
       symbol: normalizedKey,
       price: price,
+      previousClosePrice: prevClose,
       currencyCode: 'THB',
       sourceName: 'Finnomena (NAV)',
       asOfDate: asOfDate,
@@ -592,6 +666,7 @@ class MarketPriceService {
     }
 
     final price = _parsePositiveDecimal(entry['price'], 'Proxy NAV $normalizedKey');
+    final previousClose = _tryParsePositiveDecimal(entry['previousClose']);
     final currency = (entry['currency']?.toString().trim().isNotEmpty ?? false)
         ? entry['currency'].toString().trim().toUpperCase()
         : 'THB';
@@ -603,6 +678,7 @@ class MarketPriceService {
     return AssetPriceQuote(
       symbol: normalizedKey,
       price: price,
+      previousClosePrice: previousClose,
       currencyCode: currency,
       sourceName: sourceName,
       asOfDate: asOfDate,
@@ -624,7 +700,11 @@ class MarketPriceService {
       case ResolvedPriceProvider.goldTh965:
         return fetchThaiGold965(forceRefresh: forceRefresh);
       case ResolvedPriceProvider.binance:
-        return fetchBinanceCrypto(source.querySymbol, forceRefresh: forceRefresh);
+        return fetchBinanceCrypto(
+          source.querySymbol,
+          forceRefresh: forceRefresh,
+          includePrevMidnight: true,
+        );
       case ResolvedPriceProvider.unsupportedGpf:
       case ResolvedPriceProvider.unsupportedBond:
       case ResolvedPriceProvider.manual:

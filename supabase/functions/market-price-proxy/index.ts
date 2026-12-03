@@ -20,12 +20,14 @@ const DIRECTORY_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 interface QuotePayload {
   price: number;
+  previousClose: number | null;
   currency: string;
   marketTime: number | null;
 }
 
 interface MutualFundPayload {
   price: number;
+  previousClose: number | null;
   currency: string;
   navDate: string | null;
   sourceName: string;
@@ -108,8 +110,15 @@ async function fetchFinnomenaNav(fundCode: string): Promise<MutualFundPayload | 
     return null;
   }
 
+  const change = json?.data?.change ?? json?.data?.nav_change;
+  const previousClose =
+    typeof change === 'number' && Number.isFinite(change) && value - change > 0
+      ? value - change
+      : null;
+
   return {
     price: value,
+    previousClose,
     currency: 'THB',
     navDate: typeof json?.data?.date === 'string' ? json.data.date : null,
     sourceName: 'Finnomena (NAV)',
@@ -190,6 +199,7 @@ async function fetchSecNav(
     if (Number.isFinite(numericVal) && numericVal > 0) {
       return {
         price: numericVal,
+        previousClose: null,
         currency: 'THB',
         navDate: typeof record?.nav_date === 'string' ? record.nav_date : navDateStr,
         sourceName: 'SEC Thailand (NAV)',
@@ -275,8 +285,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
               ? 'THB'
               : 'USD';
 
+        const rawPrev = meta?.chartPreviousClose ?? meta?.previousClose;
+        const previousClose =
+          typeof rawPrev === 'number' && Number.isFinite(rawPrev) && rawPrev > 0 ? rawPrev : null;
+
         quotes[sym] = {
           price,
+          previousClose,
           currency,
           marketTime: typeof meta?.regularMarketTime === 'number' ? meta.regularMarketTime : null,
         };

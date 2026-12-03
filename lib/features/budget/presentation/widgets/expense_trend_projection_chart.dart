@@ -92,7 +92,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
         : Colors.black.withValues(alpha: 0.28);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -172,7 +172,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
 
           // Key Metrics: Actual so far (burn rate) vs Projected End of Month
           Row(
@@ -206,7 +206,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -219,6 +219,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 3),
                     Text(
                       '${isThai ? 'เฉลี่ยวันละ' : 'Avg/day'} ${Money(dailyAverageSatang).format(symbol: '฿')}',
                       maxLines: 1,
@@ -232,7 +233,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,7 +263,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -275,6 +276,7 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 3),
                     Text(
                       hasBudget
                           ? (isOverBudgetProjected
@@ -298,11 +300,11 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
             ],
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
 
           // The Line Chart
           SizedBox(
-            height: 124,
+            height: 150,
             child: LineChart(
               LineChartData(
                 minX: 1,

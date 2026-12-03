@@ -139,6 +139,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             context: context,
           );
         }
+      } else if (_selectedReportIndex == 1) {
+        final service = ref.read(financialReportsServiceProvider);
+        final detailedReport = await service.generateAnnualDetailedReport(_selectedYear);
+        final bytes = await ExportPdfService.generateAnnualSummaryLandscapePdfBytes(detailedReport);
+        if (mounted) {
+          await ExportPdfService.previewOrSharePdf(
+            bytes: bytes,
+            filename: 'MyFinance_Annual_${_selectedYear}_Landscape.pdf',
+            subject: 'Annual Financial Summary $_selectedYear',
+            context: context,
+          );
+        }
       } else if (_selectedReportIndex == 3 && _balanceSheetReport != null) {
         final bytes = await ExportPdfService.generateBalanceSheetPdfBytes(_balanceSheetReport!);
         if (mounted) {
@@ -193,7 +205,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           IconButton(
             icon: Icon(Icons.picture_as_pdf_outlined, color: VaultTheme.negative(context)),
-            tooltip: 'ส่งออก PDF (A4)',
+            tooltip: 'ส่งออก PDF',
             onPressed: _exportPdf,
           ),
           IconButton(

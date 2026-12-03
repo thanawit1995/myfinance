@@ -182,12 +182,90 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     }
   }
 
+  String _formatUnitPrice(Decimal price, String currencyCode) {
+    final prefix = currencyCode == 'USD'
+        ? '\$'
+        : (currencyCode == 'THB' ? '฿' : '$currencyCode ');
+    final d = price.toDouble();
+    if (d < 1000) {
+      final fixed4 = price.round(scale: 4).toStringAsFixed(4);
+      if (!fixed4.endsWith('00')) {
+        // Keep up to 4 significant decimals (e.g., Thai fund NAV 14.3125), strip extra trailing 0
+        final trimmed = fixed4.replaceFirst(RegExp(r'0+$'), '');
+        final parts = trimmed.split('.');
+        final frac = parts.length > 1 ? parts[1].padRight(2, '0') : '00';
+        final intPart = NumberFormat('#,##0', 'en_US').format(int.parse(parts[0]));
+        return '$prefix$intPart.$frac';
+      }
+    }
+    return '$prefix${NumberFormat('#,##0.00', 'en_US').format(d)}';
+  }
+
+  Widget _buildHoldingDetailChip(
+    BuildContext context, {
+    required String label,
+    required String value,
+    String? subValue,
+  }) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: theme.colorScheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (subValue != null)
+            Text(
+              subValue,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10,
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   void _showHoldingOptions(BuildContext context, PortfolioAssetHolding holding) {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final currentUnit = holding.currentPriceOriginal ??
+        (Decimal.fromInt(holding.currentPriceOriginalSatang) * Decimal.parse('0.01'));
+    final costMoney = Money(holding.totalCostThbSatang);
+    final unitThbSub = holding.asset.currencyCode != 'THB'
+        ? '≈ ${Money(holding.currentPriceThbSatang).format(symbol: '฿')}'
+        : null;
+
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
       builder: (sheetContext) {
+        final sheetTheme = Theme.of(sheetContext);
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -204,15 +282,48 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                       );
                     }
                     return CircleAvatar(
-                      backgroundColor: Theme.of(sheetContext).colorScheme.primaryContainer,
+                      backgroundColor: sheetTheme.colorScheme.primaryContainer,
                       child: icon != null
-                          ? CategoryIconHelper.buildIconWidget(icon, size: 22, color: Theme.of(sheetContext).colorScheme.primary)
+                          ? CategoryIconHelper.buildIconWidget(icon, size: 22, color: sheetTheme.colorScheme.primary)
                           : Text(holding.asset.symbol.isNotEmpty ? holding.asset.symbol.substring(0, 1) : '?'),
                     );
                   },
                 ),
                 title: Text('${holding.asset.symbol} - ${holding.asset.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(isThai ? 'ถืออยู่ ${holding.totalQuantity} หน่วย' : 'Holding ${holding.totalQuantity} units'),
+                subtitle: Text(holding.asset.currencyCode),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: sheetTheme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildHoldingDetailChip(
+                        sheetContext,
+                        label: isThai ? 'หน่วยถือครอง' : 'Units Held',
+                        value: '${holding.totalQuantity}',
+                      ),
+                      const SizedBox(width: 10),
+                      _buildHoldingDetailChip(
+                        sheetContext,
+                        label: isThai ? 'ต้นทุนรวม' : 'Total Cost',
+                        value: costMoney.format(symbol: '฿'),
+                      ),
+                      const SizedBox(width: 10),
+                      _buildHoldingDetailChip(
+                        sheetContext,
+                        label: isThai ? 'ราคา/หน่วย' : 'Unit Price',
+                        value: _formatUnitPrice(currentUnit, holding.asset.currencyCode),
+                        subValue: unitThbSub,
+                      ),
+                    ],
+                  ),
+                ),
               ),
               const Divider(height: 1),
               ListTile(
@@ -1232,12 +1343,21 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             final idx = entry.key;
             final h = entry.value;
             final valMoney = Money(h.currentValueThbSatang);
-            final costMoney = Money(h.totalCostThbSatang);
             final pnlMoney = Money(h.totalUnrealizedGainLossThbSatang);
             final isProfit = h.totalUnrealizedGainLossThbSatang >= 0;
             final itemPct = h.totalCostThbSatang > 0
                 ? (h.totalUnrealizedGainLossThbSatang / h.totalCostThbSatang) * 100.0
                 : 0.0;
+
+            final currentUnit = h.currentPriceOriginal ??
+                (Decimal.fromInt(h.currentPriceOriginalSatang) * Decimal.parse('0.01'));
+            final prevUnit = h.previousPriceOriginal;
+            final hasPrev = prevUnit != null && prevUnit > Decimal.zero;
+            final bool isDailyUp = hasPrev && currentUnit > prevUnit;
+            final bool isDailyDown = hasPrev && currentUnit < prevUnit;
+            final Color unitCurrentColor = isDailyUp
+                ? AppTheme.incomeColor(context)
+                : (isDailyDown ? AppTheme.expenseColor(context) : theme.colorScheme.onSurfaceVariant);
 
             String? assetPortfolioName;
             if (h.asset.portfolioId != null) {
@@ -1293,17 +1413,39 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                   ],
                                 ),
                                 const SizedBox(height: 2),
-                                Text(
-                                  isThai
-                                      ? '${h.totalQuantity} หน่วย • ทุน ${costMoney.format(symbol: '฿')}'
-                                      : '${h.totalQuantity} units • Cost ${costMoney.format(symbol: '฿')}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                if (hasPrev)
+                                  Text.rich(
+                                    TextSpan(
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                      ),
+                                      children: [
+                                        TextSpan(text: '${_formatUnitPrice(prevUnit, h.asset.currencyCode)} → '),
+                                        TextSpan(
+                                          text: _formatUnitPrice(currentUnit, h.asset.currencyCode),
+                                          style: TextStyle(
+                                            color: unitCurrentColor,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                else
+                                  Text(
+                                    '${_formatUnitPrice(currentUnit, h.asset.currencyCode)} ${isThai ? '/ หน่วย' : '/ unit'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ),

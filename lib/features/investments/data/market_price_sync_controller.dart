@@ -1,13 +1,16 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/database/daos/investments_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../domain/market_price_config.dart';
 import '../domain/market_price_models.dart';
 import 'market_price_service.dart';
 
-/// Coordinates fetching live FX rates and market asset prices and persisting today's valuation snapshot.
+/// Coordinates fetching live FX rates and market asset prices and persisting daily valuation snapshots.
 class MarketPriceSyncController {
+  static const String prefLastDailyAutoSyncDate = 'last_daily_auto_market_price_sync_date';
+
   final InvestmentsDao investmentsDao;
   final MarketPriceService service;
   final DateTime Function() _clock;
@@ -19,6 +22,99 @@ class MarketPriceSyncController {
     DateTime Function()? clock,
     this.yahooRequestDelay = const Duration(milliseconds: 150),
   }) : _clock = clock ?? DateTime.now;
+
+  static String formatLocalDateKey(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Decimal _convertQuotePriceToAssetCurrency(
+    Decimal quotePrice,
+    String quoteCurrency,
+    String assetCurrency,
+    Decimal effectiveUsdThbRate,
+  ) {
+    if (assetCurrency == 'THB' && quoteCurrency == 'USD') {
+      return quotePrice * effectiveUsdThbRate;
+    }
+    if (assetCurrency == 'USD' && quoteCurrency == 'THB') {
+      return (quotePrice / effectiveUsdThbRate).toDecimal(scaleOnInfinitePrecision: 8);
+    }
+    return quotePrice;
+  }
+
+  Future<void> _persistAssetWithPreviousReference({
+    required String assetId,
+    required String assetCurrencyCode,
+    required DateTime targetDate,
+    required Decimal currentPriceOriginal,
+    required Decimal? previousCloseOriginal,
+    required Decimal effectiveUsdThbRate,
+    required bool supersedeFutureDates,
+  }) async {
+    final assetFxRate = assetCurrencyCode == 'USD' ? effectiveUsdThbRate : Decimal.one;
+    final satang = (currentPriceOriginal * Decimal.fromInt(100)).round().toBigInt().toInt();
+
+    await investmentsDao.recordAssetPrice(
+      assetId: assetId,
+      priceDate: targetDate,
+      marketPriceOriginalSatang: satang,
+      marketPriceOriginal: currentPriceOriginal,
+      fxRate: assetFxRate,
+      supersedeFutureDates: supersedeFutureDates,
+    );
+
+    if (previousCloseOriginal != null && previousCloseOriginal > Decimal.zero) {
+      final prevDay = targetDate.subtract(const Duration(days: 1));
+      final alreadyExists = await investmentsDao.hasPriceForAssetOnDay(assetId, prevDay);
+      if (!alreadyExists) {
+        final prevSatang = (previousCloseOriginal * Decimal.fromInt(100)).round().toBigInt().toInt();
+        await investmentsDao.recordAssetPrice(
+          assetId: assetId,
+          priceDate: prevDay,
+          marketPriceOriginalSatang: prevSatang,
+          marketPriceOriginal: previousCloseOriginal,
+          fxRate: assetFxRate,
+          supersedeFutureDates: false,
+        );
+      }
+    }
+  }
+
+  /// Auto-syncs portfolio market prices once per calendar day across all devices (Option A).
+  ///
+  /// Returns `true` if fresh prices were fetched and persisted during this run.
+  Future<bool> syncOncePerDayIfNeeded({SharedPreferences? prefs}) async {
+    final now = _clock();
+    final todayKey = formatLocalDateKey(now);
+    final todayStart = DateTime(now.year, now.month, now.day);
+
+    final sp = prefs ?? await SharedPreferences.getInstance();
+    if (sp.getString(prefLastDailyAutoSyncDate) == todayKey) {
+      return false;
+    }
+
+    final activeAssets = await investmentsDao.getAssets();
+    if (activeAssets.isEmpty) {
+      return false;
+    }
+
+    // Option A (shared across devices): if another device already synced today's prices via cloud sync,
+    // reuse those synced prices instead of fetching redundantly.
+    if (await investmentsDao.hasAnyAssetPriceOnDay(todayStart)) {
+      await sp.setString(prefLastDailyAutoSyncDate, todayKey);
+      return false;
+    }
+
+    final report = await syncAllAssets(persistToDb: true, forceRefresh: false);
+    if (report.updatedCount > 0 || report.fxQuote != null) {
+      await sp.setString(prefLastDailyAutoSyncDate, todayKey);
+      return true;
+    }
+    return false;
+  }
 
   /// Syncs USD/THB exchange rate and all supported active assets.
   ///
@@ -126,28 +222,29 @@ class MarketPriceSyncController {
           hasFetchedRateLimitedProvider = true;
         }
 
-        final Decimal finalPriceOriginal;
-        final Decimal assetFxRate;
-
-        if (asset.currencyCode == 'THB' && quote.currencyCode == 'USD') {
-          finalPriceOriginal = quote.price * effectiveUsdThbRate;
-          assetFxRate = Decimal.one;
-        } else if (asset.currencyCode == 'USD' && quote.currencyCode == 'THB') {
-          finalPriceOriginal = (quote.price / effectiveUsdThbRate).toDecimal(scaleOnInfinitePrecision: 8);
-          assetFxRate = effectiveUsdThbRate;
-        } else {
-          finalPriceOriginal = quote.price;
-          assetFxRate = asset.currencyCode == 'USD' ? effectiveUsdThbRate : Decimal.one;
-        }
+        final finalPriceOriginal = _convertQuotePriceToAssetCurrency(
+          quote.price,
+          quote.currencyCode,
+          asset.currencyCode,
+          effectiveUsdThbRate,
+        );
+        final marketPrevCloseOriginal = quote.previousClosePrice != null
+            ? _convertQuotePriceToAssetCurrency(
+                quote.previousClosePrice!,
+                quote.currencyCode,
+                asset.currencyCode,
+                effectiveUsdThbRate,
+              )
+            : null;
 
         if (persistToDb) {
-          final satang = (finalPriceOriginal * Decimal.fromInt(100)).round().toBigInt().toInt();
-          await investmentsDao.recordAssetPrice(
+          await _persistAssetWithPreviousReference(
             assetId: asset.id,
-            priceDate: targetDate,
-            marketPriceOriginalSatang: satang,
-            marketPriceOriginal: finalPriceOriginal,
-            fxRate: assetFxRate,
+            assetCurrencyCode: asset.currencyCode,
+            targetDate: targetDate,
+            currentPriceOriginal: finalPriceOriginal,
+            previousCloseOriginal: marketPrevCloseOriginal,
+            effectiveUsdThbRate: effectiveUsdThbRate,
             supersedeFutureDates: supersedeFuture,
           );
         }
@@ -159,6 +256,7 @@ class MarketPriceSyncController {
             reasonCode: PriceSyncReasonCode.none,
             previousPriceOriginal: previousPrice,
             newPriceOriginal: finalPriceOriginal,
+            marketPreviousCloseOriginal: marketPrevCloseOriginal,
             currencyCode: asset.currencyCode,
             sourceName: quote.sourceName,
           ),
@@ -249,16 +347,13 @@ class MarketPriceSyncController {
         continue;
       }
 
-      final finalPrice = item.newPriceOriginal!;
-      final satang = (finalPrice * Decimal.fromInt(100)).round().toBigInt().toInt();
-      final assetFxRate = item.currencyCode == 'USD' ? effectiveUsdThbRate : Decimal.one;
-
-      await investmentsDao.recordAssetPrice(
+      await _persistAssetWithPreviousReference(
         assetId: item.asset.id,
-        priceDate: targetDate,
-        marketPriceOriginalSatang: satang,
-        marketPriceOriginal: finalPrice,
-        fxRate: assetFxRate,
+        assetCurrencyCode: item.currencyCode,
+        targetDate: targetDate,
+        currentPriceOriginal: item.newPriceOriginal!,
+        previousCloseOriginal: item.marketPreviousCloseOriginal,
+        effectiveUsdThbRate: effectiveUsdThbRate,
         supersedeFutureDates: supersedeFuture,
       );
       savedCount++;

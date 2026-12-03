@@ -12,9 +12,17 @@ import 'financial_reports_service.dart';
 
 class ExportPdfService {
   static final _currencyFormat = NumberFormat('#,##0.00', 'en_US');
+  static final _compactCurrencyFormat = NumberFormat('#,##0', 'en_US');
 
   static String _formatSatang(int satang) {
     return _currencyFormat.format(satang / 100.0);
+  }
+
+  static String _formatSatangCompact(int satang) {
+    if (satang == 0) return '-';
+    final baht = (satang / 100.0).round();
+    if (baht == 0) return '-';
+    return _compactCurrencyFormat.format(baht);
   }
 
   /// Builds the common document theme with embedded Noto Sans Thai fonts.
@@ -393,6 +401,311 @@ class ExportPdfService {
     final file = File(p.join(tempDir.path, 'MyFinance_BalanceSheet_$timestamp.pdf'));
     await file.writeAsBytes(bytes);
     return file;
+  }
+
+  /// 4. Generate Landscape Annual Comparison PDF bytes (12 months x Categories: Income, Expense, Investment, Savings)
+  static Future<Uint8List> generateAnnualSummaryLandscapePdfBytes(
+    AnnualDetailedReport report, {
+    pw.ThemeData? themeOverride,
+  }) async {
+    final pdf = pw.Document();
+    final theme = themeOverride ?? await _buildThaiTheme();
+    final beYear = report.year + 543;
+    final dateStr = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
+    const monthHeaders = [
+      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+      'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
+    ];
+
+    final columnWidths = <int, pw.TableColumnWidth>{
+      0: const pw.FlexColumnWidth(2.7),
+      for (int i = 1; i <= 12; i++) i: const pw.FlexColumnWidth(1.0),
+      13: const pw.FlexColumnWidth(1.3),
+    };
+
+    pw.TableRow buildHeaderRow() {
+      return pw.TableRow(
+        repeat: true,
+        decoration: const pw.BoxDecoration(color: PdfColors.blueGrey900),
+        children: [
+          _annualCell('หมวดหมู่', align: pw.TextAlign.left, isBold: true, color: PdfColors.white, fontSize: 7.5),
+          for (final m in monthHeaders)
+            _annualCell(m, align: pw.TextAlign.right, isBold: true, color: PdfColors.white, fontSize: 7.5),
+          _annualCell('รวมทั้งปี', align: pw.TextAlign.right, isBold: true, color: PdfColors.white, fontSize: 7.5),
+        ],
+      );
+    }
+
+    pw.TableRow buildSectionBanner(String title, PdfColor bgColor, PdfColor textColor) {
+      return pw.TableRow(
+        decoration: pw.BoxDecoration(color: bgColor),
+        children: [
+          _annualCell(title, align: pw.TextAlign.left, isBold: true, color: textColor, fontSize: 7.8),
+          for (int i = 0; i < 13; i++) _annualCell('', fontSize: 7.5),
+        ],
+      );
+    }
+
+    pw.TableRow buildDataRow(
+      String label,
+      List<int> monthlySatang,
+      int totalSatang, {
+      bool isSubtotal = false,
+      PdfColor? bgColor,
+      PdfColor? textColor,
+    }) {
+      return pw.TableRow(
+        decoration: bgColor != null ? pw.BoxDecoration(color: bgColor) : null,
+        children: [
+          _annualCell(
+            label,
+            align: pw.TextAlign.left,
+            isBold: isSubtotal,
+            color: textColor ?? PdfColors.grey900,
+            fontSize: isSubtotal ? 7.5 : 7.2,
+          ),
+          for (final val in monthlySatang)
+            _annualCell(
+              _formatSatangCompact(val),
+              align: pw.TextAlign.right,
+              isBold: isSubtotal,
+              color: textColor ?? (val == 0 ? PdfColors.grey500 : PdfColors.grey900),
+              fontSize: 7.0,
+            ),
+          _annualCell(
+            _formatSatangCompact(totalSatang),
+            align: pw.TextAlign.right,
+            isBold: true,
+            color: textColor ?? PdfColors.grey900,
+            fontSize: 7.3,
+          ),
+        ],
+      );
+    }
+
+    pw.TableRow buildRateRow(List<double> monthlyRates, double annualRate) {
+      return pw.TableRow(
+        decoration: const pw.BoxDecoration(color: PdfColors.blue50),
+        children: [
+          _annualCell('อัตราการออม (%)', align: pw.TextAlign.left, isBold: true, color: PdfColors.blue900, fontSize: 7.3),
+          for (final r in monthlyRates)
+            _annualCell(
+              r == 0 ? '-' : '${r.toStringAsFixed(0)}%',
+              align: pw.TextAlign.right,
+              isBold: true,
+              color: PdfColors.blue900,
+              fontSize: 7.0,
+            ),
+          _annualCell(
+            '${annualRate.toStringAsFixed(1)}%',
+            align: pw.TextAlign.right,
+            isBold: true,
+            color: PdfColors.blue900,
+            fontSize: 7.3,
+          ),
+        ],
+      );
+    }
+
+    final tableRows = <pw.TableRow>[
+      buildHeaderRow(),
+      // 1. Income
+      buildSectionBanner('1. รายรับ (Income)', PdfColors.green50, PdfColors.green900),
+      if (report.incomeRows.isEmpty)
+        buildDataRow('  ไม่มีรายการรายรับ', List<int>.filled(12, 0), 0)
+      else
+        for (final row in report.incomeRows)
+          buildDataRow('  ${row.categoryName}', row.monthlySatang, row.totalSatang),
+      buildDataRow(
+        'รวมรายรับทั้งหมด',
+        report.monthlyTotalIncomeSatang,
+        report.totalIncomeSatang,
+        isSubtotal: true,
+        bgColor: PdfColors.green100,
+        textColor: PdfColors.green900,
+      ),
+
+      // 2. Living Expenses
+      buildSectionBanner('2. รายจ่ายตามหมวดหมู่ (Expenses)', PdfColors.red50, PdfColors.red900),
+      if (report.expenseRows.isEmpty)
+        buildDataRow('  ไม่มีรายการรายจ่าย', List<int>.filled(12, 0), 0)
+      else
+        for (final row in report.expenseRows)
+          buildDataRow('  ${row.categoryName}', row.monthlySatang, row.totalSatang),
+      buildDataRow(
+        'รวมรายจ่ายทั้งหมด',
+        report.monthlyTotalExpenseSatang,
+        report.totalExpenseSatang,
+        isSubtotal: true,
+        bgColor: PdfColors.red100,
+        textColor: PdfColors.red900,
+      ),
+
+      // 3. Investments
+      buildSectionBanner('3. การลงทุนแยกประเภท (Investments)', PdfColors.purple50, PdfColors.purple900),
+      if (report.investmentRows.isEmpty)
+        buildDataRow('  ไม่มีรายการลงทุน', List<int>.filled(12, 0), 0)
+      else
+        for (final row in report.investmentRows)
+          buildDataRow('  ${row.categoryName}', row.monthlySatang, row.totalSatang),
+      buildDataRow(
+        'รวมเงินลงทุนสุทธิ (ซื้อ - ขาย)',
+        report.monthlyTotalInvestmentSatang,
+        report.totalInvestmentSatang,
+        isSubtotal: true,
+        bgColor: PdfColors.purple100,
+        textColor: PdfColors.purple900,
+      ),
+
+      // 4. Savings & Net Cash Flow
+      buildSectionBanner('4. การออมและสรุปคงเหลือสุทธิ (Savings & Net)', PdfColors.teal50, PdfColors.teal900),
+      if (report.savingsRows.isEmpty)
+        buildDataRow('  ไม่มีรายการออมประจำ (กบข./ประกัน/ออมทรัพย์)', List<int>.filled(12, 0), 0)
+      else
+        for (final row in report.savingsRows)
+          buildDataRow('  ${row.categoryName}', row.monthlySatang, row.totalSatang),
+      buildDataRow(
+        'รวมเงินออมประจำ',
+        report.monthlyTotalSavingsSatang,
+        report.totalSavingsSatang,
+        isSubtotal: true,
+        bgColor: PdfColors.teal100,
+        textColor: PdfColors.teal900,
+      ),
+      buildDataRow(
+        'คงเหลือสุทธิ (รับ - จ่าย - ลงทุน - ออม)',
+        report.monthlyNetCashFlowSatang,
+        report.totalNetCashFlowSatang,
+        isSubtotal: true,
+        bgColor: PdfColors.blueGrey100,
+        textColor: PdfColors.blueGrey900,
+      ),
+      buildRateRow(report.monthlySavingsRatePercent, report.annualSavingsRatePercent),
+    ];
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+        theme: theme,
+        header: (context) => pw.Container(
+          margin: const pw.EdgeInsets.only(bottom: 8),
+          padding: const pw.EdgeInsets.only(bottom: 4),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(bottom: pw.BorderSide(color: PdfColors.grey300, width: 0.6)),
+          ),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'MyFinance — สรุปเปรียบเทียบรายปี ค.ศ. ${report.year} (พ.ศ. $beYear)',
+                style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
+              ),
+              pw.Text(
+                'หน่วย: บาท (THB) | พิมพ์เมื่อ: $dateStr',
+                style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+              ),
+            ],
+          ),
+        ),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            'หน้า ${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+          ),
+        ),
+        build: (context) => [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
+            children: [
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'รายงานเปรียบเทียบรายรับ-รายจ่าย การลงทุน และการออม ประจำปี ${report.year}',
+                    style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, color: PdfColors.blue900),
+                  ),
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    'แสดงข้อมูลรายเดือน (ม.ค. – ธ.ค.) แยกตามหมวดหมู่ (ตัวเลขปัดเศษเป็นบาทเต็มเพื่อความคมชัด)',
+                    style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                  ),
+                ],
+              ),
+              pw.Row(
+                children: [
+                  _annualKpiChip('รายรับรวม', '฿${_formatSatangCompact(report.totalIncomeSatang)}', PdfColors.green50, PdfColors.green900),
+                  pw.SizedBox(width: 6),
+                  _annualKpiChip('รายจ่ายรวม', '฿${_formatSatangCompact(report.totalExpenseSatang)}', PdfColors.red50, PdfColors.red900),
+                  pw.SizedBox(width: 6),
+                  _annualKpiChip('ลงทุนสุทธิ', '฿${_formatSatangCompact(report.totalInvestmentSatang)}', PdfColors.purple50, PdfColors.purple900),
+                  pw.SizedBox(width: 6),
+                  _annualKpiChip('ออมประจำ', '฿${_formatSatangCompact(report.totalSavingsSatang)}', PdfColors.teal50, PdfColors.teal900),
+                ],
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 10),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.45),
+            columnWidths: columnWidths,
+            children: tableRows,
+          ),
+        ],
+      ),
+    );
+
+    return pdf.save();
+  }
+
+  static Future<File> exportAnnualSummaryToPdf(AnnualDetailedReport report) async {
+    final bytes = await generateAnnualSummaryLandscapePdfBytes(report);
+    final tempDir = await getTemporaryDirectory();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final file = File(p.join(tempDir.path, 'MyFinance_Annual_${report.year}_Landscape_$timestamp.pdf'));
+    await file.writeAsBytes(bytes);
+    return file;
+  }
+
+  static pw.Widget _annualCell(
+    String text, {
+    pw.TextAlign align = pw.TextAlign.left,
+    bool isBold = false,
+    PdfColor color = PdfColors.black,
+    double fontSize = 7.2,
+  }) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3.5),
+      child: pw.Text(
+        text,
+        textAlign: align,
+        maxLines: 1,
+        style: pw.TextStyle(
+          fontSize: fontSize,
+          fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  static pw.Widget _annualKpiChip(String label, String value, PdfColor bg, PdfColor fg) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: pw.BoxDecoration(
+        color: bg,
+        borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
+        children: [
+          pw.Text(label, style: pw.TextStyle(fontSize: 6.5, color: fg)),
+          pw.Text(value, style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: fg)),
+        ],
+      ),
+    );
   }
 
   // --- Helper Table Row Builders ---

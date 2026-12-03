@@ -22,6 +22,7 @@ class FxQuote {
 class AssetPriceQuote {
   final String symbol;
   final Decimal price;
+  final Decimal? previousClosePrice;
   final String currencyCode;
   final String sourceName;
   final DateTime asOfDate;
@@ -29,6 +30,7 @@ class AssetPriceQuote {
   const AssetPriceQuote({
     required this.symbol,
     required this.price,
+    this.previousClosePrice,
     required this.currencyCode,
     required this.sourceName,
     required this.asOfDate,
@@ -62,6 +64,7 @@ class PriceSyncItemResult {
   final String? errorDetail;
   final Decimal? previousPriceOriginal;
   final Decimal? newPriceOriginal;
+  final Decimal? marketPreviousCloseOriginal;
   final String currencyCode;
   final String? sourceName;
 
@@ -72,6 +75,7 @@ class PriceSyncItemResult {
     this.errorDetail,
     this.previousPriceOriginal,
     this.newPriceOriginal,
+    this.marketPreviousCloseOriginal,
     required this.currencyCode,
     this.sourceName,
   });

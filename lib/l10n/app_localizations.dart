@@ -1423,6 +1423,42 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ปิด'**
   String get priceSyncClose;
+
+  /// No description provided for @priceSyncCancel.
+  ///
+  /// In th, this message translates to:
+  /// **'ยกเลิก'**
+  String get priceSyncCancel;
+
+  /// No description provided for @priceSyncSaveAll.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกราคา ({count} รายการ)'**
+  String priceSyncSaveAll(int count);
+
+  /// No description provided for @priceSyncSaveFxOnly.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกอัตราแลกเปลี่ยน'**
+  String get priceSyncSaveFxOnly;
+
+  /// No description provided for @priceSyncSaving.
+  ///
+  /// In th, this message translates to:
+  /// **'กำลังบันทึก...'**
+  String get priceSyncSaving;
+
+  /// No description provided for @priceSyncSavedSuccess.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกราคาตลาดล่าสุดเรียบร้อยแล้ว ({count} รายการ)'**
+  String priceSyncSavedSuccess(int count);
+
+  /// No description provided for @priceSyncPreviewHint.
+  ///
+  /// In th, this message translates to:
+  /// **'ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)'**
+  String get priceSyncPreviewHint;
 }
 
 class _AppLocalizationsDelegate

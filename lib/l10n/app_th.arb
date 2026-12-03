@@ -291,5 +291,21 @@
       "count": { "type": "int" }
     }
   },
-  "priceSyncClose": "ปิด"
+  "priceSyncClose": "ปิด",
+  "priceSyncCancel": "ยกเลิก",
+  "priceSyncSaveAll": "บันทึกราคา ({count} รายการ)",
+  "@priceSyncSaveAll": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncSaveFxOnly": "บันทึกอัตราแลกเปลี่ยน",
+  "priceSyncSaving": "กำลังบันทึก...",
+  "priceSyncSavedSuccess": "บันทึกราคาตลาดล่าสุดเรียบร้อยแล้ว ({count} รายการ)",
+  "@priceSyncSavedSuccess": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncPreviewHint": "ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)"
 }

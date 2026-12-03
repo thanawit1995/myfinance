@@ -62,13 +62,30 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     if (_isSyncingPrices) return;
     setState(() => _isSyncingPrices = true);
     try {
-      final report = await ref
-          .read(marketPriceSyncControllerProvider)
-          .syncAllAssets(persistToDb: true, forceRefresh: true);
+      final controller = ref.read(marketPriceSyncControllerProvider);
+      final report = await controller.syncAllAssets(
+        persistToDb: false,
+        forceRefresh: true,
+      );
       if (!mounted) return;
-      ref.read(transactionsVersionProvider.notifier).state++;
-      _refreshData();
-      await PriceSyncSummarySheet.show(context, report);
+      setState(() => _isSyncingPrices = false);
+
+      final saved = await PriceSyncSummarySheet.show(
+        context,
+        report,
+        onConfirmSave: () async {
+          await controller.applySyncReport(report);
+        },
+      );
+
+      if (saved == true && mounted) {
+        ref.read(transactionsVersionProvider.notifier).state++;
+        _refreshData();
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.priceSyncSavedSuccess(report.updatedCount))),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
@@ -76,7 +93,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
         SnackBar(content: Text('${l10n.priceSyncReasonFetchError}: $e')),
       );
     } finally {
-      if (mounted) {
+      if (mounted && _isSyncingPrices) {
         setState(() => _isSyncingPrices = false);
       }
     }

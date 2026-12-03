@@ -4,22 +4,61 @@ import '../../../../l10n/app_localizations.dart';
 import '../domain/market_price_models.dart';
 
 /// Modal bottom sheet summarizing the results of a market price & FX sync run.
-class PriceSyncSummarySheet extends StatelessWidget {
+///
+/// When [onConfirmSave] is provided, displays a preview with Cancel and Save buttons
+/// so the user can review old vs. new prices before committing them to the database.
+class PriceSyncSummarySheet extends StatefulWidget {
   final PortfolioPriceSyncReport report;
+  final Future<void> Function()? onConfirmSave;
 
   const PriceSyncSummarySheet({
     super.key,
     required this.report,
+    this.onConfirmSave,
   });
 
-  static Future<void> show(BuildContext context, PortfolioPriceSyncReport report) {
-    return showModalBottomSheet<void>(
+  static Future<bool?> show(
+    BuildContext context,
+    PortfolioPriceSyncReport report, {
+    Future<void> Function()? onConfirmSave,
+  }) {
+    return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => PriceSyncSummarySheet(report: report),
+      builder: (ctx) => PriceSyncSummarySheet(
+        report: report,
+        onConfirmSave: onConfirmSave,
+      ),
     );
+  }
+
+  @override
+  State<PriceSyncSummarySheet> createState() => _PriceSyncSummarySheetState();
+}
+
+class _PriceSyncSummarySheetState extends State<PriceSyncSummarySheet> {
+  bool _isSaving = false;
+
+  Future<void> _handleSave() async {
+    final onConfirm = widget.onConfirmSave;
+    if (onConfirm == null || _isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await onConfirm();
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        final l10n = AppLocalizations.of(context)!;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${l10n.priceSyncReasonFetchError}: $e')),
+        );
+      }
+    }
   }
 
   String _formatDecimalPrice(Decimal? value, String currencyCode) {
@@ -55,10 +94,13 @@ class PriceSyncSummarySheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final report = widget.report;
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final hasSaveableChanges = report.updatedCount > 0 || report.fxQuote != null;
+    final showSaveActions = widget.onConfirmSave != null && hasSaveableChanges;
 
     final updatedBg = isDark ? const Color(0xFF143D29) : const Color(0xFFE6F6EC);
     final updatedFg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF136F3D);
@@ -116,10 +158,20 @@ class PriceSyncSummarySheet extends StatelessWidget {
                       ),
                       IconButton(
                         icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
                       ),
                     ],
                   ),
+                  if (showSaveActions) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.priceSyncPreviewHint,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
 
                   // FX Card
@@ -309,13 +361,59 @@ class PriceSyncSummarySheet extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: 14),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
+                  if (showSaveActions)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                            child: Text(
+                              l10n.priceSyncCancel,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            icon: _isSaving
+                                ? SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colorScheme.onPrimary,
+                                    ),
+                                  )
+                                : const Icon(Icons.save_rounded),
+                            label: Text(
+                              _isSaving
+                                  ? l10n.priceSyncSaving
+                                  : (report.updatedCount > 0
+                                      ? l10n.priceSyncSaveAll(report.updatedCount)
+                                      : l10n.priceSyncSaveFxOnly),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: _isSaving ? null : _handleSave,
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: () => Navigator.of(context).pop(false),
+                      child: Text(l10n.priceSyncClose),
                     ),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(l10n.priceSyncClose),
-                  ),
                 ],
               ),
             ),

@@ -726,4 +726,27 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get priceSyncClose => 'ปิด';
+
+  @override
+  String get priceSyncCancel => 'ยกเลิก';
+
+  @override
+  String priceSyncSaveAll(int count) {
+    return 'บันทึกราคา ($count รายการ)';
+  }
+
+  @override
+  String get priceSyncSaveFxOnly => 'บันทึกอัตราแลกเปลี่ยน';
+
+  @override
+  String get priceSyncSaving => 'กำลังบันทึก...';
+
+  @override
+  String priceSyncSavedSuccess(int count) {
+    return 'บันทึกราคาตลาดล่าสุดเรียบร้อยแล้ว ($count รายการ)';
+  }
+
+  @override
+  String get priceSyncPreviewHint =>
+      'ตรวจสอบราคาก่อนกดบันทึก (ยังไม่กระทบข้อมูลจนกว่าจะกดบันทึก)';
 }

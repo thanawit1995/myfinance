@@ -724,4 +724,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get priceSyncClose => 'Close';
+
+  @override
+  String get priceSyncCancel => 'Cancel';
+
+  @override
+  String priceSyncSaveAll(int count) {
+    return 'Save Prices ($count)';
+  }
+
+  @override
+  String get priceSyncSaveFxOnly => 'Save Exchange Rate';
+
+  @override
+  String get priceSyncSaving => 'Saving...';
+
+  @override
+  String priceSyncSavedSuccess(int count) {
+    return 'Saved latest market prices ($count assets)';
+  }
+
+  @override
+  String get priceSyncPreviewHint =>
+      'Review prices before saving (no data is modified until you tap Save)';
 }

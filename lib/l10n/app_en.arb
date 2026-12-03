@@ -291,5 +291,21 @@
       "count": { "type": "int" }
     }
   },
-  "priceSyncClose": "Close"
+  "priceSyncClose": "Close",
+  "priceSyncCancel": "Cancel",
+  "priceSyncSaveAll": "Save Prices ({count})",
+  "@priceSyncSaveAll": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncSaveFxOnly": "Save Exchange Rate",
+  "priceSyncSaving": "Saving...",
+  "priceSyncSavedSuccess": "Saved latest market prices ({count} assets)",
+  "@priceSyncSavedSuccess": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "priceSyncPreviewHint": "Review prices before saving (no data is modified until you tap Save)"
 }

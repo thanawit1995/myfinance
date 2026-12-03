@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (แก้ไขบั๊กราคาตลาดที่ซิงก์แล้วยังถูกทับด้วยวันที่สิ้นเดือนในอนาคต)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (เพิ่มปุ่มยืนยัน "บันทึกราคา" / "ยกเลิก" ในหน้าต่างสรุปผลการซิงก์ราคาตลาด)
+
+- [x] **Preview-Then-Save Confirmation for Market Price Sync (`price_sync_summary_sheet.dart`, `portfolio_screen.dart`, `market_price_sync_controller.dart`) (3 ธ.ค. 2026)**:
+  - **1. ปรับปรุง Flow การซิงก์ราคาจากปุ่มไอคอนลูกศรวน**:
+    - เมื่อแตะปุ่มซิงก์ราคาบนหน้าพอร์ต ระบบจะดึงราคามาแสดงตัวอย่าง (`ราคาเดิม → ราคาใหม่`) และค่าเงิน `USD/THB` ใน `PriceSyncSummarySheet` ก่อนโดยยังไม่เขียนลงฐานข้อมูล
+    - เพิ่มปุ่ม **"ยกเลิก"** และ **"บันทึกราคา (X รายการ)"** ใน `PriceSyncSummarySheet` พร้อมข้อความแนะนำชัดเจน ให้ผู้ใช้ตรวจทานตัวเลขก่อนกดยืนยันบันทึกผ่าน `MarketPriceSyncController.applySyncReport()` แล้วรีเฟรชหน้าพอร์ตพร้อมแจ้งเตือน SnackBar
+  - **2. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Test สำหรับ Flow `syncAllAssets(persistToDb: false)` → `applySyncReport()` ใน `test/features/market_price_sync_controller_test.dart`
+    - `flutter test`: **280/280 tests passed (100%)**
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
 
 - [x] **Market Price Sync Persistence & Future End-of-Month Supersession Fix (3 ธ.ค. 2026)**:
   - **1. สาเหตุรากเหง้า (Root Cause)**:

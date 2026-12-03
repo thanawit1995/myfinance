@@ -400,4 +400,66 @@ void main() {
     expect(latestNvda, isNotNull);
     expect(Decimal.parse(latestNvda!.marketPriceOriginal!), Decimal.parse('162.25'));
   });
+
+  test('preview sync (persistToDb=false) followed by applySyncReport saves exact FX and asset prices', () async {
+    await seedSamplePortfolio();
+
+    // Seed stale future end-of-month (Dec 31) and historical (Nov 30) prices
+    await db.investmentsDao.recordAssetPrice(
+      assetId: 'asset-nvda',
+      priceDate: DateTime(2026, 11, 30),
+      marketPriceOriginalSatang: 13500,
+      marketPriceOriginal: Decimal.parse('135.00'),
+      fxRate: Decimal.parse('34.500000'),
+    );
+    await db.investmentsDao.recordAssetPrice(
+      assetId: 'asset-nvda',
+      priceDate: DateTime(2026, 12, 31),
+      marketPriceOriginalSatang: 14000,
+      marketPriceOriginal: Decimal.parse('140.00'),
+      fxRate: Decimal.parse('35.000000'),
+    );
+
+    final service = MarketPriceService(
+      httpClient: buildMockMarketClient(fxRate: '34.080000', nvdaPrice: 164.50),
+      isWebOverride: false,
+    );
+    final controller = MarketPriceSyncController(
+      investmentsDao: db.investmentsDao,
+      service: service,
+      clock: () => DateTime(2026, 12, 3, 19, 20),
+      yahooRequestDelay: Duration.zero,
+    );
+
+    // 1. Preview only — DB must NOT be modified yet
+    final report = await controller.syncAllAssets(persistToDb: false, forceRefresh: true);
+    expect(report.updatedCount, 4);
+    expect(
+      Decimal.parse((await db.investmentsDao.getLatestPriceForAsset('asset-nvda'))!.marketPriceOriginal!),
+      Decimal.parse('140'),
+    );
+    expect(await db.investmentsDao.getLatestUsdFxRate(), Decimal.parse('35.000000'));
+
+    // 2. User taps Save -> applySyncReport persists everything and supersedes Dec 31
+    final savedCount = await controller.applySyncReport(report);
+    expect(savedCount, 4);
+
+    final updatedNvda = await db.investmentsDao.getLatestPriceForAsset('asset-nvda');
+    expect(updatedNvda, isNotNull);
+    expect(Decimal.parse(updatedNvda!.marketPriceOriginal!), Decimal.parse('164.5'));
+    expect(await db.investmentsDao.getLatestUsdFxRate(), Decimal.parse('34.080000'));
+
+    final updatedFund = await db.investmentsDao.getLatestPriceForAsset('asset-fund');
+    expect(updatedFund, isNotNull);
+    expect(Decimal.parse(updatedFund!.marketPriceOriginal!), Decimal.parse('39.3952'));
+
+    // Historical Nov 30 price and historical buy lot remain intact
+    final nvdaRows = await (db.select(db.assetPrices)
+          ..where((p) => p.assetId.equals('asset-nvda') & p.deletedAt.isNull()))
+        .get();
+    expect(nvdaRows.length, 2);
+
+    final lots = await (db.select(db.investmentLots)..where((l) => l.assetId.equals('asset-nvda'))).get();
+    expect(lots.first.fxRate, '36.5');
+  });
 }

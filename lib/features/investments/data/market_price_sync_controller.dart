@@ -217,6 +217,55 @@ class MarketPriceSyncController {
       results: results,
     );
   }
+
+  /// Persists the FX rate and all updated asset prices from a previously fetched [report]
+  /// without re-querying external APIs or modifying historical FIFO lots.
+  Future<int> applySyncReport(
+    PortfolioPriceSyncReport report, {
+    DateTime? valuationDate,
+  }) async {
+    final now = _clock();
+    final supersedeFuture = valuationDate == null;
+    final refDate = valuationDate ?? now;
+    final targetDate = DateTime(refDate.year, refDate.month, refDate.day);
+
+    if (report.fxQuote != null) {
+      await investmentsDao.recordFxRate(
+        baseCurrency: 'USD',
+        targetCurrency: 'THB',
+        rate: report.fxQuote!.rate,
+        effectiveDate: targetDate,
+        note: 'Auto-synced via ${report.fxQuote!.sourceName}',
+        supersedeFutureDates: supersedeFuture,
+      );
+    }
+
+    final effectiveUsdThbRate =
+        report.fxQuote?.rate ?? await investmentsDao.getLatestUsdFxRate();
+
+    int savedCount = 0;
+    for (final item in report.results) {
+      if (item.status != PriceSyncItemStatus.updated || item.newPriceOriginal == null) {
+        continue;
+      }
+
+      final finalPrice = item.newPriceOriginal!;
+      final satang = (finalPrice * Decimal.fromInt(100)).round().toBigInt().toInt();
+      final assetFxRate = item.currencyCode == 'USD' ? effectiveUsdThbRate : Decimal.one;
+
+      await investmentsDao.recordAssetPrice(
+        assetId: item.asset.id,
+        priceDate: targetDate,
+        marketPriceOriginalSatang: satang,
+        marketPriceOriginal: finalPrice,
+        fxRate: assetFxRate,
+        supersedeFutureDates: supersedeFuture,
+      );
+      savedCount++;
+    }
+
+    return savedCount;
+  }
 }
 
 final marketPriceServiceProvider = Provider<MarketPriceService>((ref) {

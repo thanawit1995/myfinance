@@ -653,10 +653,6 @@ class AppLocalizationsTh extends AppLocalizations {
   String get priceSyncStatusFailed => 'ไม่สำเร็จ';
 
   @override
-  String get priceSyncReasonMutualFundPhaseB =>
-      'กองทุนรวมไทย (รองรับใน Phase B — กรอกมือได้)';
-
-  @override
   String get priceSyncReasonBondManual => 'พันธบัตร/หุ้นกู้ (คงราคาหน้าตั๋ว)';
 
   @override
@@ -671,6 +667,18 @@ class AppLocalizationsTh extends AppLocalizations {
       'ไม่สามารถเชื่อมต่อแหล่งข้อมูลได้ชั่วคราว';
 
   @override
+  String get priceSyncReasonGpfManual =>
+      'กบข. (GPF) ไม่มีระบบดึงราคาอัตโนมัติ (กรอกมือได้)';
+
+  @override
+  String get priceSyncReasonFundNotFound =>
+      'ไม่พบชื่อย่อกองทุนนี้ในฐานข้อมูล (ลองระบุชื่อย่อใหม่ในช่องรหัสอ้างอิงเสริม)';
+
+  @override
+  String get priceSyncReasonWebProxyUpdateNeeded =>
+      'กรุณาอัปเดตโค้ด Supabase Edge Function (market-price-proxy) เป็นเวอร์ชันล่าสุดเพื่อดึงกองทุนรวมไทยบน Web App';
+
+  @override
   String get priceSyncSectionTitle => 'การซิงก์ราคาอัตโนมัติ (Price Sync)';
 
   @override
@@ -680,13 +688,17 @@ class AppLocalizationsTh extends AppLocalizations {
   String get priceSyncSymbolLabel => 'รหัสอ้างอิงเสริม (ไม่บังคับ)';
 
   @override
-  String get priceSyncSymbolHint => 'เช่น NVDA, PTT.BK, GC=F, BTCUSDT';
+  String get priceSyncSymbolHint =>
+      'เช่น NVDA, PTT.BK, K-SET50, KF-QUALITYSSF, BTCUSDT';
 
   @override
   String get priceSyncModeAuto => 'อัตโนมัติ (แนะนำ)';
 
   @override
   String get priceSyncModeYahoo => 'Yahoo Finance (หุ้น/ETF)';
+
+  @override
+  String get priceSyncModeThaiMutualFund => 'กองทุนรวมไทย (NAV)';
 
   @override
   String get priceSyncModeGoldSpotUsd => 'ทองคำโลก 99.99% (USD/oz)';

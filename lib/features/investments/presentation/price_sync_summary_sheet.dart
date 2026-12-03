@@ -32,14 +32,18 @@ class PriceSyncSummarySheet extends StatelessWidget {
 
   String _reasonText(AppLocalizations l10n, PriceSyncItemResult item) {
     switch (item.reasonCode) {
-      case PriceSyncReasonCode.mutualFundPhaseB:
-        return l10n.priceSyncReasonMutualFundPhaseB;
+      case PriceSyncReasonCode.gpfManual:
+        return l10n.priceSyncReasonGpfManual;
+      case PriceSyncReasonCode.fundNotFound:
+        return l10n.priceSyncReasonFundNotFound;
       case PriceSyncReasonCode.bondManual:
         return l10n.priceSyncReasonBondManual;
       case PriceSyncReasonCode.manualMode:
         return l10n.priceSyncReasonManualMode;
       case PriceSyncReasonCode.webProxyNeeded:
         return l10n.priceSyncReasonWebProxyNeeded;
+      case PriceSyncReasonCode.webProxyUpdateNeeded:
+        return l10n.priceSyncReasonWebProxyUpdateNeeded;
       case PriceSyncReasonCode.fetchError:
         return item.errorDetail != null && item.errorDetail!.isNotEmpty
             ? '${l10n.priceSyncReasonFetchError} (${item.errorDetail})'

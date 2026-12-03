@@ -57,17 +57,17 @@ class MarketPriceSyncController {
     }
 
     final results = <PriceSyncItemResult>[];
-    bool hasFetchedYahoo = false;
+    bool hasFetchedRateLimitedProvider = false;
 
     for (final asset in activeAssets) {
       final resolved = resolveAssetPriceSource(asset);
 
-      if (resolved.provider == ResolvedPriceProvider.unsupportedMutualFund) {
+      if (resolved.provider == ResolvedPriceProvider.unsupportedGpf) {
         results.add(
           PriceSyncItemResult(
             asset: asset,
             status: PriceSyncItemStatus.skipped,
-            reasonCode: PriceSyncReasonCode.mutualFundPhaseB,
+            reasonCode: PriceSyncReasonCode.gpfManual,
             currencyCode: asset.currencyCode,
           ),
         );
@@ -107,8 +107,10 @@ class MarketPriceSyncController {
             (Decimal.fromInt(latestRow.marketPriceOriginalSatang) * Decimal.parse('0.01'));
       }
 
-      if (resolved.provider == ResolvedPriceProvider.yahoo &&
-          hasFetchedYahoo &&
+      final isRateLimitedProvider = resolved.provider == ResolvedPriceProvider.yahoo ||
+          resolved.provider == ResolvedPriceProvider.thaiMutualFund;
+      if (isRateLimitedProvider &&
+          hasFetchedRateLimitedProvider &&
           yahooRequestDelay > Duration.zero) {
         await Future<void>.delayed(yahooRequestDelay);
       }
@@ -118,8 +120,8 @@ class MarketPriceSyncController {
           resolved,
           forceRefresh: forceRefresh,
         );
-        if (resolved.provider == ResolvedPriceProvider.yahoo) {
-          hasFetchedYahoo = true;
+        if (isRateLimitedProvider) {
+          hasFetchedRateLimitedProvider = true;
         }
 
         final Decimal finalPriceOriginal;
@@ -165,6 +167,28 @@ class MarketPriceSyncController {
             status: PriceSyncItemStatus.failed,
             reasonCode: PriceSyncReasonCode.webProxyNeeded,
             errorDetail: e.message,
+            previousPriceOriginal: previousPrice,
+            currencyCode: asset.currencyCode,
+          ),
+        );
+      } on WebProxyUpdateRequiredException catch (e) {
+        results.add(
+          PriceSyncItemResult(
+            asset: asset,
+            status: PriceSyncItemStatus.failed,
+            reasonCode: PriceSyncReasonCode.webProxyUpdateNeeded,
+            errorDetail: e.message,
+            previousPriceOriginal: previousPrice,
+            currencyCode: asset.currencyCode,
+          ),
+        );
+      } on FundNotFoundException catch (e) {
+        results.add(
+          PriceSyncItemResult(
+            asset: asset,
+            status: PriceSyncItemStatus.failed,
+            reasonCode: PriceSyncReasonCode.fundNotFound,
+            errorDetail: e.fundCode,
             previousPriceOriginal: previousPrice,
             currencyCode: asset.currencyCode,
           ),

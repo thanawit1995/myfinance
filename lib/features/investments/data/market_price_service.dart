@@ -17,6 +17,26 @@ class WebProxyUnavailableException implements Exception {
   String toString() => 'WebProxyUnavailableException: $message';
 }
 
+/// Thrown on Web builds when `market-price-proxy` is an older Phase A version that does not yet support mutual funds.
+class WebProxyUpdateRequiredException implements Exception {
+  final String message;
+  const WebProxyUpdateRequiredException([
+    this.message = 'Supabase Edge Function market-price-proxy needs to be updated for Thai mutual funds',
+  ]);
+
+  @override
+  String toString() => 'WebProxyUpdateRequiredException: $message';
+}
+
+/// Thrown when a Thai mutual fund short code cannot be matched in the public fund directory.
+class FundNotFoundException implements Exception {
+  final String fundCode;
+  const FundNotFoundException(this.fundCode);
+
+  @override
+  String toString() => 'FundNotFoundException: $fundCode';
+}
+
 class _CachedEntry<T> {
   final T value;
   final DateTime fetchedAt;
@@ -35,10 +55,14 @@ class MarketPriceService {
   final String _supabaseProjectUrl;
   final String _supabaseAnonKey;
   final Duration cacheTtl;
+  final Duration fundDirectoryCacheTtl;
   final DateTime Function() _clock;
 
   final Map<String, _CachedEntry<FxQuote>> _fxCache = {};
   final Map<String, _CachedEntry<AssetPriceQuote>> _quoteCache = {};
+  Map<String, String>? _finnomenaFundIdByNormalizedCode;
+  Map<String, String>? _finnomenaFundIdByCompactCode;
+  DateTime? _finnomenaDirectoryFetchedAt;
 
   MarketPriceService({
     http.Client? httpClient,
@@ -46,6 +70,7 @@ class MarketPriceService {
     String? supabaseProjectUrl,
     String? supabaseAnonKey,
     this.cacheTtl = const Duration(minutes: 5),
+    this.fundDirectoryCacheTtl = const Duration(hours: 1),
     DateTime Function()? clock,
   })  : _httpClient = httpClient ?? http.Client(),
         _isWeb = isWebOverride ?? kIsWeb,
@@ -56,6 +81,9 @@ class MarketPriceService {
   void clearCache() {
     _fxCache.clear();
     _quoteCache.clear();
+    _finnomenaFundIdByNormalizedCode = null;
+    _finnomenaFundIdByCompactCode = null;
+    _finnomenaDirectoryFetchedAt = null;
   }
 
   bool _isFresh(DateTime fetchedAt) {
@@ -410,6 +438,177 @@ class MarketPriceService {
     return quote;
   }
 
+  String _compactFundCode(String raw) {
+    return normalizeFundCode(raw).replaceAll(RegExp(r'[\s\-]+'), '');
+  }
+
+  Future<void> _ensureFinnomenaDirectoryLoaded() async {
+    final fetchedAt = _finnomenaDirectoryFetchedAt;
+    if (_finnomenaFundIdByNormalizedCode != null &&
+        fetchedAt != null &&
+        _clock().difference(fetchedAt) < fundDirectoryCacheTtl) {
+      return;
+    }
+
+    final url = Uri.parse('https://www.finnomena.com/fn3/api/fund/public/list');
+    final response = await _httpClient
+        .get(url, headers: const {'User-Agent': _browserUserAgent})
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw Exception('Finnomena fund list HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) {
+      throw const FormatException('Unexpected Finnomena fund list payload');
+    }
+
+    final byNormalized = <String, String>{};
+    final byCompact = <String, String>{};
+    for (final item in decoded) {
+      if (item is Map<String, dynamic>) {
+        final id = item['id']?.toString().trim();
+        final shortCode = item['short_code']?.toString();
+        if (id != null && id.isNotEmpty && shortCode != null && shortCode.trim().isNotEmpty) {
+          final norm = normalizeFundCode(shortCode);
+          byNormalized.putIfAbsent(norm, () => id);
+          byCompact.putIfAbsent(_compactFundCode(shortCode), () => id);
+        }
+      }
+    }
+
+    _finnomenaFundIdByNormalizedCode = byNormalized;
+    _finnomenaFundIdByCompactCode = byCompact;
+    _finnomenaDirectoryFetchedAt = _clock();
+  }
+
+  /// Fetches the latest THB NAV for a Thai mutual fund via Finnomena (native) or Supabase Edge Function (Web).
+  Future<AssetPriceQuote> fetchThaiMutualFundNav(
+    String fundCode, {
+    bool forceRefresh = false,
+  }) async {
+    final normalizedKey = normalizeFundCode(fundCode);
+    final cacheKey = 'TH_FUND:$normalizedKey';
+    if (!forceRefresh) {
+      final cached = _quoteCache[cacheKey];
+      if (cached != null && _isFresh(cached.fetchedAt)) {
+        return cached.value;
+      }
+    }
+
+    final AssetPriceQuote quote;
+    if (_isWeb) {
+      quote = await _fetchThaiMutualFundViaWebProxy(normalizedKey);
+    } else {
+      quote = await _fetchThaiMutualFundDirect(normalizedKey);
+    }
+
+    _quoteCache[cacheKey] = _CachedEntry(quote, _clock());
+    return quote;
+  }
+
+  Future<AssetPriceQuote> _fetchThaiMutualFundDirect(String normalizedKey) async {
+    await _ensureFinnomenaDirectoryLoaded();
+
+    final fundId = _finnomenaFundIdByNormalizedCode?[normalizedKey] ??
+        _finnomenaFundIdByCompactCode?[_compactFundCode(normalizedKey)];
+    if (fundId == null || fundId.isEmpty) {
+      throw FundNotFoundException(normalizedKey);
+    }
+
+    final url = Uri.parse(
+      'https://www.finnomena.com/fn3/api/fund/v2/public/funds/${Uri.encodeComponent(fundId)}/latest',
+    );
+    final response = await _httpClient
+        .get(url, headers: const {'User-Agent': _browserUserAgent})
+        .timeout(_requestTimeout);
+    if (response.statusCode != 200) {
+      throw Exception('Finnomena NAV HTTP ${response.statusCode} for $normalizedKey');
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final data = decoded['data'] as Map<String, dynamic>?;
+    if (data == null) {
+      throw FormatException('Missing Finnomena NAV data for $normalizedKey');
+    }
+
+    final price = _parsePositiveDecimal(data['value'], 'Finnomena NAV $normalizedKey');
+    final asOfDate = DateTime.tryParse(data['date']?.toString() ?? '')?.toLocal() ?? _clock();
+
+    return AssetPriceQuote(
+      symbol: normalizedKey,
+      price: price,
+      currencyCode: 'THB',
+      sourceName: 'Finnomena (NAV)',
+      asOfDate: asOfDate,
+    );
+  }
+
+  Future<AssetPriceQuote> _fetchThaiMutualFundViaWebProxy(String normalizedKey) async {
+    final url = Uri.parse('$_supabaseProjectUrl/functions/v1/market-price-proxy');
+    late final http.Response response;
+    try {
+      response = await _httpClient
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': _supabaseAnonKey,
+              'Authorization': 'Bearer $_supabaseAnonKey',
+            },
+            body: jsonEncode({
+              'mutualFunds': [normalizedKey],
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+    } catch (e) {
+      throw WebProxyUnavailableException('Unable to reach market-price-proxy: $e');
+    }
+
+    if (response.statusCode == 404) {
+      throw const WebProxyUnavailableException('market-price-proxy returned 404');
+    }
+    if (response.statusCode == 400 && response.body.contains('No valid symbols provided')) {
+      throw const WebProxyUpdateRequiredException();
+    }
+    if (response.statusCode != 200) {
+      throw Exception('market-price-proxy HTTP ${response.statusCode}');
+    }
+
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    if (!decoded.containsKey('mutualFundQuotes')) {
+      throw const WebProxyUpdateRequiredException();
+    }
+
+    final quotes = decoded['mutualFundQuotes'] as Map<String, dynamic>?;
+    final entry = quotes?[normalizedKey] as Map<String, dynamic>?;
+    if (entry == null) {
+      final errors = decoded['mutualFundErrors'] as Map<String, dynamic>?;
+      final errCode = errors?[normalizedKey]?.toString();
+      if (errCode == 'NOT_FOUND') {
+        throw FundNotFoundException(normalizedKey);
+      }
+      throw Exception('Proxy NAV missing for $normalizedKey: ${errCode ?? "Unknown error"}');
+    }
+
+    final price = _parsePositiveDecimal(entry['price'], 'Proxy NAV $normalizedKey');
+    final currency = (entry['currency']?.toString().trim().isNotEmpty ?? false)
+        ? entry['currency'].toString().trim().toUpperCase()
+        : 'THB';
+    final asOfDate = DateTime.tryParse(entry['navDate']?.toString() ?? '')?.toLocal() ?? _clock();
+    final sourceName = entry['sourceName']?.toString().trim().isNotEmpty == true
+        ? entry['sourceName'].toString().trim()
+        : 'Finnomena (NAV)';
+
+    return AssetPriceQuote(
+      symbol: normalizedKey,
+      price: price,
+      currencyCode: currency,
+      sourceName: sourceName,
+      asOfDate: asOfDate,
+    );
+  }
+
   /// Dispatches to the appropriate free provider based on [ResolvedPriceSource].
   Future<AssetPriceQuote> fetchPriceForResolvedSource(
     ResolvedPriceSource source, {
@@ -418,16 +617,18 @@ class MarketPriceService {
     switch (source.provider) {
       case ResolvedPriceProvider.yahoo:
         return fetchYahooPrice(source.querySymbol, forceRefresh: forceRefresh);
+      case ResolvedPriceProvider.thaiMutualFund:
+        return fetchThaiMutualFundNav(source.querySymbol, forceRefresh: forceRefresh);
       case ResolvedPriceProvider.goldSpotUsd:
         return fetchGoldSpotUsd(forceRefresh: forceRefresh);
       case ResolvedPriceProvider.goldTh965:
         return fetchThaiGold965(forceRefresh: forceRefresh);
       case ResolvedPriceProvider.binance:
         return fetchBinanceCrypto(source.querySymbol, forceRefresh: forceRefresh);
-      case ResolvedPriceProvider.unsupportedMutualFund:
+      case ResolvedPriceProvider.unsupportedGpf:
       case ResolvedPriceProvider.unsupportedBond:
       case ResolvedPriceProvider.manual:
-        throw UnsupportedError('Provider ${source.provider} is not auto-fetched in Phase A');
+        throw UnsupportedError('Provider ${source.provider} is not auto-fetched');
     }
   }
 }

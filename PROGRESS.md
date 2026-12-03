@@ -1,6 +1,22 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase A: ระบบซิงก์อัตราแลกเปลี่ยน USD/THB และราคาตลาดปัจจุบันฟรี 0 บาท)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase B: ซิงก์ราคา NAV กองทุนรวมไทย + ซิงก์ราคา/ค่าเงินข้ามเครื่องผ่าน Supabase)
+
+- [x] **Thai Mutual Fund NAV Auto-Sync & Cross-Device Price/FX Sync — Phase B (3 ธ.ค. 2026)**:
+  - **1. ซิงก์ราคา NAV กองทุนรวมไทยอัตโนมัติฟรี 0 บาท (`market_price_config.dart`, `market_price_models.dart`, `market_price_service.dart`, `market_price_sync_controller.dart`)**:
+    - เพิ่มโหมด `PriceSyncMode.thaiMutualFund` และจับคู่กองทุนรวมไทย (`mutual_fund`) อัตโนมัติกับ **Finnomena Public Fund Feed** (พร้อม Cache รายชื่อกองทุน 1 ชั่วโมง) รองรับการค้นหาแบบไม่สนตัวพิมพ์เล็ก-ใหญ่, ช่องว่างเกิน และเครื่องหมายขีด (`-`) รวมถึงรองรับรหัสอ้างอิงเสริมกรณีชื่อกองทุนเปลี่ยน (เช่น `KFGBRANSSF` → `KF-QUALITYSSF`)
+    - ตรวจจับ **กบข. (`GPF` / `กบข.`)** อัตโนมัติเพื่อข้ามอย่างสุภาพ (`PriceSyncReasonCode.gpfManual`) และแจ้งเตือนชัดเจนเมื่อไม่พบชื่อย่อกองทุน (`fundNotFound`) หรือเมื่อต้องอัปเดตตัวกลาง Web Proxy (`webProxyUpdateNeeded`)
+  - **2. อัปเกรด Supabase Edge Function (`supabase/functions/market-price-proxy/index.ts`)**:
+    - รองรับพารามิเตอร์ `mutualFunds` สำหรับ Web App โดยดึง NAV จาก Finnomena เป็นหลัก พร้อมระบบสำรองอัตโนมัติจาก **SEC Thailand Open API** (ทำงานทันทีเมื่อตั้ง Secret Key `SEC_FACTSHEET_KEY` / `SEC_DAILYINFO_KEY` บน Supabase)
+  - **3. ซิงก์ตาราง `fx_rates` และ `asset_prices` ข้ามเครื่อง (`sync_service.dart`, `supabase_schema.sql`, `supabase/migrations/phase_b_asset_prices_fx_rates.sql`)**:
+    - เพิ่มตาราง `fx_rates` และ `asset_prices` พร้อม Index และ Row Level Security (RLS) บน Supabase
+    - เพิ่ม `_syncFxRates()` และ `_syncAssetPrices()` ใน `SyncService` (Push, Pull, Auto-sync trigger, ตรวจสอบ Foreign Key, เปรียบเทียบ `updatedAt` และเรียก `deduplicateAssetPrices()` หลัง Pull) เพื่อให้ราคาล่าสุดและค่าเงินตรงกันทุกเครื่องทั้ง PC, OPPO Find X9, Tablet และ Web App
+  - **4. ปรับปรุง UI & ภาษา (`asset_form_dialog.dart`, `price_sync_summary_sheet.dart`, `app_th.arb`, `app_en.arb`)**:
+    - เพิ่มตัวเลือก `กองทุนรวมไทย (NAV)` ในหน้าฟอร์มสินทรัพย์ และเพิ่มข้อความสถานะสำหรับ กบข., กองทุนที่หาไม่พบ, และการอัปเดต Edge Function
+  - **5. การทดสอบและการรับรองคุณภาพ**:
+    - อัปเดตและเพิ่ม Unit Tests ใน `market_price_config_test.dart`, `market_price_service_test.dart` และ `market_price_sync_controller_test.dart`
+    - `flutter test`: **277/277 tests passed (100%)**
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
 
 - [x] **Investment Market Price & FX Rate Auto-Sync — Phase A (3 ธ.ค. 2026)**:
   - **1. ระบบตั้งค่าและจับคู่แหล่งราคาฟรีอัตโนมัติ (`market_price_config.dart`, `market_price_models.dart`)**:

@@ -45,10 +45,12 @@ enum PriceSyncItemStatus {
 /// Reason code explaining why an asset was skipped or failed during price sync.
 enum PriceSyncReasonCode {
   none,
-  mutualFundPhaseB,
+  gpfManual,
+  fundNotFound,
   bondManual,
   manualMode,
   webProxyNeeded,
+  webProxyUpdateNeeded,
   fetchError,
 }
 

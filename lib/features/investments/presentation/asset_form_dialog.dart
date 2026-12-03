@@ -460,6 +460,8 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           return l10n.priceSyncModeAuto;
                         case PriceSyncMode.yahoo:
                           return l10n.priceSyncModeYahoo;
+                        case PriceSyncMode.thaiMutualFund:
+                          return l10n.priceSyncModeThaiMutualFund;
                         case PriceSyncMode.goldSpotUsd:
                           return l10n.priceSyncModeGoldSpotUsd;
                         case PriceSyncMode.goldTh965:
@@ -473,6 +475,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
 
                     final showCustomSymbol = _priceSyncMode == PriceSyncMode.auto ||
                         _priceSyncMode == PriceSyncMode.yahoo ||
+                        _priceSyncMode == PriceSyncMode.thaiMutualFund ||
                         _priceSyncMode == PriceSyncMode.binance;
 
                     return Column(

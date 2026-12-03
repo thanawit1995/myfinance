@@ -73,17 +73,27 @@ void main() {
       expect(resolveAssetPriceSource(sol).querySymbol, 'SOLUSDT');
     });
 
-    test('skips mutual_fund and bond in Phase A auto mode', () {
+    test('resolves Thai mutual_fund to thaiMutualFund and GPF to unsupportedGpf', () {
       final kSet50 = _makeAsset(symbol: 'K-SET50', assetType: 'mutual_fund', currencyCode: 'THB');
+      final ipropen = _makeAsset(symbol: 'PRINCIPAL  iPROPEN-SSF ', assetType: 'mutual_fund', currencyCode: 'THB');
       final gpf = _makeAsset(symbol: 'GPF', assetType: 'mutual_fund', currencyCode: 'THB');
+      final gpfThai = _makeAsset(symbol: 'กบข.', assetType: 'mutual_fund', currencyCode: 'THB');
       final bond = _makeAsset(symbol: 'BOND-2030', assetType: 'bond', currencyCode: 'THB');
 
-      expect(resolveAssetPriceSource(kSet50).provider, ResolvedPriceProvider.unsupportedMutualFund);
-      expect(resolveAssetPriceSource(gpf).provider, ResolvedPriceProvider.unsupportedMutualFund);
+      final resFund = resolveAssetPriceSource(kSet50);
+      expect(resFund.provider, ResolvedPriceProvider.thaiMutualFund);
+      expect(resFund.querySymbol, 'K-SET50');
+      expect(resFund.expectedCurrency, 'THB');
+
+      expect(resolveAssetPriceSource(ipropen).provider, ResolvedPriceProvider.thaiMutualFund);
+      expect(resolveAssetPriceSource(ipropen).querySymbol, 'PRINCIPAL IPROPEN-SSF');
+
+      expect(resolveAssetPriceSource(gpf).provider, ResolvedPriceProvider.unsupportedGpf);
+      expect(resolveAssetPriceSource(gpfThai).provider, ResolvedPriceProvider.unsupportedGpf);
       expect(resolveAssetPriceSource(bond).provider, ResolvedPriceProvider.unsupportedBond);
     });
 
-    test('honors explicit manual mode and custom Yahoo ticker overrides', () {
+    test('honors explicit manual mode, thaiMutualFund custom symbol, and custom Yahoo ticker overrides', () {
       final manualAsset = _makeAsset(
         symbol: 'NVDA',
         assetType: 'foreign_stock',
@@ -91,6 +101,19 @@ void main() {
         extraDetailsJson: jsonEncode({'priceSyncMode': 'manual'}),
       );
       expect(resolveAssetPriceSource(manualAsset).provider, ResolvedPriceProvider.manual);
+
+      final customFund = _makeAsset(
+        symbol: 'KFGBRANSSF',
+        assetType: 'mutual_fund',
+        currencyCode: 'THB',
+        extraDetailsJson: jsonEncode({
+          'priceSyncMode': 'thai_mutual_fund',
+          'priceSyncSymbol': 'KF-QUALITYSSF',
+        }),
+      );
+      final resolvedFund = resolveAssetPriceSource(customFund);
+      expect(resolvedFund.provider, ResolvedPriceProvider.thaiMutualFund);
+      expect(resolvedFund.querySymbol, 'KF-QUALITYSSF');
 
       final customYahoo = _makeAsset(
         symbol: 'MY-ETF',

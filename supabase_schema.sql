@@ -126,6 +126,36 @@ CREATE TABLE IF NOT EXISTS public.investment_portfolios (
   deleted_at    TIMESTAMPTZ
 );
 
+-- FX Rates (Daily / Historical Exchange Rates)
+CREATE TABLE IF NOT EXISTS public.fx_rates (
+  id               TEXT PRIMARY KEY,
+  user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  base_currency    TEXT NOT NULL,
+  target_currency  TEXT NOT NULL,
+  rate             TEXT NOT NULL,
+  effective_date   TIMESTAMPTZ NOT NULL,
+  note             TEXT,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at       TIMESTAMPTZ
+);
+
+-- Asset Prices (Latest / Monthly Market Valuation Prices)
+CREATE TABLE IF NOT EXISTS public.asset_prices (
+  id                          TEXT PRIMARY KEY,
+  user_id                     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  asset_id                    TEXT NOT NULL,
+  price_date                  TIMESTAMPTZ NOT NULL,
+  market_price_original_satang BIGINT NOT NULL DEFAULT 0,
+  fx_rate                     TEXT NOT NULL DEFAULT '1.000000',
+  market_price_thb_satang     BIGINT NOT NULL DEFAULT 0,
+  market_price_original       TEXT,
+  market_price_thb            TEXT,
+  created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  deleted_at                  TIMESTAMPTZ
+);
+
 -- Insurance Policies
 CREATE TABLE IF NOT EXISTS public.insurance_policies (
   id                      TEXT PRIMARY KEY,
@@ -253,6 +283,8 @@ CREATE INDEX IF NOT EXISTS idx_cat_user_updated  ON public.categories(user_id, u
 CREATE INDEX IF NOT EXISTS idx_bdg_user_updated  ON public.budgets(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_ast_user_updated  ON public.assets(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_inp_user_updated  ON public.investment_portfolios(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_fxr_user_updated  ON public.fx_rates(user_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_asp_user_updated  ON public.asset_prices(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_ins_user_updated  ON public.insurance_policies(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_lia_user_updated  ON public.liabilities(user_id, updated_at);
 CREATE INDEX IF NOT EXISTS idx_rec_user_updated  ON public.recurring_rules(user_id, updated_at);
@@ -269,6 +301,8 @@ ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.investment_portfolios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fx_rates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.asset_prices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.insurance_policies ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.liabilities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.recurring_rules ENABLE ROW LEVEL SECURITY;
@@ -284,7 +318,8 @@ DECLARE
 BEGIN
   FOR tbl IN SELECT unnest(ARRAY[
     'accounts', 'categories', 'transactions', 'budgets',
-    'assets', 'investment_portfolios', 'insurance_policies', 'liabilities', 'recurring_rules',
+    'assets', 'investment_portfolios', 'fx_rates', 'asset_prices',
+    'insurance_policies', 'liabilities', 'recurring_rules',
     'projects', 'credit_card_installments', 'sync_device_state', 'cloud_vault_backup'
   ]) LOOP
     EXECUTE format('DROP POLICY IF EXISTS "Users can view own %I" ON public.%I', tbl, tbl);

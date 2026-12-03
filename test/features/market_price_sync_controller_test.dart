@@ -82,6 +82,25 @@ void main() {
           200,
         );
       }
+      if (request.url.host == 'www.finnomena.com') {
+        if (request.url.path == '/fn3/api/fund/public/list') {
+          return http.Response(
+            jsonEncode([
+              {'id': 'F000000RIA', 'short_code': 'K-SET50'},
+            ]),
+            200,
+          );
+        }
+        if (request.url.path == '/fn3/api/fund/v2/public/funds/F000000RIA/latest') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {'fund_id': 'F000000RIA', 'value': 39.3952, 'date': '2026-12-02T00:00:00Z'},
+            }),
+            200,
+          );
+        }
+      }
       return http.Response('Unhandled ${request.url}', 404);
     });
   }
@@ -151,6 +170,30 @@ void main() {
     );
     await db.investmentsDao.createAsset(
       AssetsCompanion.insert(
+        id: 'asset-gpf',
+        symbol: 'GPF',
+        name: 'กบข.',
+        assetType: 'mutual_fund',
+        currencyCode: 'THB',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
+        id: 'asset-unknown-fund',
+        symbol: 'UNKNOWN-FUND',
+        name: 'Unknown Fund',
+        assetType: 'mutual_fund',
+        currencyCode: 'THB',
+        defaultAccountId: accountId,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.investmentsDao.createAsset(
+      AssetsCompanion.insert(
         id: 'asset-bond',
         symbol: 'GOV-2030',
         name: 'Thai Gov Bond',
@@ -180,15 +223,25 @@ void main() {
     final report1 = await controller.syncAllAssets(persistToDb: true, forceRefresh: true);
     expect(report1.fxQuote, isNotNull);
     expect(report1.fxQuote!.rate, Decimal.parse('34.123456'));
-    expect(report1.updatedCount, 3);
+    expect(report1.updatedCount, 4);
     expect(report1.skippedCount, 2);
-    expect(report1.failedCount, 0);
+    expect(report1.failedCount, 1);
 
-    // Verify mutual fund and bond were skipped with expected reasons
+    // Verify mutual fund updated, GPF & bond skipped, unknown fund failed with fundNotFound
     final fundResult = report1.results.firstWhere((r) => r.asset.id == 'asset-fund');
+    final gpfResult = report1.results.firstWhere((r) => r.asset.id == 'asset-gpf');
+    final unknownResult = report1.results.firstWhere((r) => r.asset.id == 'asset-unknown-fund');
     final bondResult = report1.results.firstWhere((r) => r.asset.id == 'asset-bond');
-    expect(fundResult.reasonCode, PriceSyncReasonCode.mutualFundPhaseB);
+    expect(fundResult.status, PriceSyncItemStatus.updated);
+    expect(fundResult.newPriceOriginal, Decimal.parse('39.3952'));
+    expect(gpfResult.reasonCode, PriceSyncReasonCode.gpfManual);
+    expect(unknownResult.reasonCode, PriceSyncReasonCode.fundNotFound);
     expect(bondResult.reasonCode, PriceSyncReasonCode.bondManual);
+
+    final latestFund = await db.investmentsDao.getLatestPriceForAsset('asset-fund');
+    expect(latestFund, isNotNull);
+    expect(Decimal.parse(latestFund!.marketPriceOriginal!), Decimal.parse('39.3952'));
+    expect(latestFund.marketPriceOriginalSatang, 3940);
 
     // Verify latest price & FX persisted accurately
     final latestNvda = await db.investmentsDao.getLatestPriceForAsset('asset-nvda');
@@ -216,7 +269,7 @@ void main() {
       yahooRequestDelay: Duration.zero,
     );
     final report2 = await controller2.syncAllAssets(persistToDb: true, forceRefresh: true);
-    expect(report2.updatedCount, 3);
+    expect(report2.updatedCount, 4);
 
     final nvdaItem2 = report2.results.firstWhere((r) => r.asset.id == 'asset-nvda');
     expect(nvdaItem2.previousPriceOriginal, Decimal.parse('155.5'));
@@ -250,7 +303,7 @@ void main() {
     );
 
     final report = await controller.syncAllAssets(persistToDb: false, forceRefresh: true);
-    expect(report.updatedCount, 3);
+    expect(report.updatedCount, 4);
     expect(await db.investmentsDao.getLatestPriceForAsset('asset-nvda'), isNull);
   });
 }

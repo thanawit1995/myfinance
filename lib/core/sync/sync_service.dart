@@ -193,6 +193,8 @@ class SyncService extends StateNotifier<SyncState> {
       'budgets',
       'recurring_rules',
       'assets',
+      'asset_prices',
+      'fx_rates',
       'investment_portfolios',
       'liabilities',
       'insurance_policies',
@@ -250,6 +252,8 @@ class SyncService extends StateNotifier<SyncState> {
       await _syncCategories(userId, lastSync);
       await _syncInvestmentPortfolios(userId, lastSync);
       await _syncAssets(userId, lastSync);
+      await _syncFxRates(userId, lastSync);
+      await _syncAssetPrices(userId, lastSync);
       await _syncInsurance(userId, lastSync);
       await _syncLiabilities(userId, lastSync);
       await _syncBudgets(userId, lastSync);
@@ -450,6 +454,8 @@ class SyncService extends StateNotifier<SyncState> {
       await _syncCategories(userId, null, pushOnly: true);
       await _syncInvestmentPortfolios(userId, null, pushOnly: true);
       await _syncAssets(userId, null, pushOnly: true);
+      await _syncFxRates(userId, null, pushOnly: true);
+      await _syncAssetPrices(userId, null, pushOnly: true);
 
       // 2. ลบรายการธุรกรรมบน Supabase ของผู้ใช้นี้ทั้งหมดเพื่อเคลียร์ความซ้ำซ้อน
       await _supabase.from('transactions').delete().eq('user_id', userId);
@@ -786,6 +792,10 @@ class SyncService extends StateNotifier<SyncState> {
 
     // 3. Sync Assets (Investments)
     await _syncAssets(userId, lastSync, pullOnly: pullOnly);
+
+    // 3.5 Sync FX Rates & Asset Prices
+    await _syncFxRates(userId, lastSync, pullOnly: pullOnly);
+    await _syncAssetPrices(userId, lastSync, pullOnly: pullOnly);
 
     // 4. Sync Insurance Policies
     await _syncInsurance(userId, lastSync, pullOnly: pullOnly);
@@ -1210,6 +1220,196 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Assets sync info: $e');
+    }
+  }
+
+  // ─── 3.5 FX Rates & Asset Prices ───────────────────────────────────────────
+
+  Future<void> _syncFxRates(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+  }) async {
+    try {
+      if (!pullOnly) {
+        final q = _db.select(_db.fxRates);
+        if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
+        final localRows = await q.get();
+
+        if (localRows.isNotEmpty) {
+          const chunkSize = 150;
+          for (var i = 0; i < localRows.length; i += chunkSize) {
+            final chunk = localRows.sublist(i, math.min(i + chunkSize, localRows.length));
+            final payload = chunk
+                .map((f) => {
+                      'id': f.id,
+                      'user_id': userId,
+                      'base_currency': f.baseCurrency,
+                      'target_currency': f.targetCurrency,
+                      'rate': f.rate,
+                      'effective_date': f.effectiveDate.toUtc().toIso8601String(),
+                      'note': f.note,
+                      'created_at': f.createdAt.toUtc().toIso8601String(),
+                      'updated_at': f.updatedAt.toUtc().toIso8601String(),
+                      'deleted_at': f.deletedAt?.toUtc().toIso8601String(),
+                    })
+                .toList();
+            try {
+              await _supabase.from('fx_rates').upsert(payload, onConflict: 'id');
+            } catch (e) {
+              debugPrint('[Sync] fx_rates push note: $e');
+            }
+          }
+        }
+      }
+
+      if (pushOnly) return;
+
+      try {
+        var query = _supabase.from('fx_rates').select().eq('user_id', userId);
+        if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+        final cloudRows = await query as List<dynamic>;
+
+        if (cloudRows.isNotEmpty) {
+          final localCurrencies = await _db.select(_db.currencies).get();
+          final validCodes = localCurrencies.map((c) => c.code).toSet();
+          final existingRows = await _db.select(_db.fxRates).get();
+          final existingUpdatedMap = {for (final f in existingRows) f.id: f.updatedAt};
+
+          await _db.batch((batch) {
+            for (final r in cloudRows) {
+              final row = r as Map<String, dynamic>;
+              final base = row['base_currency'] as String;
+              final target = row['target_currency'] as String;
+              if (!validCodes.contains(base) || !validCodes.contains(target)) continue;
+
+              final id = row['id'] as String;
+              final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+              final localUpdated = existingUpdatedMap[id];
+              if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+              batch.insert(
+                _db.fxRates,
+                FxRatesCompanion(
+                  id: Value(id),
+                  baseCurrency: Value(base),
+                  targetCurrency: Value(target),
+                  rate: Value(row['rate'] as String),
+                  effectiveDate: Value(DateTime.parse(row['effective_date'] as String).toLocal()),
+                  note: Value(row['note'] as String?),
+                  createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
+                  updatedAt: Value(cloudUpdated),
+                  deletedAt: Value(
+                    row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null,
+                  ),
+                ),
+                mode: InsertMode.insertOrReplace,
+              );
+            }
+          });
+        }
+      } catch (e) {
+        debugPrint('[Sync] fx_rates pull note: $e');
+      }
+    } catch (e) {
+      debugPrint('[Sync] _syncFxRates error: $e');
+    }
+  }
+
+  Future<void> _syncAssetPrices(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+  }) async {
+    try {
+      if (!pullOnly) {
+        final q = _db.select(_db.assetPrices);
+        if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
+        final localRows = await q.get();
+
+        if (localRows.isNotEmpty) {
+          const chunkSize = 150;
+          for (var i = 0; i < localRows.length; i += chunkSize) {
+            final chunk = localRows.sublist(i, math.min(i + chunkSize, localRows.length));
+            final payload = chunk
+                .map((p) => {
+                      'id': p.id,
+                      'user_id': userId,
+                      'asset_id': p.assetId,
+                      'price_date': p.priceDate.toUtc().toIso8601String(),
+                      'market_price_original_satang': p.marketPriceOriginalSatang,
+                      'fx_rate': p.fxRate,
+                      'market_price_thb_satang': p.marketPriceThbSatang,
+                      'market_price_original': p.marketPriceOriginal,
+                      'market_price_thb': p.marketPriceThb,
+                      'created_at': p.createdAt.toUtc().toIso8601String(),
+                      'updated_at': p.updatedAt.toUtc().toIso8601String(),
+                      'deleted_at': p.deletedAt?.toUtc().toIso8601String(),
+                    })
+                .toList();
+            try {
+              await _supabase.from('asset_prices').upsert(payload, onConflict: 'id');
+            } catch (e) {
+              debugPrint('[Sync] asset_prices push note: $e');
+            }
+          }
+        }
+      }
+
+      if (pushOnly) return;
+
+      try {
+        var query = _supabase.from('asset_prices').select().eq('user_id', userId);
+        if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+        final cloudRows = await query as List<dynamic>;
+
+        if (cloudRows.isNotEmpty) {
+          final localAssets = await _db.select(_db.assets).get();
+          final validAssetIds = localAssets.map((a) => a.id).toSet();
+          final existingRows = await _db.select(_db.assetPrices).get();
+          final existingUpdatedMap = {for (final p in existingRows) p.id: p.updatedAt};
+
+          await _db.batch((batch) {
+            for (final r in cloudRows) {
+              final row = r as Map<String, dynamic>;
+              final assetId = row['asset_id'] as String;
+              if (!validAssetIds.contains(assetId)) continue;
+
+              final id = row['id'] as String;
+              final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+              final localUpdated = existingUpdatedMap[id];
+              if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+              batch.insert(
+                _db.assetPrices,
+                AssetPricesCompanion(
+                  id: Value(id),
+                  assetId: Value(assetId),
+                  priceDate: Value(DateTime.parse(row['price_date'] as String).toLocal()),
+                  marketPriceOriginalSatang: Value((row['market_price_original_satang'] as num).toInt()),
+                  fxRate: Value(row['fx_rate'] as String? ?? '1.000000'),
+                  marketPriceThbSatang: Value((row['market_price_thb_satang'] as num).toInt()),
+                  marketPriceOriginal: Value(row['market_price_original'] as String?),
+                  marketPriceThb: Value(row['market_price_thb'] as String?),
+                  createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
+                  updatedAt: Value(cloudUpdated),
+                  deletedAt: Value(
+                    row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null,
+                  ),
+                ),
+                mode: InsertMode.insertOrReplace,
+              );
+            }
+          });
+          await _db.investmentsDao.deduplicateAssetPrices();
+        }
+      } catch (e) {
+        debugPrint('[Sync] asset_prices pull note: $e');
+      }
+    } catch (e) {
+      debugPrint('[Sync] _syncAssetPrices error: $e');
     }
   }
 

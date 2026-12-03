@@ -243,5 +243,140 @@ void main() {
       await service.fetchBinanceCrypto('BTCUSDT', forceRefresh: true);
       expect(hitCount, 2);
     });
+
+    test('fetchThaiMutualFundNav matches Finnomena funds and caches directory for 1 hour', () async {
+      int listCalls = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/fn3/api/fund/public/list') {
+          listCalls++;
+          return http.Response(
+            jsonEncode([
+              {'id': 'F000000RIA', 'short_code': 'K-SET50'},
+              {'id': 'F000015150', 'short_code': 'PRINCIPAL iPROPEN-SSF'},
+              {'id': 'F000015520', 'short_code': 'KF-QUALITYSSF'},
+            ]),
+            200,
+          );
+        }
+        if (request.url.path == '/fn3/api/fund/v2/public/funds/F000000RIA/latest') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {'fund_id': 'F000000RIA', 'value': 39.3952, 'date': '2026-12-02T00:00:00Z'},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/fn3/api/fund/v2/public/funds/F000015150/latest') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {'fund_id': 'F000015150', 'value': 9.1523, 'date': '2026-12-02T00:00:00Z'},
+            }),
+            200,
+          );
+        }
+        if (request.url.path == '/fn3/api/fund/v2/public/funds/F000015520/latest') {
+          return http.Response(
+            jsonEncode({
+              'status': true,
+              'data': {'fund_id': 'F000015520', 'value': 11.0185, 'date': '2026-12-02T00:00:00Z'},
+            }),
+            200,
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      final service = MarketPriceService(httpClient: client, isWebOverride: false);
+
+      final kset = await service.fetchThaiMutualFundNav('K-SET50');
+      expect(kset.price, Decimal.parse('39.3952'));
+      expect(kset.currencyCode, 'THB');
+      expect(kset.sourceName, 'Finnomena (NAV)');
+
+      // Whitespace and case variations still match and reuse the 1-hour directory cache
+      final ipropen = await service.fetchThaiMutualFundNav('principal  ipropen-ssf');
+      expect(ipropen.price, Decimal.parse('9.1523'));
+
+      // Hyphen-insensitive match
+      final kf = await service.fetchThaiMutualFundNav('KFQUALITYSSF');
+      expect(kf.price, Decimal.parse('11.0185'));
+      expect(listCalls, 1);
+
+      await expectLater(
+        () => service.fetchThaiMutualFundNav('UNKNOWN-FUND'),
+        throwsA(isA<FundNotFoundException>()),
+      );
+    });
+
+    test('fetchThaiMutualFundNav on Web handles proxy quotes, outdated proxy, and NOT_FOUND', () async {
+      final okClient = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['mutualFunds'], ['K-SET50']);
+        return http.Response(
+          jsonEncode({
+            'quotes': {},
+            'errors': {},
+            'mutualFundQuotes': {
+              'K-SET50': {
+                'price': 39.3952,
+                'currency': 'THB',
+                'navDate': '2026-12-02T00:00:00Z',
+                'sourceName': 'Finnomena (NAV)',
+              },
+            },
+            'mutualFundErrors': {},
+          }),
+          200,
+        );
+      });
+      final okService = MarketPriceService(
+        httpClient: okClient,
+        isWebOverride: true,
+        supabaseProjectUrl: 'https://demo.supabase.co',
+        supabaseAnonKey: 'anon',
+      );
+      final q = await okService.fetchThaiMutualFundNav('K-SET50');
+      expect(q.price, Decimal.parse('39.3952'));
+
+      // Phase A proxy returning 400 No valid symbols provided -> WebProxyUpdateRequiredException
+      final outdatedClient = MockClient(
+        (_) async => http.Response(jsonEncode({'error': 'No valid symbols provided'}), 400),
+      );
+      final outdatedService = MarketPriceService(
+        httpClient: outdatedClient,
+        isWebOverride: true,
+        supabaseProjectUrl: 'https://demo.supabase.co',
+        supabaseAnonKey: 'anon',
+      );
+      await expectLater(
+        () => outdatedService.fetchThaiMutualFundNav('K-SET50'),
+        throwsA(isA<WebProxyUpdateRequiredException>()),
+      );
+
+      // NOT_FOUND error -> FundNotFoundException
+      final notFoundClient = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'quotes': {},
+            'errors': {},
+            'mutualFundQuotes': {},
+            'mutualFundErrors': {'NO-SUCH-FUND': 'NOT_FOUND'},
+          }),
+          200,
+        ),
+      );
+      final notFoundService = MarketPriceService(
+        httpClient: notFoundClient,
+        isWebOverride: true,
+        supabaseProjectUrl: 'https://demo.supabase.co',
+        supabaseAnonKey: 'anon',
+      );
+      await expectLater(
+        () => notFoundService.fetchThaiMutualFundNav('NO-SUCH-FUND'),
+        throwsA(isA<FundNotFoundException>()),
+      );
+    });
   });
 }

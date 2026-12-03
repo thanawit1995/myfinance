@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 enum PriceSyncMode {
   auto('auto'),
   yahoo('yahoo'),
+  thaiMutualFund('thai_mutual_fund'),
   goldSpotUsd('gold_spot_usd'),
   goldTh965('gold_th_965'),
   binance('binance'),
@@ -86,12 +87,34 @@ class AssetPriceSyncConfig {
 /// Concrete provider resolved for an asset during market price syncing.
 enum ResolvedPriceProvider {
   yahoo,
+  thaiMutualFund,
   goldSpotUsd,
   goldTh965,
   binance,
-  unsupportedMutualFund,
+  unsupportedGpf,
   unsupportedBond,
   manual,
+}
+
+/// Normalizes a Thai mutual fund short code by trimming and collapsing whitespace.
+String normalizeFundCode(String raw) {
+  return raw.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+}
+
+/// Returns `true` if [asset] represents a Thailand Government Pension Fund (กบข. / GPF) holding.
+bool isGpfAsset(Asset asset) {
+  final sym = normalizeFundCode(asset.symbol);
+  final nameNorm = normalizeFundCode(asset.name);
+  if (sym == 'GPF' || sym.startsWith('GPF ') || sym.startsWith('GPF-')) {
+    return true;
+  }
+  if (sym.contains('กบข') || nameNorm.contains('กบข')) {
+    return true;
+  }
+  if (nameNorm == 'GPF' || nameNorm.contains('GOVERNMENT PENSION FUND')) {
+    return true;
+  }
+  return false;
 }
 
 /// Fully resolved provider, query ticker, and expected quote currency for an [Asset].
@@ -149,6 +172,12 @@ ResolvedPriceSource resolveAssetPriceSource(Asset asset) {
         querySymbol: effectiveCustom ?? _defaultYahooSymbol(asset),
         expectedCurrency: asset.assetType == 'thai_stock' ? 'THB' : asset.currencyCode,
       );
+    case PriceSyncMode.thaiMutualFund:
+      return ResolvedPriceSource(
+        provider: ResolvedPriceProvider.thaiMutualFund,
+        querySymbol: effectiveCustom ?? normalizeFundCode(asset.symbol),
+        expectedCurrency: 'THB',
+      );
     case PriceSyncMode.goldSpotUsd:
       return const ResolvedPriceSource(
         provider: ResolvedPriceProvider.goldSpotUsd,
@@ -173,10 +202,17 @@ ResolvedPriceSource resolveAssetPriceSource(Asset asset) {
 
   switch (asset.assetType) {
     case 'mutual_fund':
+      if (effectiveCustom == null && isGpfAsset(asset)) {
+        return ResolvedPriceSource(
+          provider: ResolvedPriceProvider.unsupportedGpf,
+          querySymbol: symbolUpper,
+          expectedCurrency: asset.currencyCode,
+        );
+      }
       return ResolvedPriceSource(
-        provider: ResolvedPriceProvider.unsupportedMutualFund,
-        querySymbol: symbolUpper,
-        expectedCurrency: asset.currencyCode,
+        provider: ResolvedPriceProvider.thaiMutualFund,
+        querySymbol: effectiveCustom ?? normalizeFundCode(asset.symbol),
+        expectedCurrency: 'THB',
       );
     case 'bond':
       return ResolvedPriceSource(

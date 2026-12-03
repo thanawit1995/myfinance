@@ -1,7 +1,10 @@
 // Supabase Edge Function: market-price-proxy
-// Free CORS proxy for MyFinance Web App (PWA) to query Yahoo Finance v8 Chart API.
-// Deploy on Supabase Dashboard -> Edge Functions -> Create Function (name: market-price-proxy)
-// Recommended setting: Disable "Verify JWT with legacy secret" / Enforce JWT verification = OFF
+// Free CORS proxy for MyFinance Web App (PWA) to query:
+//   1. Yahoo Finance v8 Chart API (US stocks, ETFs, Thai .BK stocks, Commodities)
+//   2. Thai Mutual Fund NAV (Finnomena primary + optional SEC Thailand Open API fallback)
+//
+// Deploy on Supabase Dashboard -> Edge Functions -> market-price-proxy -> Code
+// Recommended setting: Details -> Verify JWT with legacy secret = OFF
 
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -13,11 +16,187 @@ const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 const SYMBOL_REGEX = /^[A-Za-z0-9.\-=^]+$/;
+const DIRECTORY_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 interface QuotePayload {
   price: number;
   currency: string;
   marketTime: number | null;
+}
+
+interface MutualFundPayload {
+  price: number;
+  currency: string;
+  navDate: string | null;
+  sourceName: string;
+}
+
+interface FinnomenaDirectory {
+  fetchedAt: number;
+  byNormalized: Map<string, string>;
+  byCompact: Map<string, string>;
+}
+
+interface SecDirectory {
+  fetchedAt: number;
+  byNormalized: Map<string, string>;
+  byCompact: Map<string, string>;
+}
+
+let cachedFinnomenaDirectory: FinnomenaDirectory | null = null;
+let cachedSecDirectory: SecDirectory | null = null;
+
+function normalizeFundCode(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ').toUpperCase();
+}
+
+function compactFundCode(raw: string): string {
+  return normalizeFundCode(raw).replace(/[\s\-]+/g, '');
+}
+
+async function getFinnomenaDirectory(): Promise<FinnomenaDirectory> {
+  const now = Date.now();
+  if (cachedFinnomenaDirectory && now - cachedFinnomenaDirectory.fetchedAt < DIRECTORY_CACHE_TTL_MS) {
+    return cachedFinnomenaDirectory;
+  }
+
+  const resp = await fetch('https://www.finnomena.com/fn3/api/fund/public/list', {
+    headers: { 'User-Agent': BROWSER_USER_AGENT },
+  });
+  if (!resp.ok) {
+    throw new Error(`Finnomena directory HTTP ${resp.status}`);
+  }
+
+  const list = await resp.json();
+  const byNormalized = new Map<string, string>();
+  const byCompact = new Map<string, string>();
+
+  if (Array.isArray(list)) {
+    for (const item of list) {
+      const id = typeof item?.id === 'string' ? item.id.trim() : '';
+      const shortCode = typeof item?.short_code === 'string' ? item.short_code : '';
+      if (id && shortCode.trim()) {
+        const norm = normalizeFundCode(shortCode);
+        if (!byNormalized.has(norm)) byNormalized.set(norm, id);
+        const compact = compactFundCode(shortCode);
+        if (!byCompact.has(compact)) byCompact.set(compact, id);
+      }
+    }
+  }
+
+  cachedFinnomenaDirectory = { fetchedAt: now, byNormalized, byCompact };
+  return cachedFinnomenaDirectory;
+}
+
+async function fetchFinnomenaNav(fundCode: string): Promise<MutualFundPayload | null> {
+  const dir = await getFinnomenaDirectory();
+  const norm = normalizeFundCode(fundCode);
+  const fundId = dir.byNormalized.get(norm) ?? dir.byCompact.get(compactFundCode(norm));
+  if (!fundId) return null;
+
+  const resp = await fetch(
+    `https://www.finnomena.com/fn3/api/fund/v2/public/funds/${encodeURIComponent(fundId)}/latest`,
+    { headers: { 'User-Agent': BROWSER_USER_AGENT } },
+  );
+  if (!resp.ok) {
+    throw new Error(`Finnomena NAV HTTP ${resp.status}`);
+  }
+
+  const json = await resp.json();
+  const value = json?.data?.value;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+
+  return {
+    price: value,
+    currency: 'THB',
+    navDate: typeof json?.data?.date === 'string' ? json.data.date : null,
+    sourceName: 'Finnomena (NAV)',
+  };
+}
+
+async function getSecDirectory(factsheetKey: string): Promise<SecDirectory> {
+  const now = Date.now();
+  if (cachedSecDirectory && now - cachedSecDirectory.fetchedAt < DIRECTORY_CACHE_TTL_MS) {
+    return cachedSecDirectory;
+  }
+
+  const amcResp = await fetch('https://api.sec.or.th/FundFactsheet/fund/amc', {
+    headers: { 'Ocp-Apim-Subscription-Key': factsheetKey },
+  });
+  if (!amcResp.ok) {
+    throw new Error(`SEC AMC HTTP ${amcResp.status}`);
+  }
+
+  const amcs = await amcResp.json();
+  const byNormalized = new Map<string, string>();
+  const byCompact = new Map<string, string>();
+
+  if (Array.isArray(amcs)) {
+    for (const amc of amcs) {
+      const uniqueId = typeof amc?.unique_id === 'string' ? amc.unique_id.trim() : '';
+      if (!uniqueId) continue;
+
+      const fundsResp = await fetch(
+        `https://api.sec.or.th/FundFactsheet/fund/amc/${encodeURIComponent(uniqueId)}`,
+        { headers: { 'Ocp-Apim-Subscription-Key': factsheetKey } },
+      );
+      if (!fundsResp.ok) continue;
+
+      const funds = await fundsResp.json();
+      if (Array.isArray(funds)) {
+        for (const f of funds) {
+          const projId = typeof f?.proj_id === 'string' ? f.proj_id.trim() : '';
+          const abbr = typeof f?.proj_abbr_name === 'string' ? f.proj_abbr_name : '';
+          if (projId && abbr.trim()) {
+            const norm = normalizeFundCode(abbr);
+            if (!byNormalized.has(norm)) byNormalized.set(norm, projId);
+            const compact = compactFundCode(abbr);
+            if (!byCompact.has(compact)) byCompact.set(compact, projId);
+          }
+        }
+      }
+    }
+  }
+
+  cachedSecDirectory = { fetchedAt: now, byNormalized, byCompact };
+  return cachedSecDirectory;
+}
+
+async function fetchSecNav(
+  fundCode: string,
+  factsheetKey: string,
+  dailyInfoKey: string,
+): Promise<MutualFundPayload | null> {
+  const dir = await getSecDirectory(factsheetKey);
+  const norm = normalizeFundCode(fundCode);
+  const projId = dir.byNormalized.get(norm) ?? dir.byCompact.get(compactFundCode(norm));
+  if (!projId) return null;
+
+  for (let offset = 0; offset < 7; offset++) {
+    const dt = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+    const navDateStr = dt.toISOString().slice(0, 10);
+    const resp = await fetch(
+      `https://api.sec.or.th/FundDailyInfo/${encodeURIComponent(projId)}/dailynav/${navDateStr}`,
+      { headers: { 'Ocp-Apim-Subscription-Key': dailyInfoKey } },
+    );
+    if (resp.status === 204 || !resp.ok) continue;
+
+    const data = await resp.json();
+    const record = Array.isArray(data) ? data[0] : data;
+    const rawVal = record?.last_val;
+    const numericVal = typeof rawVal === 'number' ? rawVal : Number(rawVal);
+    if (Number.isFinite(numericVal) && numericVal > 0) {
+      return {
+        price: numericVal,
+        currency: 'THB',
+        navDate: typeof record?.nav_date === 'string' ? record.nav_date : navDateStr,
+        sourceName: 'SEC Thailand (NAV)',
+      };
+    }
+  }
+  return null;
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -35,8 +214,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   try {
     const body = await req.json();
     const rawSymbols = Array.isArray(body?.symbols) ? body.symbols : [];
-    const symbols: string[] = [];
+    const rawMutualFunds = Array.isArray(body?.mutualFunds) ? body.mutualFunds : [];
 
+    const symbols: string[] = [];
     for (const item of rawSymbols) {
       if (typeof item === 'string') {
         const clean = item.trim().toUpperCase();
@@ -47,8 +227,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       if (symbols.length >= 30) break;
     }
 
-    if (symbols.length === 0) {
-      return new Response(JSON.stringify({ error: 'No valid symbols provided' }), {
+    const mutualFunds: string[] = [];
+    for (const item of rawMutualFunds) {
+      if (typeof item === 'string') {
+        const clean = normalizeFundCode(item);
+        if (clean && clean.length <= 60 && !mutualFunds.includes(clean)) {
+          mutualFunds.push(clean);
+        }
+      }
+      if (mutualFunds.length >= 40) break;
+    }
+
+    if (symbols.length === 0 && mutualFunds.length === 0) {
+      return new Response(JSON.stringify({ error: 'No valid symbols or mutualFunds provided' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -94,10 +285,34 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
     }
 
-    return new Response(JSON.stringify({ quotes, errors }), {
-      status: 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+    const mutualFundQuotes: Record<string, MutualFundPayload> = {};
+    const mutualFundErrors: Record<string, string> = {};
+    const secFactsheetKey = Deno.env.get('SEC_FACTSHEET_KEY')?.trim() ?? '';
+    const secDailyInfoKey = Deno.env.get('SEC_DAILYINFO_KEY')?.trim() ?? '';
+
+    for (const fundCode of mutualFunds) {
+      try {
+        let payload = await fetchFinnomenaNav(fundCode);
+        if (!payload && secFactsheetKey && secDailyInfoKey) {
+          payload = await fetchSecNav(fundCode, secFactsheetKey, secDailyInfoKey);
+        }
+        if (payload) {
+          mutualFundQuotes[fundCode] = payload;
+        } else {
+          mutualFundErrors[fundCode] = 'NOT_FOUND';
+        }
+      } catch (err) {
+        mutualFundErrors[fundCode] = err instanceof Error ? err.message : String(err);
+      }
+    }
+
+    return new Response(
+      JSON.stringify({ quotes, errors, mutualFundQuotes, mutualFundErrors }),
+      {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      },
+    );
   } catch (err) {
     return new Response(
       JSON.stringify({

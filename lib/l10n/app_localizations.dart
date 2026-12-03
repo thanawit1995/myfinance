@@ -1292,12 +1292,6 @@ abstract class AppLocalizations {
   /// **'ไม่สำเร็จ'**
   String get priceSyncStatusFailed;
 
-  /// No description provided for @priceSyncReasonMutualFundPhaseB.
-  ///
-  /// In th, this message translates to:
-  /// **'กองทุนรวมไทย (รองรับใน Phase B — กรอกมือได้)'**
-  String get priceSyncReasonMutualFundPhaseB;
-
   /// No description provided for @priceSyncReasonBondManual.
   ///
   /// In th, this message translates to:
@@ -1322,6 +1316,24 @@ abstract class AppLocalizations {
   /// **'ไม่สามารถเชื่อมต่อแหล่งข้อมูลได้ชั่วคราว'**
   String get priceSyncReasonFetchError;
 
+  /// No description provided for @priceSyncReasonGpfManual.
+  ///
+  /// In th, this message translates to:
+  /// **'กบข. (GPF) ไม่มีระบบดึงราคาอัตโนมัติ (กรอกมือได้)'**
+  String get priceSyncReasonGpfManual;
+
+  /// No description provided for @priceSyncReasonFundNotFound.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่พบชื่อย่อกองทุนนี้ในฐานข้อมูล (ลองระบุชื่อย่อใหม่ในช่องรหัสอ้างอิงเสริม)'**
+  String get priceSyncReasonFundNotFound;
+
+  /// No description provided for @priceSyncReasonWebProxyUpdateNeeded.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาอัปเดตโค้ด Supabase Edge Function (market-price-proxy) เป็นเวอร์ชันล่าสุดเพื่อดึงกองทุนรวมไทยบน Web App'**
+  String get priceSyncReasonWebProxyUpdateNeeded;
+
   /// No description provided for @priceSyncSectionTitle.
   ///
   /// In th, this message translates to:
@@ -1343,7 +1355,7 @@ abstract class AppLocalizations {
   /// No description provided for @priceSyncSymbolHint.
   ///
   /// In th, this message translates to:
-  /// **'เช่น NVDA, PTT.BK, GC=F, BTCUSDT'**
+  /// **'เช่น NVDA, PTT.BK, K-SET50, KF-QUALITYSSF, BTCUSDT'**
   String get priceSyncSymbolHint;
 
   /// No description provided for @priceSyncModeAuto.
@@ -1357,6 +1369,12 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'Yahoo Finance (หุ้น/ETF)'**
   String get priceSyncModeYahoo;
+
+  /// No description provided for @priceSyncModeThaiMutualFund.
+  ///
+  /// In th, this message translates to:
+  /// **'กองทุนรวมไทย (NAV)'**
+  String get priceSyncModeThaiMutualFund;
 
   /// No description provided for @priceSyncModeGoldSpotUsd.
   ///

@@ -652,10 +652,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get priceSyncStatusFailed => 'Failed';
 
   @override
-  String get priceSyncReasonMutualFundPhaseB =>
-      'Thai mutual fund (coming in Phase B — manual entry)';
-
-  @override
   String get priceSyncReasonBondManual => 'Bond (manual valuation)';
 
   @override
@@ -669,6 +665,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get priceSyncReasonFetchError => 'Temporarily unable to fetch price';
 
   @override
+  String get priceSyncReasonGpfManual =>
+      'GPF has no public price API (manual entry)';
+
+  @override
+  String get priceSyncReasonFundNotFound =>
+      'Fund code not found (try setting a custom ticker in Asset Edit)';
+
+  @override
+  String get priceSyncReasonWebProxyUpdateNeeded =>
+      'Please update the Supabase Edge Function (market-price-proxy) to sync Thai mutual funds on Web App';
+
+  @override
   String get priceSyncSectionTitle => 'Auto Price Sync';
 
   @override
@@ -678,13 +686,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get priceSyncSymbolLabel => 'Custom Price Ticker (Optional)';
 
   @override
-  String get priceSyncSymbolHint => 'e.g. NVDA, PTT.BK, GC=F, BTCUSDT';
+  String get priceSyncSymbolHint =>
+      'e.g. NVDA, PTT.BK, K-SET50, KF-QUALITYSSF, BTCUSDT';
 
   @override
   String get priceSyncModeAuto => 'Auto (Recommended)';
 
   @override
   String get priceSyncModeYahoo => 'Yahoo Finance (Stocks/ETFs)';
+
+  @override
+  String get priceSyncModeThaiMutualFund => 'Thai Mutual Fund (NAV)';
 
   @override
   String get priceSyncModeGoldSpotUsd => 'Spot Gold 99.99% (USD/oz)';

@@ -26,23 +26,8 @@ class RecentActivityCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? VaultTheme.surface(context) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? VaultTheme.border(context) : const Color(0xFFF3DCE5),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black.withValues(alpha: 0.16) : const Color(0x08FF5B9A),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -113,10 +98,10 @@ class RecentActivityCard extends StatelessWidget {
               itemCount: transactions.length,
               separatorBuilder: (_, _) => Divider(
                 color: isDark
-                    ? VaultTheme.border(context).withValues(alpha: 0.45)
-                    : const Color(0xFFF3DCE5).withValues(alpha: 0.55),
-                height: 12,
-                thickness: 0.65,
+                    ? VaultTheme.border(context).withValues(alpha: 0.4)
+                    : const Color(0xFFF3DCE5).withValues(alpha: 0.65),
+                height: 10,
+                thickness: 0.55,
               ),
               itemBuilder: (context, index) {
                 final tx = transactions[index];

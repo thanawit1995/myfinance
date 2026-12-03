@@ -73,12 +73,11 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Verify all 6 distinct Lumi cards render
+    // Verify borderless Lumi sections render with unified 5-row Financial Overview
     expect(find.byType(BudgetHeroCard), findsOneWidget);
     expect(find.text('เงินที่ใช้ได้ในเดือนนี้'), findsOneWidget);
 
     expect(find.byType(LumiTipCard), findsOneWidget);
-    expect(find.text('คำแนะนำจาก Lumi 💡'), findsOneWidget);
     expect(find.text('ใช้เงินได้เฉลี่ยวันละ ฿850 จนถึงสิ้นเดือน'), findsOneWidget);
 
     expect(find.byType(ExpenseTrendProjectionCard), findsOneWidget);
@@ -86,15 +85,24 @@ void main() {
 
     expect(find.byType(FinancialOverviewCard), findsOneWidget);
     expect(find.text('ภาพรวมสถานะการเงิน'), findsOneWidget);
-
-    expect(find.byType(PortfolioCard), findsOneWidget);
-    expect(find.text('พอร์ตการลงทุน'), findsOneWidget);
-
-    expect(find.byType(CreditCardCard), findsOneWidget);
+    expect(find.text('เงินสด/เงินฝาก'), findsOneWidget);
+    expect(find.text('พอร์ตลงทุน'), findsOneWidget);
     expect(find.text('บัตรเครดิต'), findsOneWidget);
+    expect(find.text('เงินค้างรับ'), findsOneWidget);
+    expect(find.text('สะสมประกัน'), findsOneWidget);
+
+    // Standalone PortfolioCard & CreditCardCard must NOT appear separately
+    expect(find.byType(PortfolioCard), findsNothing);
+    expect(find.byType(CreditCardCard), findsNothing);
 
     expect(find.byType(RecentActivityCard), findsOneWidget);
     expect(find.text('บันทึกรายการล่าสุด'), findsOneWidget);
+
+    // Verify LumiTipCard speech bubble sits directly below BudgetHeroCard
+    final heroRect = tester.getRect(find.byType(BudgetHeroCard));
+    final tipRect = tester.getRect(find.byType(LumiTipCard));
+    expect(tipRect.top, greaterThanOrEqualTo(heroRect.bottom));
+    expect(tipRect.top - heroRect.bottom, lessThanOrEqualTo(8.0));
 
     // Test interactivity: Tap budget card
     await tester.tap(find.byType(BudgetHeroCard));
@@ -226,9 +234,9 @@ void main() {
     });
   });
 
-  group('Lumi Mobile Bento Layout Tests (Light & Dark)', () {
+  group('Lumi Mobile Borderless Layout Tests (Light & Dark)', () {
     for (final isDark in [false, true]) {
-      testWidgets('renders mobile Bento layout cleanly without overflow (isDark=$isDark)', (tester) async {
+      testWidgets('renders mobile borderless layout cleanly without overflow (isDark=$isDark)', (tester) async {
         // Simulate OPPO Find X9 narrow vertical screen
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -284,13 +292,19 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(BudgetHeroCard), findsOneWidget);
+        expect(find.byType(LumiTipCard), findsOneWidget);
         expect(find.byType(ExpenseTrendProjectionCard), findsOneWidget);
+        expect(find.byType(FinancialOverviewCard), findsOneWidget);
+        expect(find.byType(RecentActivityCard), findsOneWidget);
+        expect(find.text('พอร์ตลงทุน'), findsOneWidget);
+        expect(find.text('บัตรเครดิต'), findsOneWidget);
+        expect(find.byType(PortfolioCard), findsNothing);
+        expect(find.byType(CreditCardCard), findsNothing);
 
-        final portfolioRect = tester.getRect(find.byType(PortfolioCard));
-        final creditRect = tester.getRect(find.byType(CreditCardCard));
-        // Side-by-side Bento row: same top Y coordinate and CreditCard is to the right of Portfolio
-        expect(portfolioRect.top, closeTo(creditRect.top, 2.0));
-        expect(creditRect.left, greaterThan(portfolioRect.left));
+        final heroRect = tester.getRect(find.byType(BudgetHeroCard));
+        final tipRect = tester.getRect(find.byType(LumiTipCard));
+        expect(tipRect.top, greaterThanOrEqualTo(heroRect.bottom));
+        expect(tipRect.top - heroRect.bottom, lessThanOrEqualTo(8.0));
       });
     }
   });

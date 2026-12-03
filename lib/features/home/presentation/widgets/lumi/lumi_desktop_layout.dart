@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/database/app_database.dart';
+import '../../../../../core/theme/vault_theme.dart';
 import 'budget_hero_card.dart';
-import 'credit_card_card.dart';
 import 'financial_overview_card.dart';
 import 'lumi_tip_card.dart';
-import 'portfolio_card.dart';
 import 'recent_activity_card.dart';
 import '../../../../budget/presentation/widgets/expense_trend_projection_chart.dart';
 
@@ -90,6 +89,70 @@ class LumiDesktopLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktopGrid = screenWidth >= 1024;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sectionDivider = Divider(
+      height: 1,
+      thickness: 0.6,
+      color: isDark
+          ? VaultTheme.border(context).withValues(alpha: 0.45)
+          : const Color(0xFFF3DCE5).withValues(alpha: 0.8),
+    );
+
+    final heroWithBubble = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BudgetHeroCard(
+          remainingSatang: data.remainingBudgetSatang,
+          totalBudgetSatang: data.totalBudgetSatang,
+          totalExpenseSatang: data.totalExpenseSatang,
+          onTap: onNavigateToBudget,
+        ),
+        const SizedBox(height: 2),
+        LumiTipCard(
+          message: data.attentionMessage,
+          isWarning: data.attentionIsWarning,
+          onTap: onNavigateToBudget,
+        ),
+      ],
+    );
+
+    final expenseTrendChart = ExpenseTrendProjectionCard(
+      dailyExpenses: data.dailyExpenses,
+      currentDay: data.currentDay,
+      daysInMonth: data.daysInMonth,
+      totalExpenseSatang: data.totalExpenseSatang,
+      totalBudgetSatang: data.totalBudgetSatang,
+      onTap: onViewMonthlySummary,
+    );
+
+    final overviewSection = FinancialOverviewCard(
+      netWorthSatang: data.netWorthSatang,
+      momChangePercent: data.momChangePercent,
+      cashFlowMonthSatang: data.cashFlowMonthSatang,
+      totalIncomeSatang: data.totalIncomeSatang,
+      totalExpenseSatang: data.totalExpenseSatang,
+      totalCashSatang: data.totalCashSatang,
+      portfolioValueSatang: data.portfolioValueSatang,
+      portfolioReturnPercent: data.portfolioReturnPercent,
+      creditCardCurrentDebtSatang: data.creditCardCurrentDebtSatang,
+      creditCardNextCloseText: data.creditCardNextCloseText,
+      accruedIncomeSatang: data.accruedIncomeSatang,
+      accruedIncomeCount: data.accruedIncomeCount,
+      insuranceSavingsSatang: data.insuranceSavingsSatang,
+      onViewMonthlySummary: onViewMonthlySummary,
+      onNavigateToMoney: onNavigateToMoney,
+      onNavigateToInvest: onNavigateToInvest,
+      onNavigateToCreditCards: onNavigateToCreditCards,
+      onNavigateToAccruedIncome: onNavigateToAccruedIncome,
+      onNavigateToInsurance: onNavigateToInsurance,
+    );
+
+    final recentActivitySection = RecentActivityCard(
+      transactions: data.recentTransactions,
+      categoriesMap: data.categoriesMap,
+      onViewAll: onNavigateToMoney,
+      onAddTransaction: onAddTransaction,
+    );
 
     return Center(
       child: ConstrainedBox(
@@ -104,9 +167,9 @@ class LumiDesktopLayout extends StatelessWidget {
           children: [
             // 1. Personal greeting header
             headerWidget,
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // 2. Main content area: 2 columns on desktop, 1 column with Bento row on tablet/mobile
+            // 2. Main content area: 2 columns on desktop, single borderless flow on mobile/tablet
             if (isDesktopGrid)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,57 +180,14 @@ class LumiDesktopLayout extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Master Budget Hero Card
-                        BudgetHeroCard(
-                          remainingSatang: data.remainingBudgetSatang,
-                          totalBudgetSatang: data.totalBudgetSatang,
-                          totalExpenseSatang: data.totalExpenseSatang,
-                          onTap: onNavigateToBudget,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Expense Trend & Projection Line Chart
-                        ExpenseTrendProjectionCard(
-                          dailyExpenses: data.dailyExpenses,
-                          currentDay: data.currentDay,
-                          daysInMonth: data.daysInMonth,
-                          totalExpenseSatang: data.totalExpenseSatang,
-                          totalBudgetSatang: data.totalBudgetSatang,
-                          onTap: onViewMonthlySummary,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Lumi Tip / Advice Card
-                        LumiTipCard(
-                          message: data.attentionMessage,
-                          isWarning: data.attentionIsWarning,
-                          onTap: onNavigateToBudget,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Financial Overview Card (Net Worth & Cash Flow & Breakdown Tiles)
-                        FinancialOverviewCard(
-                          netWorthSatang: data.netWorthSatang,
-                          momChangePercent: data.momChangePercent,
-                          cashFlowMonthSatang: data.cashFlowMonthSatang,
-                          totalIncomeSatang: data.totalIncomeSatang,
-                          totalExpenseSatang: data.totalExpenseSatang,
-                          totalCashSatang: data.totalCashSatang,
-                          portfolioValueSatang: data.portfolioValueSatang,
-                          accruedIncomeSatang: data.accruedIncomeSatang,
-                          accruedIncomeCount: data.accruedIncomeCount,
-                          insuranceSavingsSatang: data.insuranceSavingsSatang,
-                          onViewMonthlySummary: onViewMonthlySummary,
-                          onNavigateToMoney: onNavigateToMoney,
-                          onNavigateToInvest: onNavigateToInvest,
-                          onNavigateToAccruedIncome: onNavigateToAccruedIncome,
-                          onNavigateToInsurance: onNavigateToInsurance,
-                        ),
+                        heroWithBubble,
+                        const SizedBox(height: 16),
+                        expenseTrendChart,
                       ],
                     ),
                   ),
 
-                  const SizedBox(width: 20),
+                  const SizedBox(width: 24),
 
                   // Right Column (45%)
                   Expanded(
@@ -175,111 +195,31 @@ class LumiDesktopLayout extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Portfolio Summary Card
-                        PortfolioCard(
-                          portfolioValueSatang: data.portfolioValueSatang,
-                          returnPercent: data.portfolioReturnPercent,
-                          onTap: onNavigateToInvest,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Credit Card Summary Card
-                        CreditCardCard(
-                          currentDebtSatang: data.creditCardCurrentDebtSatang,
-                          nextCloseText: data.creditCardNextCloseText,
-                          onTap: onNavigateToCreditCards,
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Recent Activity Card
-                        RecentActivityCard(
-                          transactions: data.recentTransactions,
-                          categoriesMap: data.categoriesMap,
-                          onViewAll: onNavigateToMoney,
-                          onAddTransaction: onAddTransaction,
-                        ),
+                        overviewSection,
+                        const SizedBox(height: 12),
+                        sectionDivider,
+                        const SizedBox(height: 12),
+                        recentActivitySection,
                       ],
                     ),
                   ),
                 ],
               )
             else
-              // Compact layout for mobile / tablet (< 1024px)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  BudgetHeroCard(
-                    remainingSatang: data.remainingBudgetSatang,
-                    totalBudgetSatang: data.totalBudgetSatang,
-                    totalExpenseSatang: data.totalExpenseSatang,
-                    onTap: onNavigateToBudget,
-                  ),
-                  const SizedBox(height: 12),
-                  ExpenseTrendProjectionCard(
-                    dailyExpenses: data.dailyExpenses,
-                    currentDay: data.currentDay,
-                    daysInMonth: data.daysInMonth,
-                    totalExpenseSatang: data.totalExpenseSatang,
-                    totalBudgetSatang: data.totalBudgetSatang,
-                    onTap: onViewMonthlySummary,
-                  ),
-                  const SizedBox(height: 12),
-                  LumiTipCard(
-                    message: data.attentionMessage,
-                    isWarning: data.attentionIsWarning,
-                    onTap: onNavigateToBudget,
-                  ),
-                  const SizedBox(height: 12),
-                  FinancialOverviewCard(
-                    netWorthSatang: data.netWorthSatang,
-                    momChangePercent: data.momChangePercent,
-                    cashFlowMonthSatang: data.cashFlowMonthSatang,
-                    totalIncomeSatang: data.totalIncomeSatang,
-                    totalExpenseSatang: data.totalExpenseSatang,
-                    totalCashSatang: data.totalCashSatang,
-                    portfolioValueSatang: data.portfolioValueSatang,
-                    accruedIncomeSatang: data.accruedIncomeSatang,
-                    accruedIncomeCount: data.accruedIncomeCount,
-                    insuranceSavingsSatang: data.insuranceSavingsSatang,
-                    onViewMonthlySummary: onViewMonthlySummary,
-                    onNavigateToMoney: onNavigateToMoney,
-                    onNavigateToInvest: onNavigateToInvest,
-                    onNavigateToAccruedIncome: onNavigateToAccruedIncome,
-                    onNavigateToInsurance: onNavigateToInsurance,
-                  ),
-                  const SizedBox(height: 12),
-                  // Bento 2-Column Row: Portfolio + Credit Card side by side
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: PortfolioCard(
-                            portfolioValueSatang: data.portfolioValueSatang,
-                            returnPercent: data.portfolioReturnPercent,
-                            onTap: onNavigateToInvest,
-                            compact: true,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: CreditCardCard(
-                            currentDebtSatang: data.creditCardCurrentDebtSatang,
-                            nextCloseText: data.creditCardNextCloseText,
-                            onTap: onNavigateToCreditCards,
-                            compact: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  RecentActivityCard(
-                    transactions: data.recentTransactions,
-                    categoriesMap: data.categoriesMap,
-                    onViewAll: onNavigateToMoney,
-                    onAddTransaction: onAddTransaction,
-                  ),
+                  heroWithBubble,
+                  const SizedBox(height: 14),
+                  expenseTrendChart,
+                  const SizedBox(height: 10),
+                  sectionDivider,
+                  const SizedBox(height: 10),
+                  overviewSection,
+                  const SizedBox(height: 10),
+                  sectionDivider,
+                  const SizedBox(height: 10),
+                  recentActivitySection,
                 ],
               ),
 

@@ -91,29 +91,8 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.35)
         : Colors.black.withValues(alpha: 0.28);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isLumi
-            ? (isDark ? const Color(0xFF231825) : Colors.white)
-            : VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
-        border: Border.all(
-          color: isLumi
-              ? (isDark ? const Color(0xFF4A3448).withValues(alpha: 0.7) : const Color(0xFFF3DCE5))
-              : VaultTheme.border(context),
-          width: 0.75,
-        ),
-        boxShadow: isLumi && !isDark
-            ? [
-                BoxShadow(
-                  color: const Color(0x0AFF5B9A),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : null,
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -159,12 +138,6 @@ class ExpenseTrendProjectionCard extends StatelessWidget {
                           ? (isDark ? const Color(0xFF3E1C22) : const Color(0xFFFFEBEE))
                           : (isDark ? const Color(0xFF1B3326) : const Color(0xFFE8F5E9)),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isOverBudgetProjected
-                            ? const Color(0xFFFF5252).withValues(alpha: 0.5)
-                            : const Color(0xFF4CAF50).withValues(alpha: 0.5),
-                        width: 0.8,
-                      ),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

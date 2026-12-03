@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/theme/vault_theme.dart';
-import 'lumi_mascot_avatar.dart';
 
 class LumiTipCard extends StatelessWidget {
   final String message;
@@ -16,97 +15,98 @@ class LumiTipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final Color bgColor = isDark
-        ? (isWarning ? const Color(0xFF2E171C) : const Color(0xFF281F14))
-        : (isWarning ? const Color(0xFFFFF0F2) : const Color(0xFFFFF4E3));
+        ? (isWarning ? const Color(0xFF311B20) : const Color(0xFF2B2219))
+        : (isWarning ? const Color(0xFFFFEFF2) : const Color(0xFFFFF5E8));
 
-    final Color borderColor = isDark
-        ? (isWarning ? const Color(0xFF4F242C) : const Color(0xFF45341E))
-        : (isWarning ? const Color(0xFFFFCCD4) : const Color(0xFFFFE0B8));
+    final Color iconTextColor = isWarning
+        ? (isDark ? const Color(0xFFFF8A98) : const Color(0xFFD32F2F))
+        : (isDark ? const Color(0xFFFFC166) : const Color(0xFFB45309));
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: borderColor,
-              width: 0.8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Small upward-pointing triangle tail under the mascot on the right
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 48),
+            child: CustomPaint(
+              size: const Size(14, 7),
+              painter: _SpeechTailPainter(color: bgColor),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.16)
-                    : (isWarning ? const Color(0x0AE64A63) : const Color(0x0AFF9800)),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Momo cat mascot avatar
-              const LumiMascotAvatar(size: 34),
-              const SizedBox(width: 10),
-
-              // Advice content
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          isWarning
-                              ? (isThai ? 'แจ้งเตือนสำคัญ ⚠️' : 'Important Alert ⚠️')
-                              : (isThai ? 'คำแนะนำจาก Lumi 💡' : 'Lumi Insight 💡'),
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: isWarning
-                                ? (isDark ? const Color(0xFFFF7A88) : const Color(0xFFD32F2F))
-                                : (isDark ? const Color(0xFFFFB74D) : const Color(0xFFD97706)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    isWarning ? '⚠️' : '💡',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
                       message,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: VaultTheme.fontFamily,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                         height: 1.35,
                         color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: iconTextColor.withValues(alpha: 0.8),
+                    size: 17,
+                  ),
+                ],
               ),
-
-              const SizedBox(width: 8),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: isWarning
-                    ? (isDark ? const Color(0xFFFF7A88) : const Color(0xFFE64A63))
-                    : (isDark ? const Color(0xFFA594A1) : const Color(0xFF87767F)),
-                size: 20,
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
+}
+
+class _SpeechTailPainter extends CustomPainter {
+  final Color color;
+
+  const _SpeechTailPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(size.width / 2, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpeechTailPainter oldDelegate) => oldDelegate.color != color;
 }

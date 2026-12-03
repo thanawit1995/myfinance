@@ -11,12 +11,16 @@ class FinancialOverviewCard extends StatelessWidget {
   final int totalExpenseSatang;
   final int totalCashSatang;
   final int portfolioValueSatang;
+  final double portfolioReturnPercent;
+  final int creditCardCurrentDebtSatang;
+  final String creditCardNextCloseText;
   final int accruedIncomeSatang;
   final int accruedIncomeCount;
   final int insuranceSavingsSatang;
   final VoidCallback onViewMonthlySummary;
   final VoidCallback? onNavigateToMoney;
   final VoidCallback? onNavigateToInvest;
+  final VoidCallback? onNavigateToCreditCards;
   final VoidCallback? onNavigateToAccruedIncome;
   final VoidCallback? onNavigateToInsurance;
 
@@ -29,12 +33,16 @@ class FinancialOverviewCard extends StatelessWidget {
     required this.totalExpenseSatang,
     this.totalCashSatang = 0,
     this.portfolioValueSatang = 0,
+    this.portfolioReturnPercent = 0.0,
+    this.creditCardCurrentDebtSatang = 0,
+    this.creditCardNextCloseText = '',
     this.accruedIncomeSatang = 0,
     this.accruedIncomeCount = 0,
     this.insuranceSavingsSatang = 0,
     required this.onViewMonthlySummary,
     this.onNavigateToMoney,
     this.onNavigateToInvest,
+    this.onNavigateToCreditCards,
     this.onNavigateToAccruedIncome,
     this.onNavigateToInsurance,
   });
@@ -45,60 +53,48 @@ class FinancialOverviewCard extends StatelessWidget {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final isNetWorthPositive = netWorthSatang >= 0;
     final isMoMPositive = momChangePercent >= 0;
+    final isPortPositive = portfolioReturnPercent >= 0;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? VaultTheme.surface(context) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDark ? VaultTheme.border(context) : const Color(0xFFF3DCE5),
-          width: 0.8,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black.withValues(alpha: 0.16) : const Color(0x08FF5B9A),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      padding: const EdgeInsets.all(16),
+    final dividerColor = isDark
+        ? VaultTheme.border(context).withValues(alpha: 0.4)
+        : const Color(0xFFF3DCE5).withValues(alpha: 0.75);
+
+    final ccSubtitle = creditCardNextCloseText.isNotEmpty
+        ? creditCardNextCloseText
+        : (creditCardCurrentDebtSatang > 0
+            ? (l10n?.creditCardPending ?? 'ยอดรอเรียกเก็บ')
+            : (l10n?.creditCardNoDebt ?? 'ไม่มีหนี้ค้างชำระ'));
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header row — title only (no "View Monthly Report" button; navigate via expense trend chart instead)
+          // Header
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('📊', style: TextStyle(fontSize: 14)),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        l10n?.financialOverview ?? 'ภาพรวมสถานะการเงิน',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+              const Text('📊', style: TextStyle(fontSize: 13.5)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  l10n?.financialOverview ?? 'ภาพรวมสถานะการเงิน',
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
-          // Primary Net Worth
+          // Net Worth Hero + MoM% pill
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -121,7 +117,7 @@ class FinancialOverviewCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: isMoMPositive
                       ? (isDark ? const Color(0xFF1E3A2B) : const Color(0xFFE8F5EE))
@@ -162,152 +158,149 @@ class FinancialOverviewCard extends StatelessWidget {
 
           const SizedBox(height: 10),
 
-          // 2x2 Clickable Breakdown Tiles (Cash, Portfolio, Accrued Income, Insurance)
-          Row(
-            children: [
-              Expanded(
-                child: _buildBreakdownTile(
-                  context: context,
-                  icon: Icons.account_balance_wallet_outlined,
-                  iconColor: const Color(0xFF42A5F5),
-                  label: isThai ? 'เงินสด/เงินฝาก' : 'Cash & Bank',
-                  amountSatang: totalCashSatang,
-                  badge: null,
-                  onTap: onNavigateToMoney,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildBreakdownTile(
-                  context: context,
-                  icon: Icons.trending_up_rounded,
-                  iconColor: const Color(0xFFAB47BC),
-                  label: isThai ? 'พอร์ตลงทุน' : 'Portfolio',
-                  amountSatang: portfolioValueSatang,
-                  badge: null,
-                  onTap: onNavigateToInvest,
-                ),
-              ),
-            ],
+          // Unified 5 Borderless Flat Rows
+          _buildOverviewRow(
+            context: context,
+            icon: Icons.account_balance_wallet_outlined,
+            iconColor: const Color(0xFF42A5F5),
+            label: isThai ? 'เงินสด/เงินฝาก' : 'Cash & Bank',
+            amountSatang: totalCashSatang,
+            onTap: onNavigateToMoney,
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _buildBreakdownTile(
-                  context: context,
-                  icon: Icons.pending_actions_rounded,
-                  iconColor: const Color(0xFFFF9800),
-                  label: isThai ? 'เงินค้างรับ' : 'Accrued Income',
-                  amountSatang: accruedIncomeSatang,
-                  badge: accruedIncomeCount > 0 ? '$accruedIncomeCount' : null,
-                  onTap: onNavigateToAccruedIncome,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildBreakdownTile(
-                  context: context,
-                  icon: Icons.health_and_safety_outlined,
-                  iconColor: const Color(0xFF26A69A),
-                  label: isThai ? 'สะสมประกัน' : 'Insurance',
-                  amountSatang: insuranceSavingsSatang,
-                  badge: null,
-                  onTap: onNavigateToInsurance,
-                ),
-              ),
-            ],
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildOverviewRow(
+            context: context,
+            icon: Icons.trending_up_rounded,
+            iconColor: const Color(0xFFAB47BC),
+            label: isThai ? 'พอร์ตลงทุน' : 'Portfolio',
+            metaText: '${isPortPositive ? '+' : ''}${portfolioReturnPercent.toStringAsFixed(1)}%',
+            metaColor: isPortPositive
+                ? (isDark ? const Color(0xFF81C784) : const Color(0xFF2E8B57))
+                : const Color(0xFFE64A63),
+            amountSatang: portfolioValueSatang,
+            onTap: onNavigateToInvest,
+          ),
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildOverviewRow(
+            context: context,
+            icon: Icons.credit_card_rounded,
+            iconColor: creditCardCurrentDebtSatang > 0
+                ? const Color(0xFF42A5F5)
+                : const Color(0xFF66BB6A),
+            label: l10n?.creditCardSummary ?? 'บัตรเครดิต',
+            metaText: ccSubtitle,
+            metaColor: isDark ? const Color(0xFF90CAF9) : const Color(0xFF1E6DB8),
+            amountSatang: creditCardCurrentDebtSatang,
+            onTap: onNavigateToCreditCards,
+          ),
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildOverviewRow(
+            context: context,
+            icon: Icons.pending_actions_rounded,
+            iconColor: const Color(0xFFFF9800),
+            label: isThai ? 'เงินค้างรับ' : 'Accrued Income',
+            metaText: accruedIncomeCount > 0 ? '($accruedIncomeCount)' : null,
+            metaColor: const Color(0xFFFF9800),
+            amountSatang: accruedIncomeSatang,
+            onTap: onNavigateToAccruedIncome,
+          ),
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildOverviewRow(
+            context: context,
+            icon: Icons.health_and_safety_outlined,
+            iconColor: const Color(0xFF26A69A),
+            label: isThai ? 'สะสมประกัน' : 'Insurance',
+            amountSatang: insuranceSavingsSatang,
+            onTap: onNavigateToInsurance,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildBreakdownTile({
+  Widget _buildOverviewRow({
     required BuildContext context,
     required IconData icon,
     required Color iconColor,
     required String label,
+    String? metaText,
+    Color? metaColor,
     required int amountSatang,
-    required String? badge,
     required VoidCallback? onTap,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A1F2C) : const Color(0xFFFAF5F8),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isDark ? const Color(0xFF3E2C41) : const Color(0xFFF0DDE5),
-            width: 0.8,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 14, color: iconColor),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? const Color(0xFFD4C2D0) : const Color(0xFF6B5865),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF9800).withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      badge,
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFFFF9800),
+                child: Icon(icon, size: 16, color: iconColor),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
+                        ),
                       ),
                     ),
-                  )
-                else
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 14,
-                    color: isDark ? const Color(0xFF755B70) : const Color(0xFFB5A1AF),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
+                    if (metaText != null && metaText.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          metaText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: VaultTheme.tabular(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: metaColor ?? (isDark ? const Color(0xFFA594A1) : const Color(0xFF87767F)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
                 Money(amountSatang).format(symbol: '฿'),
                 style: VaultTheme.tabular(
                   fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w700,
                   color: isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 2),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: isDark ? const Color(0xFF8F7B8D) : const Color(0xFFB5A1AF),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-
 }
-

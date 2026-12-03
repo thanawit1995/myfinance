@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (รายการสินทรัพย์แบบแถวบางไร้กรอบ + ปรับหน้าแรกกระชับแบบ Bento พร้อมกราฟและมาสคอต + ระบบซิงค์เงียบไม่กระพริบ)
+อัปเดตล่าสุด: 3 ธันวาคม 2026 (ปรับหน้าแรกแบบไร้เส้นขอบ: กล่องคำพูดจากมาสคอต, กราฟไร้กรอบ, รวมบัตรเครดิตในภาพรวมสถานะการเงิน 5 แถว)
+
+- [x] **Borderless Home Screen Redesign, Mascot Speech Bubble & Unified 5-Row Overview (3 ธ.ค. 2026)**:
+  - **1. กล่องคำพูดจากมาสคอต Lumi (`lumi_tip_card.dart`, `budget_hero_card.dart`, `lumi_desktop_layout.dart`)**:
+    - เปลี่ยน `LumiTipCard` ให้เป็นกล่องคำพูดเล็กๆ ไร้เส้นขอบที่มีหางสามเหลี่ยมชี้ขึ้นหาตัวมาสคอต และย้ายมาต่อติดใต้ `BudgetHeroCard` โดยตรง พร้อมลดเส้นขอบของ `BudgetHeroCard`
+  - **2. ถอดกรอบกราฟและลดเส้นขอบทั้งหน้าแรก (`expense_trend_projection_chart.dart`, `recent_activity_card.dart`, `vault_home_screen.dart`)**:
+    - ถอดกรอบสี่เหลี่ยม เส้นขอบ และเงาออกจาก `ExpenseTrendProjectionCard` (แสดงกราฟแนวโน้มรายจ่ายไว้ตลอดเหมือนเดิม) และส่วนรายการล่าสุด (`RecentActivityCard`) ทั้งธีม Lumi และ VAULT
+  - **3. ตัดการ์ดพอร์ตแยกออก + รวมบัตรเครดิตเข้าในภาพรวมสถานะการเงิน (`financial_overview_card.dart`, `lumi_desktop_layout.dart`, `vault_home_screen.dart`)**:
+    - ตัดการ์ดพอร์ตการลงทุนและการ์ดบัตรเครดิตที่แยกเดี่ยวออก แล้วรวมเป็น **5 แถวบางไร้เส้นขอบ** ใน `FinancialOverviewCard` และ `_buildFinancialPosition` (เงินสด/เงินฝาก, พอร์ตลงทุนพร้อม % กำไร/ขาดทุน, บัตรเครดิตพร้อมวันปิดยอด, เงินค้างรับ, สะสมประกัน) แตะเข้าดูแต่ละหน้าได้ทันที
+  - **4. การทดสอบและการรับรองคุณภาพ**:
+    - อัปเดต Widget Test ใน `test/features/lumi_home_dashboard_test.dart` (ทั้ง PC 1280×900 และมือถือ 390×844 ทั้ง Light/Dark)
+    - `flutter analyze`: **0 errors, 0 warnings** (No issues found)
+    - `flutter test`: **285/285 tests passed (100%)**
 
 - [x] **Minimal Flat Asset List, Compact Home Bento UI & Silent Non-Flashing Sync (3 ธ.ค. 2026)**:
   - **1. รายการสินทรัพย์แบบแถวบางไร้กรอบ (`portfolio_screen.dart`)**:

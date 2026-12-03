@@ -63,17 +63,11 @@ class BudgetHeroCard extends ConsumerWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: (isOverBudget || isWarning)
-                  ? const Color(0xFFFF6E82).withValues(alpha: 0.45)
-                  : (isDark ? const Color(0xFF4A3448) : const Color(0xFFFFDDE5)),
-              width: 0.9,
-            ),
             boxShadow: [
               BoxShadow(
-                color: isDark ? Colors.black.withValues(alpha: 0.22) : const Color(0x10FF5B9A),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
+                color: isDark ? Colors.black.withValues(alpha: 0.14) : const Color(0x0AFF5B9A),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
               ),
             ],
             gradient: !hasCustomBg
@@ -162,9 +156,6 @@ class BudgetHeroCard extends ConsumerWidget {
                                 ? Colors.white.withValues(alpha: 0.08)
                                 : Colors.white.withValues(alpha: 0.85),
                             borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isDark ? const Color(0xFF4A3448) : const Color(0xFFF3DCE5),
-                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

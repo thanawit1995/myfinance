@@ -207,17 +207,17 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
 
                   // 3. Today / Attention — แสดงเฉพาะสิ่งที่ต้องตัดสินใจหรือควรรู้
                   _buildAttentionCard(context, data),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
+                  Divider(height: 1, thickness: 0.55, color: VaultTheme.border(context).withValues(alpha: 0.55)),
+                  const SizedBox(height: 10),
 
-                  // 4. Financial Position — Net Worth เด่นคู่กับแนวโน้ม vs last month
+                  // 4. Financial Position — ภาพรวมสถานะการเงิน (รวมพอร์ตและบัตรเครดิตแบบไร้เส้นขอบ)
                   _buildFinancialPosition(context, data),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  Divider(height: 1, thickness: 0.55, color: VaultTheme.border(context).withValues(alpha: 0.55)),
+                  const SizedBox(height: 10),
 
-                  // 5. Snapshot — แถวเดียว 2 ช่อง: Portfolio และ Credit Card
-                  _buildSnapshotRow(context, data),
-                  const SizedBox(height: 16),
-
-                  // 6. Recent Activity — แสดง 3 รายการล่าสุดเท่านั้น
+                  // 5. Recent Activity — แสดง 3 รายการล่าสุดเท่านั้น
                   _buildRecentActivity(context, ref, data),
                   const SizedBox(height: 80), // เว้นพื้นที่สำหรับปุ่มลอย FAB
                 ],
@@ -1172,18 +1172,12 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
           boxShadow: isLumi
               ? [
                   BoxShadow(
-                    color: const Color(0xFFFF5C9D).withValues(alpha: 0.12),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+                    color: const Color(0xFFFF5C9D).withValues(alpha: 0.1),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ]
               : null,
-          border: Border.all(
-            color: isWarning
-                ? VaultTheme.negative(context).withValues(alpha: 0.4)
-                : (isLumi ? const Color(0xFFFF5C9D).withValues(alpha: 0.25) : VaultTheme.border(context)),
-            width: isLumi ? 1.0 : 0.75,
-          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1493,16 +1487,10 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isLumi ? const Color(0xFFFFF7EF) : VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(isLumi ? 18 : 12),
-        border: Border.all(
-          color: data.attentionIsWarning
-              ? VaultTheme.accent(context).withValues(alpha: 0.5)
-              : (isLumi ? const Color(0xFFFFD5A5) : VaultTheme.border(context)),
-          width: 0.75,
-        ),
+        borderRadius: BorderRadius.circular(isLumi ? 14 : 12),
       ),
       child: Row(
         children: [
@@ -1540,51 +1528,49 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     );
   }
 
-  // --- 4. Financial Position ---
+  // --- 4. Financial Position (Unified 5 Borderless Flat Rows) ---
   Widget _buildFinancialPosition(BuildContext context, _VaultHomeData data) {
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final netWorthMoney = Money(data.netWorthSatang);
     final momChangePercent = data.momChangePercent;
     final isMomPositive = momChangePercent >= 0;
+    final portReturnPercent = data.portfolioReturnPercent;
+    final isPortPositive = portReturnPercent >= 0;
     final isLumi = VaultTheme.isLumi(context);
-    final isDark = VaultTheme.isDark(context);
+    final dividerColor = VaultTheme.border(context).withValues(alpha: 0.45);
+    final ccSubtitle = data.creditCardNextCloseText.isNotEmpty
+        ? data.creditCardNextCloseText
+        : (data.creditCardCurrentDebtSatang > 0
+            ? (l10n?.creditCardPending ?? 'ยอดรอเรียกเก็บ')
+            : (l10n?.creditCardNoDebt ?? 'ไม่มีหนี้ค้างชำระ'));
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(isLumi ? 22 : 16),
-        border: Border.all(color: VaultTheme.border(context), width: 0.75),
-        boxShadow: isLumi && !isDark
-            ? [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ]
-            : null,
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                isLumi
-                    ? (l10n?.financialOverview ?? 'ภาพรวมการเงิน')
-                    : 'FINANCIAL POSITION',
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: isLumi ? 14 : 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: isLumi ? 0.2 : 1.2,
-                  color: isLumi ? VaultTheme.primaryText(context) : VaultTheme.secondaryText(context),
+              Expanded(
+                child: Text(
+                  isLumi
+                      ? (l10n?.financialOverview ?? 'ภาพรวมการเงิน')
+                      : 'FINANCIAL POSITION',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: isLumi ? 14 : 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: isLumi ? 0.2 : 1.2,
+                    color: isLumi ? VaultTheme.primaryText(context) : VaultTheme.secondaryText(context),
+                  ),
                 ),
               ),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     isMomPositive ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
@@ -1593,7 +1579,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   ),
                   const SizedBox(width: 2),
                   Text(
-                    '${isMomPositive ? '+' : ''}${momChangePercent.toStringAsFixed(1)}% ${isThai ? 'vs สิ้นเดือนก่อน' : 'vs last month'}',
+                    '${isMomPositive ? '+' : ''}${momChangePercent.toStringAsFixed(1)}% ${isThai ? 'vs เดือนก่อน' : 'vs last month'}',
                     style: VaultTheme.tabular(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1604,7 +1590,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -1613,177 +1599,166 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 l10n?.netWorth ?? 'สินทรัพย์สุทธิ',
                 style: TextStyle(
                   fontFamily: VaultTheme.fontFamily,
-                  fontSize: 13,
+                  fontSize: 12.5,
                   color: VaultTheme.secondaryText(context),
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                netWorthMoney.format(symbol: '฿'),
-                style: VaultTheme.tabular(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: VaultTheme.primaryText(context),
-                ),
-              ),
-            ],
-          ),
-          if (isLumi) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Icon(
-                  isMomPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                  size: 14,
-                  color: isMomPositive ? const Color(0xFF38B278) : VaultTheme.negative(context),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${isMomPositive ? (isThai ? 'เพิ่มขึ้น' : '+') : (isThai ? 'ลดลง' : '-')}${isMomPositive ? '+' : ''}${momChangePercent.toStringAsFixed(1)}% ${isThai ? 'จากเดือนที่แล้ว' : 'vs last month'}',
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isMomPositive ? const Color(0xFF38B278) : VaultTheme.negative(context),
+              Expanded(
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    netWorthMoney.format(symbol: '฿'),
+                    style: VaultTheme.tabular(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: VaultTheme.primaryText(context),
+                    ),
                   ),
                 ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          Divider(color: VaultTheme.border(context), height: 1),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
-          // 2x2 Metric Tiles (Unobstructed, No Text Overflow)
-          Row(
-            children: [
-              Expanded(
-                child: _buildPositionTile(
-                  context: context,
-                  icon: Icons.account_balance_wallet_outlined,
-                  iconColor: Colors.blueAccent.shade200,
-                  label: isThai ? 'เงินสด/เงินฝาก' : 'Cash & Bank',
-                  amountSatang: data.totalCashSatang,
-                  onTap: widget.onNavigateToMoney,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildPositionTile(
-                  context: context,
-                  icon: Icons.trending_up_rounded,
-                  iconColor: Colors.purpleAccent.shade100,
-                  label: l10n?.portfolio ?? (isThai ? 'พอร์ตลงทุน' : 'Portfolio'),
-                  amountSatang: data.portfolioValueSatang,
-                  onTap: widget.onNavigateToInvest,
-                ),
-              ),
-            ],
+          _buildVaultOverviewRow(
+            context: context,
+            icon: Icons.account_balance_wallet_outlined,
+            iconColor: Colors.blueAccent.shade200,
+            label: isThai ? 'เงินสด/เงินฝาก' : 'Cash & Bank',
+            amountSatang: data.totalCashSatang,
+            onTap: widget.onNavigateToMoney,
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _buildPositionTile(
-                  context: context,
-                  icon: Icons.pending_actions_rounded,
-                  iconColor: Colors.amber.shade700,
-                  label: '${isThai ? 'เงินค้างรับ' : 'Accrued'}${data.accruedIncomeCount > 0 ? ' (${data.accruedIncomeCount})' : ''}',
-                  amountSatang: data.accruedIncomeSatang,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AccruedIncomeScreen()),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildPositionTile(
-                  context: context,
-                  icon: Icons.health_and_safety_outlined,
-                  iconColor: Colors.teal,
-                  label: isThai ? 'สะสมประกัน' : 'Insurance',
-                  amountSatang: data.insuranceSavingsSatang,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
-                    );
-                  },
-                ),
-              ),
-            ],
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildVaultOverviewRow(
+            context: context,
+            icon: Icons.trending_up_rounded,
+            iconColor: Colors.purpleAccent.shade100,
+            label: l10n?.portfolio ?? (isThai ? 'พอร์ตลงทุน' : 'Portfolio'),
+            metaText: '${isPortPositive ? '+' : ''}${portReturnPercent.toStringAsFixed(1)}%',
+            metaColor: isPortPositive ? VaultTheme.positive(context) : VaultTheme.negative(context),
+            amountSatang: data.portfolioValueSatang,
+            onTap: widget.onNavigateToInvest,
           ),
-          if (!isLumi) ...[
-            const SizedBox(height: 8),
-          ],
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildVaultOverviewRow(
+            context: context,
+            icon: Icons.credit_card_rounded,
+            iconColor: data.creditCardCurrentDebtSatang > 0 ? Colors.lightBlueAccent : VaultTheme.positive(context),
+            label: l10n?.creditCardSummary ?? (isThai ? 'บัตรเครดิต' : 'Credit Card'),
+            metaText: ccSubtitle,
+            metaColor: VaultTheme.secondaryText(context),
+            amountSatang: data.creditCardCurrentDebtSatang,
+            onTap: widget.onNavigateToCreditCards,
+          ),
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildVaultOverviewRow(
+            context: context,
+            icon: Icons.pending_actions_rounded,
+            iconColor: Colors.amber.shade700,
+            label: isThai ? 'เงินค้างรับ' : 'Accrued',
+            metaText: data.accruedIncomeCount > 0 ? '(${data.accruedIncomeCount})' : null,
+            metaColor: Colors.amber.shade700,
+            amountSatang: data.accruedIncomeSatang,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccruedIncomeScreen()),
+              );
+            },
+          ),
+          Divider(height: 1, thickness: 0.55, color: dividerColor),
+          _buildVaultOverviewRow(
+            context: context,
+            icon: Icons.health_and_safety_outlined,
+            iconColor: Colors.teal,
+            label: isThai ? 'สะสมประกัน' : 'Insurance',
+            amountSatang: data.insuranceSavingsSatang,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
+              );
+            },
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildPositionTile({
+  Widget _buildVaultOverviewRow({
     required BuildContext context,
     required IconData icon,
     required Color iconColor,
     required String label,
+    String? metaText,
+    Color? metaColor,
     required int amountSatang,
     required VoidCallback onTap,
   }) {
-    final isLumi = VaultTheme.isLumi(context);
     final isDark = VaultTheme.isDark(context);
     return Material(
-      color: isLumi
-          ? (isDark ? const Color(0xFF261D2E) : const Color(0xFFFFF9FA))
-          : (isDark ? Colors.white.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.02)),
-      borderRadius: BorderRadius.circular(12),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isLumi
-                  ? const Color(0xFFF3DCE5)
-                  : VaultTheme.border(context).withValues(alpha: 0.5),
-              width: 0.75,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Icon(icon, size: 14, color: iconColor),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11,
-                        color: VaultTheme.secondaryText(context),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 16, color: iconColor),
               ),
-              const SizedBox(height: 3),
-              FittedBox(
-                alignment: Alignment.centerLeft,
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  Money(amountSatang).format(symbol: '฿'),
-                  style: VaultTheme.tabular(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: VaultTheme.primaryText(context),
-                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: VaultTheme.primaryText(context),
+                        ),
+                      ),
+                    ),
+                    if (metaText != null && metaText.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          metaText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: VaultTheme.tabular(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: metaColor ?? VaultTheme.secondaryText(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Text(
+                Money(amountSatang).format(symbol: '฿'),
+                style: VaultTheme.tabular(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: VaultTheme.primaryText(context),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.chevron_right_rounded, size: 16, color: VaultTheme.mutedText(context)),
             ],
           ),
         ),
@@ -1791,178 +1766,10 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     );
   }
 
-  // --- 5. Snapshot Row (Portfolio & Credit Card) ---
-  Widget _buildSnapshotRow(BuildContext context, _VaultHomeData data) {
-    final l10n = AppLocalizations.of(context);
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final portReturnPercent = data.portfolioReturnPercent;
-    final isPortPositive = portReturnPercent >= 0;
-    final isLumi = VaultTheme.isLumi(context);
-    final isDark = VaultTheme.isDark(context);
-
-    return Row(
-      children: [
-        // Portfolio Snapshot
-        Expanded(
-          child: InkWell(
-            onTap: widget.onNavigateToInvest,
-            borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isLumi
-                    ? (isDark ? const Color(0xFF202923) : const Color(0xFFF7FCF5))
-                    : VaultTheme.surface(context),
-                borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
-                border: Border.all(
-                  color: isLumi
-                      ? (isDark ? const Color(0xFF2C4533) : const Color(0xFFD5F7C4))
-                      : VaultTheme.border(context),
-                  width: isLumi ? 1.5 : 0.75,
-                ),
-                boxShadow: isLumi && !isDark
-                    ? [
-                        BoxShadow(
-                          color: const Color(0xFF329F5B).withValues(alpha: 0.06),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isLumi ? 'พอร์ตการลงทุน 📈' : 'PORTFOLIO',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: isLumi ? 11 : 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: isLumi ? 0.2 : 1.0,
-                          color: isLumi ? (isDark ? const Color(0xFF7AE0A4) : const Color(0xFF257845)) : VaultTheme.secondaryText(context),
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded, size: 16, color: VaultTheme.mutedText(context)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    Money(data.portfolioValueSatang).format(symbol: '฿'),
-                    style: VaultTheme.tabular(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: VaultTheme.primaryText(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${isPortPositive ? '+' : ''}${portReturnPercent.toStringAsFixed(1)}% ${isThai ? 'รวม' : 'total'}',
-                    style: VaultTheme.tabular(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isPortPositive ? VaultTheme.positive(context) : VaultTheme.negative(context),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-
-        // Credit Card Snapshot
-        Expanded(
-          child: InkWell(
-            onTap: widget.onNavigateToCreditCards,
-            borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isLumi
-                    ? (isDark ? const Color(0xFF1B2530) : const Color(0xFFF3F9FF))
-                    : VaultTheme.surface(context),
-                borderRadius: BorderRadius.circular(isLumi ? 20 : 14),
-                border: Border.all(
-                  color: isLumi
-                      ? (isDark ? const Color(0xFF283F54) : const Color(0xFFBFE9FF))
-                      : VaultTheme.border(context),
-                  width: isLumi ? 1.5 : 0.75,
-                ),
-                boxShadow: isLumi && !isDark
-                    ? [
-                        BoxShadow(
-                          color: const Color(0xFF4C9FFF).withValues(alpha: 0.06),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isLumi ? 'บัตรเครดิต 💳' : 'CREDIT CARD',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: isLumi ? 11 : 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: isLumi ? 0.2 : 1.0,
-                          color: isLumi ? (isDark ? const Color(0xFF8AC7FF) : const Color(0xFF1E6DB8)) : VaultTheme.secondaryText(context),
-                        ),
-                      ),
-                      Icon(Icons.chevron_right_rounded, size: 16, color: VaultTheme.mutedText(context)),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    Money(data.creditCardCurrentDebtSatang).format(symbol: '฿'),
-                    style: VaultTheme.tabular(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: VaultTheme.primaryText(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    isLumi
-                        ? (data.creditCardCurrentDebtSatang > 0
-                            ? (l10n?.creditCardPending ?? 'ยอดค้างชำระปัจจุบัน')
-                            : (l10n?.creditCardNoDebt ?? 'ไม่มีหนี้ค้างชำระ'))
-                        : data.creditCardNextCloseText,
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 12,
-                      color: VaultTheme.secondaryText(context),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // --- 6. Recent Activity (3 รายการล่าสุด) ---
+  // --- 5. Recent Activity (3 รายการล่าสุด) ---
   Widget _buildRecentActivity(BuildContext context, WidgetRef ref, _VaultHomeData data) {
     final l10n = AppLocalizations.of(context);
     final isLumi = VaultTheme.isLumi(context);
-    final isDark = VaultTheme.isDark(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2009,26 +1816,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
             ),
           )
         else
-          Container(
-            decoration: BoxDecoration(
-              color: VaultTheme.surface(context),
-              borderRadius: BorderRadius.circular(isLumi ? 22 : 16),
-              border: Border.all(color: VaultTheme.border(context), width: 0.75),
-              boxShadow: isLumi && !isDark
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: ListView.separated(
+          ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: data.recentTransactions.length,
-              separatorBuilder: (_, index) => Divider(color: VaultTheme.border(context), height: 1),
+              separatorBuilder: (_, index) => Divider(color: VaultTheme.border(context).withValues(alpha: 0.45), height: 1, thickness: 0.55),
               itemBuilder: (context, idx) {
                 final tx = data.recentTransactions[idx];
                 final isIncome = tx.transactionType == 'income';
@@ -2120,7 +1912,6 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 );
               },
             ),
-          ),
       ],
     );
   }

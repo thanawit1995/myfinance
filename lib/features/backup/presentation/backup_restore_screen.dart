@@ -1017,1003 +1017,908 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   @override
   Widget build(BuildContext context) {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final sizeKb = (_currentDbSize / 1024).toStringAsFixed(1);
+    final user = ref.watch(currentUserProvider);
+    final syncState = ref.watch(syncServiceProvider);
 
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       appBar: AppBar(
         backgroundColor: VaultTheme.surface(context),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         title: Text(
-          isThai ? 'สำรองและกู้คืนข้อมูล' : 'BACKUP & RESTORE',
+          isThai ? 'ซิงค์และสำรองข้อมูล' : 'Sync & Backup',
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.2,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
             color: VaultTheme.primaryText(context),
           ),
         ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                // 0. Cloud Sync Card
-                _buildCloudSyncCard(context, isThai),
+      body: SafeArea(
+        child: _isLoading
+            ? Center(child: CircularProgressIndicator(color: VaultTheme.accent(context)))
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                    children: [
+                      // 1. Auto Cloud Sync Hero Card (includes DB stats)
+                      _buildCloudSyncHeroCard(context, isThai, user, syncState),
+                      const SizedBox(height: 16),
 
-                const SizedBox(height: 18),
+                      // 2. Offline File Backup & Auto-Backup Folder Card
+                      _buildOfflineBackupCard(context, isThai),
+                      const SizedBox(height: 16),
 
-                // 1. Current Database Status Card
-                Card(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  color: VaultTheme.surface(context),
-                  elevation: 2,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: Colors.teal.withValues(alpha: 0.15),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.storage_rounded, size: 24, color: Colors.teal),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    isThai ? 'ฐานข้อมูลปัจจุบันในเครื่อง' : 'Current Local Database',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                      color: VaultTheme.primaryText(context),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    isThai
-                                        ? 'ข้อมูลถูกจัดเก็บไว้ในเครื่องของคุณอย่างปลอดภัย'
-                                        : 'Data is stored securely on your local device',
-                                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            Column(
-                              children: [
-                                Text(isThai ? 'บัญชี' : 'Accounts', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '$_currentAccountsCount ${isThai ? "บัญชี" : "accs"}',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                            Container(height: 24, width: 1, color: Colors.grey.withValues(alpha: 0.3)),
-                            Column(
-                              children: [
-                                Text(isThai ? 'รายการธุรกรรม' : 'Transactions', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '$_currentTxCount ${isThai ? "รายการ" : "items"}',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                            Container(height: 24, width: 1, color: Colors.grey.withValues(alpha: 0.3)),
-                            Column(
-                              children: [
-                                Text(
-                                  isThai ? (kIsWeb ? 'แหล่งจัดเก็บ' : 'ขนาดไฟล์') : (kIsWeb ? 'Storage' : 'File Size'),
-                                  style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  kIsWeb ? (isThai ? 'เบราว์เซอร์' : 'Web Storage') : '$sizeKb KB',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      // 3. Advanced & Emergency Tools (Collapsed by default)
+                      _buildAdvancedToolsCard(context, isThai, user != null, syncState),
+                      const SizedBox(height: 24),
+                    ],
                   ),
                 ),
-
-                const SizedBox(height: 18),
-
-                // 2. Offline / Manual File Backup Card
-                if (kIsWeb) ...[
-                  Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    color: VaultTheme.surface(context),
-                    elevation: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.indigo.withValues(alpha: 0.15),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.inventory_2_outlined, size: 24, color: Colors.indigo),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isThai ? 'การสำรองและกู้คืนด้วยไฟล์ (Offline Backup)' : 'File Backup & Restore (Offline)',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                        color: VaultTheme.primaryText(context),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      isThai
-                                          ? 'ดาวน์โหลดไฟล์ .db เพื่อเก็บสำรองไว้เอง หรือนำไฟล์สำรองมากู้คืนฉุกเฉิน'
-                                          : 'Export .db file for safe keeping or restore manually.',
-                                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.teal.shade700,
-                                padding: const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              icon: const Icon(Icons.file_download_outlined, size: 20),
-                              label: Text(
-                                isThai ? 'ดาวน์โหลดไฟล์สำรอง .db เก็บไว้ในเครื่อง' : 'Download .db Backup File',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                              ),
-                              onPressed: _isLoading ? null : _handleDirectDownload,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.purple.shade700,
-                                side: BorderSide(color: Colors.purple.shade400, width: 1.2),
-                                padding: const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              icon: const Icon(Icons.restore_page_outlined, size: 20),
-                              label: Text(
-                                isThai ? 'เลือกไฟล์สำรอง (.db หรือ .txt) เพื่อกู้คืนข้อมูล' : 'Upload Backup (.db or .txt) to Restore',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                              ),
-                              onPressed: _isLoading ? null : _handlePickAndRestore,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ] else ...[
-                  // 2. Designated Backup Folder Card (Native Windows / Android)
-                  Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    color: VaultTheme.surface(context),
-                    elevation: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: (_designatedFolder != null ? Colors.teal : Colors.blue).withValues(alpha: 0.15),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  _designatedFolder != null ? Icons.folder_special_rounded : Icons.create_new_folder_outlined,
-                                  size: 24,
-                                  color: _designatedFolder != null ? Colors.teal : Colors.blue,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          isThai ? 'โฟลเดอร์สำรองข้อมูลอัตโนมัติ' : 'Auto-Backup Folder',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 15,
-                                            color: VaultTheme.primaryText(context),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _designatedFolder != null
-                                          ? (isThai
-                                              ? 'ซิงค์สำรองอัตโนมัติเมื่อบันทึก/แก้ไข/ลบ (3 เวอร์ชั่น)'
-                                              : 'Auto-syncs on transaction changes (keeps 3 versions)')
-                                          : (isThai
-                                              ? 'เลือกโฟลเดอร์ปลายทาง (เช่น ใน Google Drive, OneDrive) เพื่อเปิดใช้งาน'
-                                              : 'Select target folder (e.g. in Google Drive or OneDrive) to enable'),
-                                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (_designatedFolder != null) ...[
-                            const SizedBox(height: 14),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: VaultTheme.background(context),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: VaultTheme.border(context)),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.folder_open_rounded, size: 18, color: Colors.blueAccent),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      _designatedFolder!,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontFamily: 'monospace',
-                                        color: VaultTheme.primaryText(context),
-                                      ),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                TextButton.icon(
-                                  icon: const Icon(Icons.edit_location_alt_outlined, size: 18),
-                                  label: Text(isThai ? 'เปลี่ยนโฟลเดอร์' : 'Change Folder'),
-                                  onPressed: _isLoading ? null : _handleSelectDesignatedFolder,
-                                ),
-                                const Spacer(),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  icon: const Icon(Icons.sync_rounded, size: 18),
-                                  label: Text(
-                                    isThai ? 'สำรองเวอร์ชั่นใหม่ตอนนี้' : 'Backup Now',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                                  ),
-                                  onPressed: _isLoading ? null : _handleManualSyncNow,
-                                ),
-                              ],
-                            ),
-                          ] else ...[
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Colors.blue.shade700,
-                                  padding: const EdgeInsets.symmetric(vertical: 13),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                ),
-                                icon: const Icon(Icons.folder_open_rounded, size: 20),
-                                label: Text(
-                                  isThai ? 'เลือกโฟลเดอร์สำหรับสำรองข้อมูล' : 'Select Backup Folder',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                                ),
-                                onPressed: _isLoading ? null : _handleSelectDesignatedFolder,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // 3. Rolling Backups Card (3 Latest Versions in Designated Folder)
-                  if (_designatedFolder != null) ...[
-                    const SizedBox(height: 18),
-                    Card(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      color: VaultTheme.surface(context),
-                      elevation: 2,
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.teal.withValues(alpha: 0.15),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(Icons.history_toggle_off_rounded, size: 24, color: Colors.teal),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        isThai ? 'เวอร์ชั่นสำรองในโฟลเดอร์ (เลือกกู้คืนได้ทันที)' : 'Backup Versions in Folder',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                          color: VaultTheme.primaryText(context),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        isThai
-                                            ? 'แตะที่เวอร์ชั่นเพื่อพรีวิวและกู้คืนข้อมูลได้ทันที'
-                                            : 'Tap any version to preview and restore',
-                                        style: const TextStyle(fontSize: 12, color: Colors.grey),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            if (_rollingBackups.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 8),
-                                child: Text(
-                                  isThai
-                                      ? 'ยังไม่พบไฟล์สำรองในโฟลเดอร์นี้ ระบบจะเริ่มสำรองอัตโนมัติเมื่อมีการบันทึกธุรกรรม หรือกด "สำรองเวอร์ชั่นใหม่ตอนนี้" ด้านบน'
-                                      : 'No backups in this folder yet. Automatic backups will occur when transactions change, or tap "Backup Now".',
-                                  style: const TextStyle(fontSize: 12.5, color: Colors.grey),
-                                ),
-                              )
-                            else
-                              Column(
-                                children: _rollingBackups.map((item) {
-                                  final isLatest = item.versionOrder == 1;
-                                  final sizeKb = (item.sizeBytes / 1024).toStringAsFixed(1);
-                                  final dateFormat = DateFormat('dd MMM yyyy, HH:mm:ss', isThai ? 'th' : 'en_US');
-
-                                  return Container(
-                                    margin: const EdgeInsets.only(bottom: 10),
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: VaultTheme.background(context),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: isLatest
-                                            ? Colors.teal.withValues(alpha: 0.6)
-                                            : VaultTheme.border(context),
-                                        width: isLatest ? 1.5 : 1.0,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: (isLatest ? Colors.teal : Colors.blueGrey).withValues(alpha: 0.15),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Icon(
-                                            isLatest ? Icons.star_rounded : Icons.history_rounded,
-                                            color: isLatest ? Colors.teal : Colors.blueGrey,
-                                            size: 20,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Text(
-                                                    '${isThai ? "เวอร์ชั่น" : "Version"} ${item.versionOrder}',
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                    decoration: BoxDecoration(
-                                                      color: (isLatest ? Colors.teal : Colors.grey).withValues(alpha: 0.15),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                    ),
-                                                    child: Text(
-                                                      isLatest
-                                                          ? (isThai ? 'ล่าสุด' : 'Latest')
-                                                          : (item.versionOrder == 2
-                                                              ? (isThai ? 'ก่อนหน้า' : 'Previous')
-                                                              : (isThai ? 'เก่ากว่า' : 'Older')),
-                                                      style: TextStyle(
-                                                        fontSize: 10.5,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: isLatest ? Colors.teal : Colors.grey,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                              const SizedBox(height: 3),
-                                              Text(
-                                                '${dateFormat.format(item.createdAt)}  •  $sizeKb KB',
-                                                style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        FilledButton.tonal(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: isLatest ? Colors.teal.withValues(alpha: 0.18) : null,
-                                            foregroundColor: isLatest ? Colors.teal : null,
-                                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                          ),
-                                          onPressed: _isLoading ? null : () => _handleRestoreRollingVersion(item),
-                                          child: Text(
-                                            isThai ? 'กู้คืน' : 'Restore',
-                                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 18),
-
-                  // 4. Other Restore & Export Options
-                  Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    color: VaultTheme.surface(context),
-                    elevation: 2,
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isThai ? 'ตัวเลือกเพิ่มเติม' : 'Additional Options',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: VaultTheme.secondaryText(context),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.teal,
-                                side: const BorderSide(color: Colors.teal, width: 1.2),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              icon: const Icon(Icons.file_download_outlined, size: 20),
-                              label: Text(
-                                isThai ? 'เลือกไฟล์สำรองอื่นจากเครื่อง...' : 'Pick Other Backup File...',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                              ),
-                              onPressed: _isLoading ? null : _handlePickAndRestore,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            width: double.infinity,
-                            child: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: Colors.blueAccent,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                              icon: const Icon(Icons.share_rounded, size: 18),
-                              label: Text(
-                                isThai ? 'ส่งออกและแชร์ไฟล์สำรอง (.db) นอกโฟลเดอร์' : 'Export & Share Backup (.db)',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                              onPressed: _isLoading ? null : _handleExport,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // 5. Safety Backups History Card
-                if (_safetyBackups.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    color: VaultTheme.surface(context),
-                    elevation: 2,
-                    child: Theme(
-                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                      child: ExpansionTile(
-                        leading: const Icon(Icons.shield_outlined, color: Colors.orange),
-                        title: Text(
-                          isThai ? 'ไฟล์สำรองฉุกเฉินในเครื่อง (Safety Backups)' : 'Safety Backups',
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          '${_safetyBackups.length} ${isThai ? "ไฟล์ที่ระบบบันทึกไว้อัตโนมัติ" : "backups auto-saved"}',
-                          style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                        ),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            child: Column(
-                              children: _safetyBackups.map((b) {
-                                final sizeKb = (b.sizeBytes / 1024).toStringAsFixed(1);
-                                final dateFormat = DateFormat('dd MMM yyyy, HH:mm', isThai ? 'th' : 'en_US');
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              dateFormat.format(b.createdAt),
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                                            ),
-                                            Text(
-                                              '${b.fileName} ($sizeKb KB)',
-                                              style: const TextStyle(fontSize: 11, color: Colors.grey),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.orange,
-                                          side: const BorderSide(color: Colors.orange),
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                        ),
-                                        onPressed: () => _handleRollback(b),
-                                        child: Text(isThai ? 'กู้คืน' : 'Rollback', style: const TextStyle(fontSize: 11)),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 24),
-              ],
-            ),
+              ),
+      ),
     );
   }
 
-  Widget _buildCloudSyncCard(BuildContext context, bool isThai) {
-    final user = ref.watch(currentUserProvider);
-    final syncState = ref.watch(syncServiceProvider);
+  Widget _sectionCard(BuildContext context, {required Widget child}) {
+    final isDark = VaultTheme.isDark(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: VaultTheme.surface(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: VaultTheme.border(context).withValues(alpha: isDark ? 0.65 : 0.85),
+          width: 1,
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+      ),
+      padding: const EdgeInsets.all(18),
+      child: child,
+    );
+  }
+
+  Widget _buildCloudSyncHeroCard(
+    BuildContext context,
+    bool isThai,
+    dynamic user,
+    SyncState syncState,
+  ) {
     final isLoggedIn = user != null;
+    final isDark = VaultTheme.isDark(context);
+    final accent = VaultTheme.accent(context);
+    final primaryBtnFg = ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+    final sizeKb = (_currentDbSize / 1024).toStringAsFixed(1);
+    final dateFormat = DateFormat('dd MMM yyyy, HH:mm', isThai ? 'th' : 'en_US');
 
-    final dateFormat = DateFormat('dd MMM yyyy, HH:mm:ss', isThai ? 'th' : 'en_US');
-
-    Color statusColor;
-    String statusLabel;
-    IconData statusIcon;
+    final Color statusColor;
+    final String statusLabel;
+    final String badgeLabel;
+    final IconData statusIcon;
 
     if (!isLoggedIn) {
-      statusColor = Colors.grey;
-      statusLabel = isThai ? 'โหมดออฟไลน์ (ไม่ได้เชื่อมต่อ)' : 'Offline (Not connected)';
+      statusColor = VaultTheme.mutedText(context);
+      statusLabel = isThai ? 'ยังไม่เชื่อมต่อบัญชีคลาวด์' : 'Not connected';
+      badgeLabel = isThai ? 'ออฟไลน์' : 'OFFLINE';
       statusIcon = Icons.cloud_off_rounded;
     } else {
       switch (syncState.status) {
         case SyncStatus.syncing:
-          statusColor = Colors.blue;
-          statusLabel = isThai ? 'กำลังซิงค์ข้อมูล...' : 'Syncing data...';
+          statusColor = isDark ? Colors.lightBlueAccent : Colors.blue.shade700;
+          statusLabel = isThai ? 'กำลังซิงค์ข้อมูลกับคลาวด์...' : 'Syncing with cloud...';
+          badgeLabel = isThai ? 'กำลังซิงค์' : 'SYNCING';
           statusIcon = Icons.sync_rounded;
           break;
         case SyncStatus.offline:
-          statusColor = Colors.orange;
-          statusLabel = isThai ? 'ออฟไลน์ (รอเชื่อมต่ออินเทอร์เน็ต)' : 'Offline (Waiting for connection)';
+          statusColor = isDark ? Colors.orange.shade300 : Colors.orange.shade800;
+          statusLabel = isThai ? 'ไม่มีอินเทอร์เน็ต (ซิงค์เมื่อต่อเน็ต)' : 'Offline (waiting for network)';
+          badgeLabel = isThai ? 'ออฟไลน์' : 'OFFLINE';
           statusIcon = Icons.wifi_off_rounded;
           break;
         case SyncStatus.error:
-          statusColor = Colors.redAccent;
-          statusLabel = isThai ? 'พบข้อผิดพลาดในการซิงค์' : 'Sync error';
+          statusColor = VaultTheme.negative(context);
+          statusLabel = isThai ? 'ซิงค์ล่าสุดพบข้อผิดพลาด' : 'Last sync encountered an error';
+          badgeLabel = isThai ? 'มีข้อผิดพลาด' : 'ERROR';
           statusIcon = Icons.error_outline_rounded;
           break;
         case SyncStatus.idle:
-          statusColor = Colors.green;
-          statusLabel = isThai ? 'เชื่อมต่อคลาวด์แล้ว ข้อมูลตรงกัน' : 'Connected & in sync';
+          statusColor = VaultTheme.positive(context);
+          statusLabel = isThai ? 'ซิงค์อัตโนมัติทำงานปกติ' : 'Auto-Sync active';
+          badgeLabel = isThai ? 'พร้อมใช้งาน' : 'ACTIVE';
           statusIcon = Icons.cloud_done_rounded;
           break;
       }
     }
 
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      color: VaultTheme.surface(context),
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Row
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: syncState.status == SyncStatus.syncing
-                      ? const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        )
-                      : Icon(statusIcon, size: 24, color: statusColor),
+    return _sectionCard(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              isThai ? 'ระบบซิงค์คลาวด์ (Cloud Sync)' : 'Cloud Sync (Supabase)',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: VaultTheme.primaryText(context),
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: statusColor.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              isLoggedIn ? (isThai ? 'เชื่อมต่อแล้ว' : 'ACTIVE') : (isThai ? 'ออฟไลน์' : 'OFFLINE'),
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: statusColor,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isLoggedIn
-                            ? (user.email ?? (isThai ? 'เข้าสู่ระบบแล้ว' : 'Logged in'))
-                            : (isThai
-                                ? 'ซิงค์ข้อมูลอัตโนมัติระหว่างอุปกรณ์ (คอมพิวเตอร์, แท็บเล็ต, มือถือ)'
-                                : 'Sync automatically between PC, Tablet, and Mobile'),
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const Divider(height: 24),
-
-            // Sync Status Details
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: VaultTheme.background(context),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: VaultTheme.border(context).withValues(alpha: 0.5)),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isThai ? 'สถานะการเชื่อมต่อ:' : 'Connection Status:',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      Row(
-                        children: [
-                          Icon(statusIcon, size: 14, color: statusColor),
-                          const SizedBox(width: 4),
-                          Text(
-                            statusLabel,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: statusColor,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isThai ? 'ซิงค์ล่าสุดเมื่อ:' : 'Last Synced:',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      Text(
-                        syncState.lastSyncAt != null
-                            ? dateFormat.format(syncState.lastSyncAt!)
-                            : (isThai ? 'ยังไม่เคยซิงค์' : 'Never'),
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
-                  if (syncState.errorMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.warning_amber_rounded, size: 14, color: Colors.redAccent),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            syncState.errorMessage!,
-                            style: const TextStyle(fontSize: 11, color: Colors.redAccent),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                child: syncState.status == SyncStatus.syncing
+                    ? Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.2, color: statusColor),
                         ),
-                      ],
-                    ),
-                  ],
-                ],
+                      )
+                    : Icon(statusIcon, size: 22, color: statusColor),
               ),
-            ),
-
-            if (isLoggedIn) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: VaultTheme.background(context),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: VaultTheme.border(context).withValues(alpha: 0.5)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.flash_on_rounded, size: 20, color: Colors.teal),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isThai ? 'ซิงค์อัตโนมัติเมื่อเปิดแอป (Quick Startup Sync)' : 'Quick Startup Sync',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            isThai
-                                ? 'ซิงค์ข้อมูลล่าสุดทันทีที่เปิดแอปหรือต่อเน็ต'
-                                : 'Sync latest changes on app launch or reconnect',
-                            style: const TextStyle(fontSize: 11, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch(
-                      value: _quickStartupSyncEnabled,
-                      activeThumbColor: Colors.teal,
-                      onChanged: (val) async {
-                        setState(() => _quickStartupSyncEnabled = val);
-                        await SyncService.setQuickStartupSyncEnabled(val);
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            const SizedBox(height: 16),
-
-            // Action Buttons
-            if (isLoggedIn) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
-                ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.security_update_warning_rounded, color: Colors.amber, size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
+                        Flexible(
                           child: Text(
-                            isThai ? 'ต้องการให้เครื่องนี้เป็น Master เขียนทับคลาวด์?' : 'Set This Device as Master?',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            isThai ? 'ซิงค์คลาวด์อัตโนมัติ' : 'Auto Cloud Sync',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              color: VaultTheme.primaryText(context),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: isDark ? 0.22 : 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            badgeLabel,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: statusColor,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Text(
-                      isThai
-                          ? 'หากคุณเพิ่งกู้คืนไฟล์สำรองมา หรือข้อมูลในเครื่องนี้เป็นฉบับที่ถูกต้องที่สุด และต้องการลบข้อมูลเก่าบน Google Cloud ทิ้งทั้งหมดเพื่อใช้อันนี้แทน ให้กดปุ่มนี้'
-                          : 'If local data is clean and you want to wipe & overwrite cloud with this device, use Force Push.',
-                      style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.deepOrange.shade700,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _isLoading || syncState.status == SyncStatus.syncing
-                            ? null
-                            : _handleForcePushFromScreen,
-                        icon: const Icon(Icons.upload_rounded, size: 20),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            isThai ? 'เขียนทับข้อมูลคลาวด์ (Master Push)' : 'Force Push to Cloud',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.blue.shade700,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: _isLoading || syncState.status == SyncStatus.syncing
-                            ? null
-                            : _handlePullMasterFromScreen,
-                        icon: const Icon(Icons.cloud_download_rounded, size: 20),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            isThai ? 'ดาวน์โหลดข้อมูล Master' : 'Download Master',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ),
+                      isLoggedIn
+                          ? (user.email ?? statusLabel)
+                          : (isThai
+                              ? 'เชื่อมต่อเพื่อซิงค์ข้อมูลอัตโนมัติระหว่าง PC และมือถือ'
+                              : 'Connect to sync automatically across PC & Mobile'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12.5,
+                        color: VaultTheme.secondaryText(context),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // Metadata Box
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: VaultTheme.background(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: VaultTheme.border(context).withValues(alpha: 0.6)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isThai ? 'สถานะ' : 'Status',
+                      style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        statusLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: statusColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isThai ? 'ซิงค์ล่าสุด' : 'Last Synced',
+                      style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        syncState.lastSyncAt != null
+                            ? dateFormat.format(syncState.lastSyncAt!)
+                            : (isThai ? 'ยังไม่เคยซิงค์' : 'Never'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: VaultTheme.primaryText(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      isThai ? 'ขอบเขตข้อมูล' : 'Coverage',
+                      style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        isThai
+                            ? 'ครบ 22 ส่วน (ข้อมูลการเงิน + รูป Lumi)'
+                            : 'All 22 sources (data + custom media)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: VaultTheme.primaryText(context),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (syncState.errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.warning_amber_rounded, size: 15, color: VaultTheme.negative(context)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          syncState.errorMessage!,
+                          style: TextStyle(fontSize: 11.5, color: VaultTheme.negative(context)),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // Integrated 3-column local stats strip
+          Row(
+            children: [
+              Expanded(
+                child: _buildStatCell(
+                  context,
+                  label: isThai ? 'บัญชี' : 'Accounts',
+                  value: '$_currentAccountsCount ${isThai ? 'บัญชี' : 'accs'}',
+                ),
+              ),
+              Container(height: 28, width: 1, color: VaultTheme.border(context)),
+              Expanded(
+                child: _buildStatCell(
+                  context,
+                  label: isThai ? 'รายการธุรกรรม' : 'Transactions',
+                  value: '$_currentTxCount ${isThai ? 'รายการ' : 'items'}',
+                ),
+              ),
+              Container(height: 28, width: 1, color: VaultTheme.border(context)),
+              Expanded(
+                child: _buildStatCell(
+                  context,
+                  label: isThai ? (kIsWeb ? 'แหล่งเก็บ' : 'ขนาดไฟล์') : (kIsWeb ? 'Storage' : 'Size'),
+                  value: kIsWeb ? (isThai ? 'เบราว์เซอร์' : 'Browser') : '$sizeKb KB',
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          if (isLoggedIn) ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: primaryBtnFg,
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _isLoading || syncState.status == SyncStatus.syncing
+                    ? null
+                    : () async {
+                        await ref.read(syncServiceProvider.notifier).quickStartupSync(silent: false);
+                        if (mounted) await _loadStats();
+                      },
+                icon: const Icon(Icons.sync_rounded, size: 20),
+                label: Text(
+                  isThai ? 'ซิงค์ตอนนี้' : 'Sync Now',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: VaultTheme.background(context),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: VaultTheme.border(context).withValues(alpha: 0.6)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.flash_on_rounded, size: 19, color: accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isThai ? 'ซิงค์อัตโนมัติเมื่อเปิดแอป' : 'Auto-Sync on App Launch',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: VaultTheme.primaryText(context),
+                          ),
+                        ),
+                        Text(
+                          isThai
+                              ? 'ซิงค์ข้อมูลล่าสุดอัตโนมัติทุกครั้งที่เปิดหรือต่อเน็ต'
+                              : 'Automatically syncs delta updates on open or reconnect',
+                          style: TextStyle(fontSize: 11, color: VaultTheme.secondaryText(context)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: _quickStartupSyncEnabled,
+                    activeThumbColor: accent,
+                    onChanged: (val) async {
+                      setState(() => _quickStartupSyncEnabled = val);
+                      await SyncService.setQuickStartupSyncEnabled(val);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isDark ? Colors.white : VaultTheme.primaryText(context),
+                  foregroundColor: isDark ? Colors.black87 : Colors.white,
+                  minimumSize: const Size(0, 46),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: Image.asset(
+                  'assets/images/google_logo.png',
+                  width: 18,
+                  height: 18,
+                  errorBuilder: (_, _, _) => const Icon(Icons.login_rounded, size: 18),
+                ),
+                label: Text(
+                  isThai ? 'เข้าสู่ระบบด้วย Google เพื่อเริ่มซิงค์' : 'Sign In with Google to Sync',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                onPressed: () async {
+                  try {
+                    await ref.read(authServiceProvider).signInWithGoogle();
+                  } catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Error: $e'), backgroundColor: VaultTheme.negative(context)),
+                      );
+                    }
+                  }
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatCell(BuildContext context, {required String label, required String value}) {
+    return Column(
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: VaultTheme.tabular(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: VaultTheme.primaryText(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildOfflineBackupCard(BuildContext context, bool isThai) {
+    final accent = VaultTheme.accent(context);
+    final isDark = VaultTheme.isDark(context);
+
+    final exportButton = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: accent,
+        side: BorderSide(color: accent.withValues(alpha: 0.7)),
+        minimumSize: const Size(0, 46),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: const Icon(Icons.file_download_outlined, size: 19),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          isThai ? 'ส่งออกไฟล์สำรอง (.db)' : 'Export Backup (.db)',
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ),
+      onPressed: _isLoading ? null : (kIsWeb ? _handleDirectDownload : _handleExport),
+    );
+
+    final restoreButton = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: VaultTheme.primaryText(context),
+        side: BorderSide(color: VaultTheme.border(context)),
+        minimumSize: const Size(0, 46),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      icon: const Icon(Icons.restore_page_outlined, size: 19),
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          isThai ? 'นำเข้าไฟล์สำรอง' : 'Import Backup',
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ),
+      onPressed: _isLoading ? null : _handlePickAndRestore,
+    );
+
+    return _sectionCard(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.inventory_2_outlined, size: 20, color: accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isThai ? 'สำรองและกู้คืนไฟล์ออฟไลน์' : 'Offline File Backup',
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: VaultTheme.primaryText(context),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isThai
+                          ? 'เก็บไฟล์ฐานข้อมูล .db ไว้สำรองเอง หรือนำเข้าเพื่อย้อนข้อมูล'
+                          : 'Export a .db file for safekeeping or restore from an existing file',
+                      style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 440) {
+                return Row(
+                  children: [
+                    Expanded(child: exportButton),
+                    const SizedBox(width: 10),
+                    Expanded(child: restoreButton),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  exportButton,
+                  const SizedBox(height: 10),
+                  restoreButton,
+                ],
+              );
+            },
+          ),
+
+          if (!kIsWeb) ...[
+            Divider(height: 26, color: VaultTheme.border(context)),
+            Row(
+              children: [
+                Icon(Icons.folder_copy_outlined, size: 18, color: VaultTheme.secondaryText(context)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isThai ? 'โฟลเดอร์สำรองอัตโนมัติ (3 เวอร์ชันล่าสุด)' : 'Auto-Backup Folder (3 rolling versions)',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: VaultTheme.primaryText(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (_designatedFolder == null) ...[
+              Text(
+                isThai
+                    ? 'เลือกโฟลเดอร์ (เช่น Google Drive / OneDrive) เพื่อให้ระบบสำรองไฟล์ .db ให้อัตโนมัติทุกครั้งที่มีการเปลี่ยนแปลง'
+                    : 'Choose a folder (e.g. Google Drive / OneDrive) to auto-save rolling .db snapshots',
+                style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
+              ),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    side: const BorderSide(color: Colors.redAccent, width: 1.2),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    foregroundColor: VaultTheme.primaryText(context),
+                    side: BorderSide(color: VaultTheme.border(context)),
+                    minimumSize: const Size(0, 44),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 18),
                   label: Text(
-                    isThai ? 'ออกจากระบบคลาวด์' : 'Sign Out',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    isThai ? 'เลือกโฟลเดอร์สำหรับสำรองข้อมูล' : 'Select Backup Folder',
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                   ),
-                  onPressed: () => _confirmSignOut(context, isThai),
+                  onPressed: _isLoading ? null : _handleSelectDesignatedFolder,
                 ),
               ),
             ] else ...[
-              SizedBox(
+              Container(
                 width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black87,
-                    side: const BorderSide(color: Color(0xFFDDDDDD)),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  icon: Image.asset(
-                    'assets/images/google_logo.png',
-                    width: 18,
-                    height: 18,
-                    errorBuilder: (_, _, _) => const Icon(Icons.login_rounded, size: 18, color: Colors.black87),
-                  ),
-                  label: Text(
-                    isThai ? 'เข้าสู่ระบบด้วย Google เพื่อเริ่มซิงค์' : 'Sign In with Google to Sync',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                  ),
-                  onPressed: () async {
-                    try {
-                      await ref.read(authServiceProvider).signInWithGoogle();
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
-                        );
-                      }
-                    }
-                  },
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: VaultTheme.background(context),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: VaultTheme.border(context)),
                 ),
+                child: Row(
+                  children: [
+                    Icon(Icons.folder_open_rounded, size: 17, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _designatedFolder!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontFamily: 'monospace',
+                          color: VaultTheme.primaryText(context),
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(foregroundColor: VaultTheme.secondaryText(context)),
+                    icon: const Icon(Icons.edit_location_alt_outlined, size: 17),
+                    label: Text(isThai ? 'เปลี่ยนโฟลเดอร์' : 'Change', style: const TextStyle(fontSize: 12.5)),
+                    onPressed: _isLoading ? null : _handleSelectDesignatedFolder,
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: accent,
+                      side: BorderSide(color: accent.withValues(alpha: 0.65)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    icon: const Icon(Icons.save_outlined, size: 17),
+                    label: Text(
+                      isThai ? 'สำรองตอนนี้' : 'Backup Now',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: _isLoading ? null : _handleManualSyncNow,
+                  ),
+                ],
+              ),
+              if (_rollingBackups.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ..._rollingBackups.map((item) {
+                  final isLatest = item.versionOrder == 1;
+                  final sizeKb = (item.sizeBytes / 1024).toStringAsFixed(1);
+                  final dateFormat = DateFormat('dd MMM yyyy, HH:mm', isThai ? 'th' : 'en_US');
+
+                  return Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: VaultTheme.background(context),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isLatest ? accent.withValues(alpha: 0.6) : VaultTheme.border(context),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isLatest ? Icons.star_rounded : Icons.history_rounded,
+                          size: 18,
+                          color: isLatest ? accent : VaultTheme.secondaryText(context),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${isThai ? "เวอร์ชัน" : "Version"} ${item.versionOrder}${isLatest ? (isThai ? " (ล่าสุด)" : " (Latest)") : ""}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: VaultTheme.primaryText(context),
+                                ),
+                              ),
+                              Text(
+                                '${dateFormat.format(item.createdAt)} • $sizeKb KB',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: VaultTheme.secondaryText(context)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _isLoading ? null : () => _handleRestoreRollingVersion(item),
+                          child: Text(
+                            isThai ? 'กู้คืน' : 'Restore',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdvancedToolsCard(
+    BuildContext context,
+    bool isThai,
+    bool isLoggedIn,
+    SyncState syncState,
+  ) {
+    final isDark = VaultTheme.isDark(context);
+    final busy = _isLoading || syncState.status == SyncStatus.syncing;
+
+    return Material(
+      color: VaultTheme.surface(context),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: VaultTheme.border(context).withValues(alpha: isDark ? 0.65 : 0.85)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: false,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: Icon(Icons.tune_rounded, color: VaultTheme.secondaryText(context)),
+          title: Text(
+            isThai ? 'เครื่องมือขั้นสูงและฉุกเฉิน' : 'Advanced & Emergency Tools',
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: VaultTheme.primaryText(context),
+            ),
+          ),
+          subtitle: Text(
+            isThai
+                ? 'รีซิงค์ทั้งหมด, ล้างรายการซ้ำ, Force Push / Pull, กู้คืนฉุกเฉิน'
+                : 'Full re-sync, clean duplicates, Force Push / Pull, safety backups',
+            style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+          ),
+          children: [
+            if (isLoggedIn) ...[
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.sync_lock_rounded, color: VaultTheme.accent(context)),
+                title: Text(
+                  isThai ? 'ซิงค์ใหม่ทั้งหมดสองทาง (Full Re-sync)' : 'Full 2-Way Re-sync',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+                ),
+                subtitle: Text(
+                  isThai ? 'ตรวจเทียบข้อมูลทั้งหมดตั้งแต่ต้นแบบไม่ลบข้อมูล' : 'Compare all records cleanly without deleting data',
+                  style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+                onTap: busy ? null : _handleFullResync,
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.cleaning_services_outlined, color: VaultTheme.positive(context)),
+                title: Text(
+                  isThai ? 'ล้างรายการประจำซ้ำซ้อน (Clean Duplicates)' : 'Clean Duplicate Recurring Items',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+                ),
+                subtitle: Text(
+                  isThai ? 'ลบเฉพาะรายการประจำที่ระบบสร้างซ้ำ (ไม่กระทบรายการที่จดเอง)' : 'Removes duplicate auto-posted recurring entries safely',
+                  style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+                onTap: busy ? null : _handleCleanDuplicates,
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.upload_rounded, color: isDark ? Colors.orange.shade300 : Colors.deepOrange.shade700),
+                title: Text(
+                  isThai ? 'ส่งเครื่องนี้ไปทับคลาวด์ (Force Push)' : 'Force Push Local to Cloud',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+                ),
+                subtitle: Text(
+                  isThai ? 'ใช้ข้อมูลเครื่องนี้แทนที่คลาวด์ 100% (สำหรับหลังรีสโตร์ไฟล์)' : 'Overwrite cloud completely with this device',
+                  style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+                onTap: busy ? null : _handleForcePushFromScreen,
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.cloud_download_rounded, color: isDark ? Colors.lightBlueAccent : Colors.blue.shade700),
+                title: Text(
+                  isThai ? 'ดึงจากคลาวด์มาทับเครื่องนี้ (Force Pull)' : 'Force Pull Cloud to Local',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+                ),
+                subtitle: Text(
+                  isThai ? 'ล้างข้อมูลเก่าในเครื่อง (สำรองฉุกเฉินก่อน) แล้วดึงจากคลาวด์ 100%' : 'Backs up locally then replaces local DB with cloud data',
+                  style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+                ),
+                trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+                onTap: busy ? null : _handleForcePullFromScreen,
+              ),
+            ],
+            if (_safetyBackups.isNotEmpty) ...[
+              Divider(height: 16, color: VaultTheme.border(context)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    isThai
+                        ? 'จุดสำรองฉุกเฉินในเครื่อง (${_safetyBackups.length})'
+                        : 'Local Safety Backups (${_safetyBackups.length})',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: VaultTheme.secondaryText(context),
+                    ),
+                  ),
+                ),
+              ),
+              ..._safetyBackups.map((b) {
+                final sizeKb = (b.sizeBytes / 1024).toStringAsFixed(1);
+                final dateFormat = DateFormat('dd MMM yyyy, HH:mm', isThai ? 'th' : 'en_US');
+                return ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.shield_outlined, size: 19, color: Colors.orange),
+                  title: Text(
+                    dateFormat.format(b.createdAt),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: VaultTheme.primaryText(context)),
+                  ),
+                  subtitle: Text(
+                    '${b.fileName} ($sizeKb KB)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: VaultTheme.secondaryText(context)),
+                  ),
+                  trailing: TextButton(
+                    onPressed: _isLoading ? null : () => _handleRollback(b),
+                    child: Text(isThai ? 'กู้คืน' : 'Rollback', style: const TextStyle(fontSize: 12, color: Colors.orange)),
+                  ),
+                );
+              }),
+            ],
+            if (isLoggedIn) ...[
+              Divider(height: 16, color: VaultTheme.border(context)),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Icon(Icons.logout_rounded, color: VaultTheme.negative(context)),
+                title: Text(
+                  isThai ? 'ออกจากระบบคลาวด์' : 'Sign Out from Cloud',
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.negative(context)),
+                ),
+                onTap: () => _confirmSignOut(context, isThai),
               ),
             ],
           ],
@@ -2092,26 +1997,78 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     }
   }
 
-  Future<void> _handlePullMasterFromScreen() async {
+  Future<void> _handleFullResync() async {
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    setState(() => _isLoading = true);
+    try {
+      await ref.read(syncServiceProvider.notifier).syncAll(forceFullSync: true);
+      if (!mounted) return;
+      await _loadStats();
+      if (!mounted) return;
+      final err = ref.read(syncServiceProvider).errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            err != null
+                ? '${isThai ? "ซิงค์ไม่สำเร็จ: " : "Sync failed: "}$err'
+                : (isThai ? 'ซิงค์ข้อมูลใหม่ทั้งหมด 2 ทางสำเร็จแล้ว' : 'Full 2-way re-sync complete'),
+          ),
+          backgroundColor: err != null ? VaultTheme.negative(context) : VaultTheme.positive(context),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleCleanDuplicates() async {
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    setState(() => _isLoading = true);
+    try {
+      final removed = await ref.read(syncServiceProvider.notifier).cleanDuplicates();
+      if (!mounted) return;
+      await _loadStats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            removed > 0
+                ? (isThai ? 'ล้างรายการประจำซ้ำซ้อนออกแล้ว $removed รายการ' : 'Cleaned $removed duplicate recurring entries')
+                : (isThai ? 'ไม่พบรายการประจำที่ซ้ำซ้อน' : 'No duplicate recurring entries found'),
+          ),
+          backgroundColor: VaultTheme.positive(context),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleForcePullFromScreen() async {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: VaultTheme.surface(ctx),
         title: Row(
           children: [
             const Icon(Icons.cloud_download_rounded, color: Colors.blueAccent),
             const SizedBox(width: 8),
-            Text(isThai ? 'ยืนยันดึงข้อมูล Master จากคลาวด์' : 'Confirm Pull Master Snapshot'),
+            Expanded(
+              child: Text(
+                isThai ? 'ยืนยันดึงข้อมูลจากคลาวด์ทับเครื่องนี้' : 'Confirm Force Pull from Cloud',
+                style: TextStyle(color: VaultTheme.primaryText(ctx), fontSize: 17),
+              ),
+            ),
           ],
         ),
         content: Text(
           isThai
-              ? 'ระบบจะดึงฐานข้อมูล Master 25 ตารางจาก Google Cloud มาเขียนทับฐานข้อมูลในเครื่องนี้ 100%\n\n'
-                'ข้อมูลทั้งหมดจะตรงกับเครื่องที่ส่ง Master ขึ้นไปอย่างสมบูรณ์แบบ (เหมือนการนำเข้าไฟล์ .db)\n\n'
-                '• ระบบจะสร้างไฟล์สำรองฉุกเฉิน (Safety Backup) ในเครื่องนี้ให้อัตโนมัติก่อนเริ่มกู้คืน\n\n'
+              ? 'ระบบจะล้างข้อมูลเก่าในเครื่องนี้ แล้วดึงข้อมูลทั้งหมด 22 ส่วนจากคลาวด์ (ตารางจริง + รูปตกแต่ง Lumi) มาแทนที่ 100%\n\n'
+                '• ระบบจะสร้างจุดสำรองฉุกเฉิน (Safety Backup) ในเครื่องนี้ให้อัตโนมัติก่อนเริ่มเขียนทับ\n\n'
                 'คุณต้องการดำเนินการหรือไม่?'
-              : 'This will replace all tables in this device with the Cloud Master Snapshot 100%.\n\nA safety backup will be created automatically before restoring.\n\nDo you want to proceed?',
-          style: const TextStyle(fontSize: 13),
+              : 'This will back up local data first, then replace all local tables & media with Cloud data 100%.\n\nDo you want to proceed?',
+          style: TextStyle(fontSize: 13, color: VaultTheme.secondaryText(ctx)),
         ),
         actions: [
           TextButton(
@@ -2119,9 +2076,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.blue.shade700),
+            style: FilledButton.styleFrom(backgroundColor: Colors.blue.shade700, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(isThai ? 'ยืนยันดึงข้อมูล Master' : 'Confirm Pull Master'),
+            child: Text(isThai ? 'ยืนยันดึงทับเครื่องนี้' : 'Confirm Force Pull'),
           ),
         ],
       ),
@@ -2131,12 +2088,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       setState(() => _isLoading = true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(isThai ? 'กำลังดึงฐานข้อมูล Master จากคลาวด์...' : 'Pulling Master Snapshot from cloud...'),
+          content: Text(isThai ? 'กำลังสำรองฉุกเฉินและดึงข้อมูลทั้งหมดจากคลาวด์...' : 'Backing up and pulling data from cloud...'),
           duration: const Duration(seconds: 3),
         ),
       );
 
-      final ok = await ref.read(syncServiceProvider.notifier).pullMasterSnapshotFromCloud(isThai: isThai);
+      final ok = await ref.read(syncServiceProvider.notifier).forcePullCloudToLocal(createSafetyBackup: true);
       if (!mounted) return;
       setState(() => _isLoading = false);
 
@@ -2148,9 +2105,11 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isThai
-                ? 'ดึงข้อมูล Master จากคลาวด์สำเร็จเรียบร้อย! ข้อมูลทุกตารางและรูปภาพตรงกับ Master 100%'
-                : 'Successfully restored Master Snapshot! All tables and images matched 100%'),
+            content: Text(
+              isThai
+                  ? 'ดึงข้อมูลจากคลาวด์มาทับสำเร็จ! ข้อมูลและรูปภาพตรงกับคลาวด์ 100%'
+                  : 'Force Pull complete! All tables and media matched 100%',
+            ),
             backgroundColor: VaultTheme.positive(context),
           ),
         );
@@ -2159,7 +2118,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         final err = ref.read(syncServiceProvider).errorMessage;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(err ?? (isThai ? 'เกิดข้อผิดพลาดในการดึงข้อมูล Master' : 'Failed to pull master snapshot')),
+            content: Text(err ?? (isThai ? 'เกิดข้อผิดพลาดในการดึงข้อมูลจากคลาวด์' : 'Failed to force pull from cloud')),
             backgroundColor: VaultTheme.negative(context),
           ),
         );

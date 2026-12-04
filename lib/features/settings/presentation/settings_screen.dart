@@ -255,6 +255,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                     onPressed: () async {
                                       final ok = await ref.read(customMascotProvider.notifier).pickAndSaveMascot(context);
+                                      if (ok) {
+                                        ref.read(syncServiceProvider.notifier).pushUserPreferencesSilently();
+                                      }
                                       if (ok && context.mounted) {
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(content: Text(isThai ? 'เปลี่ยนรูปมาสคอต Lumi สำเร็จ ✨' : 'Lumi mascot updated ✨')),
@@ -275,6 +278,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       ),
                                       onPressed: () async {
                                         await ref.read(customMascotProvider.notifier).resetToDefault();
+                                        ref.read(syncServiceProvider.notifier).pushUserPreferencesSilently();
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(content: Text(isThai ? 'รีเซ็ตเป็นรูปมาสคอตดั้งเดิมแล้ว' : 'Reset to default mascot')),
@@ -374,6 +378,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     ),
                                     onPressed: () async {
                                       final ok = await ref.read(customCardBgProvider.notifier).pickAndSaveBackground(context);
+                                      if (ok) {
+                                        ref.read(syncServiceProvider.notifier).pushUserPreferencesSilently();
+                                      }
                                       if (ok && context.mounted) {
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(content: Text(isThai ? 'เปลี่ยนพื้นหลังการ์ดสำเร็จ ✨' : 'Card background updated ✨')),
@@ -394,6 +401,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       ),
                                       onPressed: () async {
                                         await ref.read(customCardBgProvider.notifier).resetToDefault();
+                                        ref.read(syncServiceProvider.notifier).pushUserPreferencesSilently();
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(content: Text(isThai ? 'รีเซ็ตเป็นพื้นหลังดั้งเดิมแล้ว' : 'Reset to default background')),

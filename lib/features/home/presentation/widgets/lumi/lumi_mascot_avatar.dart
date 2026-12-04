@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String _customMascotPathPrefKey = 'custom_lumi_mascot_path';
 const String _customMascotBase64PrefKey = 'custom_lumi_mascot_base64';
+const String userPrefsUpdatedAtKey = 'pref_user_prefs_updated_at';
 
 final customMascotProvider = StateNotifierProvider<CustomMascotNotifier, String?>((ref) {
   return CustomMascotNotifier();
@@ -62,6 +63,7 @@ class CustomMascotNotifier extends StateNotifier<String?> {
       final prefs = await SharedPreferences.getInstance();
       final b64 = base64Encode(croppedBytes);
       await prefs.setString(_customMascotBase64PrefKey, b64);
+      await prefs.setString(userPrefsUpdatedAtKey, DateTime.now().toUtc().toIso8601String());
       state = b64;
       return true;
     } catch (_) {}
@@ -72,6 +74,7 @@ class CustomMascotNotifier extends StateNotifier<String?> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_customMascotPathPrefKey);
     await prefs.remove(_customMascotBase64PrefKey);
+    await prefs.setString(userPrefsUpdatedAtKey, DateTime.now().toUtc().toIso8601String());
     state = null;
   }
 }
@@ -120,6 +123,7 @@ class CustomCardBgNotifier extends StateNotifier<String?> {
       final prefs = await SharedPreferences.getInstance();
       final b64 = base64Encode(croppedBytes);
       await prefs.setString(customCardBgBase64PrefKey, b64);
+      await prefs.setString(userPrefsUpdatedAtKey, DateTime.now().toUtc().toIso8601String());
       state = b64;
       return true;
     } catch (_) {}
@@ -129,6 +133,7 @@ class CustomCardBgNotifier extends StateNotifier<String?> {
   Future<void> resetToDefault() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(customCardBgBase64PrefKey);
+    await prefs.setString(userPrefsUpdatedAtKey, DateTime.now().toUtc().toIso8601String());
     state = null;
   }
 }

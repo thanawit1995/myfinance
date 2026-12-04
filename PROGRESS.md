@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 3 ธันวาคม 2026 (Phase 1: คืนแจ้งเตือนประกัน Theme Lumi + ปรับขนาดแถบ Recent Activity ใน VAULT + ยกเครื่องหน้าแก้ไขกรมธรรม์)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (Phase 2: รวม Auto-Sync ครบ 22 ส่วน + รูป Lumi, เพิ่ม Force Pull & ตัวกันเผลอทับ, ปรับโฉมหน้า Backup & Sync)
+
+- [x] **Phase 2: Full 22-Source Auto-Sync, Force Pull Safety Guard & Redesigned Backup/Sync UI (4 ธ.ค. 2026)**:
+  - **1. Supabase SQL Migration สำหรับ Auto-Sync เต็มรูปแบบ (`supabase/migrations/phase_2_full_auto_sync.sql`)**:
+    - เพิ่มตาราง 8 โมดูล (`investment_lots`, `investment_sales`, `investment_incomes`, `tax_deductions`, `foreign_remittances`, `tax_residency_records`, `financial_health_settings`, `balance_snapshots`), ตาราง `user_preferences` สำหรับรูปมาสคอต/พื้นหลังการ์ด Lumi, และคอลัมน์ `sync_device_state.force_push_at` พร้อมดัชนีและ RLS Policy ครบ
+  - **2. อัปเกรด `SyncService` เป็น Full Auto-Sync ครบ 22 แหล่งข้อมูล (`sync_service.dart`, `backup_restore_service.dart`, `lumi_mascot_avatar.dart`, `settings_screen.dart`)**:
+    - ซิงค์อัตโนมัติครบทั้ง 21 ตาราง SQLite + `user_preferences` จัดลำดับเป็น 5 ชั้นแบบคู่ขนาน (`_runTieredSync`) พร้อม `importBatchId` sanitization และจัดการ `financial_health_settings.metricCode` ไม่ให้ชน
+    - เพิ่ม `forcePullCloudToLocal()` ที่ตรวจคลาวด์ไม่ให้ว่างและสร้างจุดสำรองฉุกเฉิน (`createSafetyBackupSnapshot()`) ก่อนทับข้อมูลทุกครั้ง รวมถึง `shouldAutoForcePullOnCloudReset` กันเครื่องอื่นส่งข้อมูลเก่าย้อนกลับหลัง Force Push
+  - **3. ยกเครื่องหน้า Backup & Sync และ Status Sheet (`backup_restore_screen.dart`, `sync_status_widget.dart`)**:
+    - จัดหน้าซิงค์และสำรองข้อมูลใหม่เป็น 3 ส่วนสะอาดตาเข้าธีม VAULT & Lumi ทั้ง Light/Dark: 1) Auto Cloud Sync Hero Card (รวมสถิติ DB), 2) Offline File Backup & Auto-Backup Folder 3 เวอร์ชัน, 3) เครื่องมือขั้นสูงและฉุกเฉินแบบพับเก็บ (Full Re-sync, Clean Duplicates, Force Push, Force Pull, Safety Backups, Sign Out)
+  - **4. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่มชุดทดสอบ `test/core/full_auto_sync_test.dart` และ `test/features/backup_restore_screen_test.dart`
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **299/299 tests passed (100%)**
 
 - [x] **Phase 1: Lumi Insurance Due Alert, Compact Vault Recent Activity & Responsive Policy Form (3 ธ.ค. 2026)**:
   - **1. คืนการแจ้งเตือนครบกำหนดชำระเบี้ยประกันใน Theme Lumi (`lumi_desktop_layout.dart`, `vault_home_screen.dart`)**:

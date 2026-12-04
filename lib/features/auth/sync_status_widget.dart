@@ -161,126 +161,144 @@ class SyncStatusWidget extends ConsumerWidget {
 
     showModalBottomSheet(
       context: context,
+      backgroundColor: VaultTheme.surface(context),
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  isThai ? 'สถานะการเชื่อมต่อคลาวด์' : 'Cloud Sync Status',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: (user != null ? Colors.green : Colors.grey).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      isThai ? 'สถานะการซิงค์อัตโนมัติ' : 'Auto Cloud Sync Status',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: VaultTheme.primaryText(ctx),
+                      ),
+                    ),
                   ),
-                  child: Text(
-                    user != null ? (isThai ? 'เข้าสู่ระบบแล้ว' : 'LOGGED IN') : (isThai ? 'ออฟไลน์' : 'OFFLINE'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: user != null ? Colors.green : Colors.grey,
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: (user != null ? VaultTheme.positive(ctx) : VaultTheme.mutedText(ctx)).withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      user != null ? (isThai ? 'เชื่อมต่อแล้ว' : 'CONNECTED') : (isThai ? 'ออฟไลน์' : 'OFFLINE'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: user != null ? VaultTheme.positive(ctx) : VaultTheme.mutedText(ctx),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              if (user != null) ...[
+                _infoRow(isThai ? 'บัญชี Google' : 'Google Account', user.email ?? '-'),
+                const SizedBox(height: 8),
+              ],
+              _infoRow(
+                isThai ? 'ซิงค์ล่าสุด' : 'Last sync',
+                state.lastSyncAt != null
+                    ? DateFormat('d MMM yyyy HH:mm:ss', isThai ? 'th' : 'en_US').format(state.lastSyncAt!)
+                    : (isThai ? 'ยังไม่เคยซิงค์' : 'Never'),
+              ),
+              if (state.errorMessage != null) ...[
+                const SizedBox(height: 8),
+                _infoRow(isThai ? 'ข้อผิดพลาด' : 'Error', state.errorMessage!),
+              ],
+              const SizedBox(height: 20),
+              if (user != null) ...[
+                // 1. Sync Now
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: VaultTheme.accent(ctx),
+                      foregroundColor: ThemeData.estimateBrightnessForColor(VaultTheme.accent(ctx)) == Brightness.dark
+                          ? Colors.white
+                          : Colors.black87,
+                      minimumSize: const Size(0, 46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: state.status == SyncStatus.syncing
+                        ? null
+                        : () async {
+                            Navigator.of(ctx).pop();
+                            await ref.read(syncServiceProvider.notifier).quickStartupSync(silent: false);
+                          },
+                    icon: const Icon(Icons.sync_rounded, size: 20),
+                    label: Text(
+                      isThai ? 'ซิงค์ตอนนี้' : 'Sync Now',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // 2. Open Sync & Backup Settings
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: VaultTheme.primaryText(ctx),
+                      side: BorderSide(color: VaultTheme.border(ctx)),
+                      minimumSize: const Size(0, 46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
+                      );
+                    },
+                    icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
+                    label: Text(
+                      isThai ? 'ตั้งค่าคลาวด์และไฟล์สำรอง' : 'Sync & Backup Settings',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // 3. Log out
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: VaultTheme.negative(ctx),
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      await ref.read(authServiceProvider).signOut();
+                    },
+                    icon: const Icon(Icons.logout_rounded, size: 18),
+                    label: Text(
+                      isThai ? 'ออกจากระบบ' : 'Sign Out',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 16),
-            if (user != null) ...[
-              _infoRow(isThai ? 'บัญชี Google' : 'Google Account', user.email ?? '-'),
-              const SizedBox(height: 8),
             ],
-            _infoRow(
-              isThai ? 'ซิงค์ล่าสุด' : 'Last sync',
-              state.lastSyncAt != null
-                  ? DateFormat('d MMM yyyy HH:mm:ss', isThai ? 'th' : 'en_US').format(state.lastSyncAt!)
-                  : (isThai ? 'ยังไม่เคยซิงค์' : 'Never'),
-            ),
-            if (state.errorMessage != null) ...[
-              const SizedBox(height: 8),
-              _infoRow(isThai ? 'ข้อผิดพลาด' : 'Error', state.errorMessage!),
-            ],
-            const SizedBox(height: 20),
-            if (user != null) ...[
-              // 1. Quick Sync (ด่วน)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.teal.shade700,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: state.status == SyncStatus.syncing
-                      ? null
-                      : () async {
-                          Navigator.of(ctx).pop();
-                          await ref.read(syncServiceProvider.notifier).quickStartupSync(silent: false);
-                        },
-                  icon: const Icon(Icons.sync_rounded, size: 20),
-                  label: Text(
-                    isThai ? 'ซิงค์ข้อมูลด่วน' : 'Quick Sync',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // 2. Open Settings for Force Push / Download Master
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: VaultTheme.primaryText(context),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
-                    );
-                  },
-                  icon: const Icon(Icons.settings_backup_restore_rounded, size: 18),
-                  label: Text(
-                    isThai ? 'การสำรองและจัดการ Master' : 'Manage Master & Backup',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-
-              // 3. Log out
-              SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    await ref.read(authServiceProvider).signOut();
-                  },
-                  icon: const Icon(Icons.logout_rounded, size: 18),
-                  label: Text(
-                    isThai ? 'ออกจากระบบ' : 'Sign Out',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  ),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

@@ -528,6 +528,20 @@ class BackupRestoreService {
     } catch (_) {}
   }
 
+  /// สร้างไฟล์สำรองฉุกเฉินของฐานข้อมูลปัจจุบัน (เรียกใช้ได้จากภายนอกก่อนการเขียนทับ)
+  Future<void> createSafetyBackupSnapshot() async {
+    if (kIsWeb) return;
+    try {
+      await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch (_) {}
+    try {
+      final localDb = await getLocalDatabaseFile();
+      if (localDb != null && await localDb.exists()) {
+        await _createSafetyBackup(localDb);
+      }
+    } catch (_) {}
+  }
+
   /// สร้างไฟล์สำรองฉุกเฉิน (Safety Backup) ก่อนเขียนทับ
   Future<void> _createSafetyBackup(File localDb) async {
     if (!await localDb.exists()) return;

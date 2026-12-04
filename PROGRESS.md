@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้าการเงินทั้ง 3 แท็บ รายการ/บัญชี/งบประมาณ เป็น Minimal Flat UI ลดกรอบและกระชับลง)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (ลดขนาด TabBar หน้าพอร์ตการลงทุน และปรับโฉมแท็บกำไรที่รับรู้แล้ว + ประวัติซื้อขายแบบจัดกลุ่มตามเวลา/สินทรัพย์)
+
+- [x] **Portfolio Compact TabBar & Realized P&L / Trade History Minimal Flat Redesign (`portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_tabs_ui_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. ลดขนาดแถบ Tab ด้านบน (`portfolio_screen.dart`)**:
+    - เปลี่ยน `AppBar` เป็นไร้เงา (`elevation: 0`) และใช้ `TabBar` แบบข้อความกะทัดรัดสูง `44px` พร้อมเส้นแบ่งบางด้านล่าง (ลดความสูงจากเดิม ~`72px` ช่วยประหยัดพื้นที่แนวตั้งบนจอมือถือและพีซี) และครอบเนื้อหาด้วย `SafeArea(top: false)`
+    - โหลดข้อมูลของทั้ง 3 แท็บพร้อมกันใน `_reloadFuture()` เพื่อให้สลับแท็บได้ทันทีไม่กระพริบ
+  - **2. แท็บ "กำไรที่รับรู้แล้ว" (`_buildRealizedGainLossTab`)**:
+    - ปรับให้คงธีมสีเดิมของ VAULT และ Lumi (Light/Dark) พร้อมจำกัดความกว้าง `maxWidth: 920` บนจอ PC
+    - เพิ่มกล่องสรุปยอดกำไรรับรู้สะสมด้านบน + ปุ่มเลือกปีภาษีแบบ Pill (เมื่อมีมากกว่า 1 ปี) และเปลี่ยนรายการแยกตามปี/สินทรัพย์เป็นแถว Minimal Flat ไร้กรอบซ้อน กางดูตัวเลขแยก (ยอดขาย, ต้นทุน, กำไรราคา, กำไร FX, ค่าธรรมเนียม, ซื้อเพิ่ม) พร้อมปุ่มลัด **"ดู Lot FIFO"**
+  - **3. แท็บ "ประวัติการซื้อ-ขาย" (`_buildTradeHistoryTab`)**:
+    - เพิ่มตัวสลับมุมมองการจัดกลุ่ม 2 แบบ (**ตามเวลา** จัดกลุ่มรายเดือน/ปี และ **ตามสินทรัพย์** พับ/กางรายหุ้นพร้อมปุ่มลัด Lot FIFO), ปุ่มกรองประเภทแบบ Pill (**ทั้งหมด / ซื้อ / ขาย**), ช่องค้นหาย่อ/ขยายได้, และปุ่ม `+` บันทึกรายการใหม่
+    - เปลี่ยนการ์ดหนาเดิมเป็นแถวบาง 2 บรรทัดไร้กรอบคั่นด้วยเส้นแบ่งบาง พร้อมเมนู Bottom Sheet เมื่อแตะแถว (ดู Lot FIFO หรือลบรายการอย่างปลอดภัย)
+  - **4. การแปลภาษาและการทดสอบ**:
+    - เพิ่มข้อความภาษาไทย/อังกฤษลง `app_th.arb` / `app_en.arb` (`flutter gen-l10n`) และเพิ่ม Widget Test ใน `test/features/portfolio_tabs_ui_test.dart` ครบ 4 โหมดสีบนทั้งจอมือถือ (`390×844`) และพีซี (`1280×900`)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **335/335 tests passed (100%)**
 
 - [x] **Money Screen 3-Tab Minimal Flat & Compact UI Redesign (`money_screen.dart`, `transaction_list_screen.dart`, `accounts_screen.dart`, `budget_screen.dart`, `app_th.arb`, `app_en.arb`, `money_screen_ui_test.dart`) (4 ธ.ค. 2026)**:
   - **1. ภาพรวมหน้าการเงิน (`money_screen.dart`)**:

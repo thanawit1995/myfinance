@@ -2683,6 +2683,126 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'แก้ไขงบ'**
   String get budgetEditLimitTooltip;
+
+  /// No description provided for @invRealizedAllYears.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกปี'**
+  String get invRealizedAllYears;
+
+  /// No description provided for @invRealizedCumulativeTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไร/ขาดทุนรับรู้สะสม'**
+  String get invRealizedCumulativeTitle;
+
+  /// No description provided for @invRealizedTotalSales.
+  ///
+  /// In th, this message translates to:
+  /// **'ยอดขายรวม'**
+  String get invRealizedTotalSales;
+
+  /// No description provided for @invRealizedCostSold.
+  ///
+  /// In th, this message translates to:
+  /// **'ต้นทุนที่ขาย'**
+  String get invRealizedCostSold;
+
+  /// No description provided for @invRealizedBoughtThisYear.
+  ///
+  /// In th, this message translates to:
+  /// **'ซื้อเพิ่ม'**
+  String get invRealizedBoughtThisYear;
+
+  /// No description provided for @invRealizedPricePnl.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไรราคา'**
+  String get invRealizedPricePnl;
+
+  /// No description provided for @invRealizedFxPnl.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไร FX'**
+  String get invRealizedFxPnl;
+
+  /// No description provided for @invRealizedFee.
+  ///
+  /// In th, this message translates to:
+  /// **'ค่าธรรมเนียม'**
+  String get invRealizedFee;
+
+  /// No description provided for @invRealizedViewFifoLots.
+  ///
+  /// In th, this message translates to:
+  /// **'ดู Lot FIFO'**
+  String get invRealizedViewFifoLots;
+
+  /// No description provided for @invRealizedEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีประวัติกำไร/ขาดทุนที่รับรู้แล้ว (ยังไม่มีการขายสินทรัพย์)'**
+  String get invRealizedEmpty;
+
+  /// No description provided for @invTradeGroupByTime.
+  ///
+  /// In th, this message translates to:
+  /// **'ตามเวลา'**
+  String get invTradeGroupByTime;
+
+  /// No description provided for @invTradeGroupByAsset.
+  ///
+  /// In th, this message translates to:
+  /// **'ตามสินทรัพย์'**
+  String get invTradeGroupByAsset;
+
+  /// No description provided for @invTradeFilterAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งหมด'**
+  String get invTradeFilterAll;
+
+  /// No description provided for @invTradeFilterBuy.
+  ///
+  /// In th, this message translates to:
+  /// **'ซื้อ'**
+  String get invTradeFilterBuy;
+
+  /// No description provided for @invTradeFilterSell.
+  ///
+  /// In th, this message translates to:
+  /// **'ขาย'**
+  String get invTradeFilterSell;
+
+  /// No description provided for @invTradeSearchHint.
+  ///
+  /// In th, this message translates to:
+  /// **'ค้นหาชื่อหุ้น หรือบัญชี...'**
+  String get invTradeSearchHint;
+
+  /// No description provided for @invTradeNoMatch.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่พบรายการซื้อ-ขายที่ตรงกับเงื่อนไข'**
+  String get invTradeNoMatch;
+
+  /// No description provided for @invTradeRecordAction.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึก ซื้อ / ขาย'**
+  String get invTradeRecordAction;
+
+  /// No description provided for @invTradeDeleteAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการนี้'**
+  String get invTradeDeleteAction;
+
+  /// No description provided for @invTradeCountLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} รายการ'**
+  String invTradeCountLabel(int count);
 }
 
 class _AppLocalizationsDelegate

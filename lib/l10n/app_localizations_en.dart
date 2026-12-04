@@ -1414,4 +1414,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get budgetEditLimitTooltip => 'Edit budget';
+
+  @override
+  String get invRealizedAllYears => 'All Years';
+
+  @override
+  String get invRealizedCumulativeTitle => 'Cumulative Realized P&L';
+
+  @override
+  String get invRealizedTotalSales => 'Total Sales';
+
+  @override
+  String get invRealizedCostSold => 'Cost Sold';
+
+  @override
+  String get invRealizedBoughtThisYear => 'Bought';
+
+  @override
+  String get invRealizedPricePnl => 'Price P&L';
+
+  @override
+  String get invRealizedFxPnl => 'FX P&L';
+
+  @override
+  String get invRealizedFee => 'Fee';
+
+  @override
+  String get invRealizedViewFifoLots => 'View FIFO Lots';
+
+  @override
+  String get invRealizedEmpty =>
+      'No realized gain/loss history yet (no sell trades)';
+
+  @override
+  String get invTradeGroupByTime => 'By Date';
+
+  @override
+  String get invTradeGroupByAsset => 'By Asset';
+
+  @override
+  String get invTradeFilterAll => 'All';
+
+  @override
+  String get invTradeFilterBuy => 'Buy';
+
+  @override
+  String get invTradeFilterSell => 'Sell';
+
+  @override
+  String get invTradeSearchHint => 'Search symbol, asset, or account...';
+
+  @override
+  String get invTradeNoMatch => 'No matching trade records';
+
+  @override
+  String get invTradeRecordAction => 'Record Trade';
+
+  @override
+  String get invTradeDeleteAction => 'Delete Trade';
+
+  @override
+  String invTradeCountLabel(int count) {
+    return '$count trades';
+  }
 }

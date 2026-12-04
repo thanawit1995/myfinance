@@ -637,5 +637,30 @@
       "days": { "type": "int" }
     }
   },
-  "budgetEditLimitTooltip": "Edit budget"
+  "budgetEditLimitTooltip": "Edit budget",
+  "invRealizedAllYears": "All Years",
+  "invRealizedCumulativeTitle": "Cumulative Realized P&L",
+  "invRealizedTotalSales": "Total Sales",
+  "invRealizedCostSold": "Cost Sold",
+  "invRealizedBoughtThisYear": "Bought",
+  "invRealizedPricePnl": "Price P&L",
+  "invRealizedFxPnl": "FX P&L",
+  "invRealizedFee": "Fee",
+  "invRealizedViewFifoLots": "View FIFO Lots",
+  "invRealizedEmpty": "No realized gain/loss history yet (no sell trades)",
+  "invTradeGroupByTime": "By Date",
+  "invTradeGroupByAsset": "By Asset",
+  "invTradeFilterAll": "All",
+  "invTradeFilterBuy": "Buy",
+  "invTradeFilterSell": "Sell",
+  "invTradeSearchHint": "Search symbol, asset, or account...",
+  "invTradeNoMatch": "No matching trade records",
+  "invTradeRecordAction": "Record Trade",
+  "invTradeDeleteAction": "Delete Trade",
+  "invTradeCountLabel": "{count} trades",
+  "@invTradeCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }

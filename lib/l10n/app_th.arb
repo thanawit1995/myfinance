@@ -637,5 +637,30 @@
       "days": { "type": "int" }
     }
   },
-  "budgetEditLimitTooltip": "แก้ไขงบ"
+  "budgetEditLimitTooltip": "แก้ไขงบ",
+  "invRealizedAllYears": "ทุกปี",
+  "invRealizedCumulativeTitle": "กำไร/ขาดทุนรับรู้สะสม",
+  "invRealizedTotalSales": "ยอดขายรวม",
+  "invRealizedCostSold": "ต้นทุนที่ขาย",
+  "invRealizedBoughtThisYear": "ซื้อเพิ่ม",
+  "invRealizedPricePnl": "กำไรราคา",
+  "invRealizedFxPnl": "กำไร FX",
+  "invRealizedFee": "ค่าธรรมเนียม",
+  "invRealizedViewFifoLots": "ดู Lot FIFO",
+  "invRealizedEmpty": "ยังไม่มีประวัติกำไร/ขาดทุนที่รับรู้แล้ว (ยังไม่มีการขายสินทรัพย์)",
+  "invTradeGroupByTime": "ตามเวลา",
+  "invTradeGroupByAsset": "ตามสินทรัพย์",
+  "invTradeFilterAll": "ทั้งหมด",
+  "invTradeFilterBuy": "ซื้อ",
+  "invTradeFilterSell": "ขาย",
+  "invTradeSearchHint": "ค้นหาชื่อหุ้น หรือบัญชี...",
+  "invTradeNoMatch": "ไม่พบรายการซื้อ-ขายที่ตรงกับเงื่อนไข",
+  "invTradeRecordAction": "บันทึก ซื้อ / ขาย",
+  "invTradeDeleteAction": "ลบรายการนี้",
+  "invTradeCountLabel": "{count} รายการ",
+  "@invTradeCountLabel": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }

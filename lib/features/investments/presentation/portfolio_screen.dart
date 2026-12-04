@@ -33,6 +33,11 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   String _selectedSortOption = 'value_desc'; // 'value_desc', 'value_asc', 'pnl_pct_desc', 'pnl_pct_asc', 'name_asc'
   bool _isPortfolioFilterMode = false; // toggle between Category chips and Portfolio chips
   bool _isSyncingPrices = false;
+  int? _selectedRealizedYear;
+  bool _groupTradesByAsset = false;
+  String _tradeTypeFilter = 'all'; // 'all', 'buy', 'sell'
+  bool _isTradeSearchExpanded = false;
+  final TextEditingController _tradeSearchController = TextEditingController();
   late Future<List<dynamic>> _dataFuture;
 
   @override
@@ -47,6 +52,8 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     _dataFuture = Future.wait([
       invDao.getPortfolioSummary(),
       invDao.getAllPortfolios(),
+      invDao.getRealizedGainLossByYear(),
+      invDao.getInvestmentTrades(),
     ]);
   }
 
@@ -102,6 +109,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   @override
   void dispose() {
     _tabController.dispose();
+    _tradeSearchController.dispose();
     super.dispose();
   }
 
@@ -893,11 +901,14 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     });
 
     final invDao = ref.watch(investmentsDaoProvider);
+    final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
 
     return Scaffold(
       appBar: AppBar(
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text((l10n?.portfolio ?? (isThai ? 'พอร์ตการลงทุน' : 'PORTFOLIO')).toUpperCase()),
         actions: [
           IconButton(
@@ -948,42 +959,71 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             ],
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.center,
-          tabs: [
-            Tab(text: l10n?.holdings ?? (isThai ? 'สินทรัพย์ที่ถือครอง' : 'Holdings'), icon: const Icon(Icons.pie_chart)),
-            Tab(text: l10n?.realizedPnl ?? (isThai ? 'กำไรที่รับรู้แล้ว' : 'Realized P&L'), icon: const Icon(Icons.history)),
-            Tab(text: l10n?.history ?? (isThai ? 'ประวัติการซื้อ-ขาย' : 'Trade History'), icon: const Icon(Icons.swap_horiz)),
-          ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TabBar(
+                controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.center,
+                indicatorSize: TabBarIndicatorSize.tab,
+                dividerHeight: 0,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                labelStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: [
+                  Tab(height: 42, text: l10n?.holdings ?? (isThai ? 'สินทรัพย์ที่ถือครอง' : 'Holdings')),
+                  Tab(height: 42, text: l10n?.realizedPnl ?? (isThai ? 'กำไรที่รับรู้แล้ว' : 'Realized P&L')),
+                  Tab(height: 42, text: l10n?.history ?? (isThai ? 'ประวัติการซื้อ-ขาย' : 'Trade History')),
+                ],
+              ),
+              Divider(
+                height: 1,
+                thickness: 0.7,
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.55),
+              ),
+            ],
+          ),
         ),
       ),
-      body: FutureBuilder<List<dynamic>>(
-        future: _dataFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder<List<dynamic>>(
+          future: _dataFuture,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-          final summary = snapshot.data?[0] as PortfolioSummary?;
-          final portfolios = (snapshot.data?[1] as List<InvestmentPortfolio>?) ?? [];
-          final holdings = summary?.holdings ?? [];
+            final summary = snapshot.data?[0] as PortfolioSummary?;
+            final portfolios = (snapshot.data?[1] as List<InvestmentPortfolio>?) ?? [];
+            final realizedYears = (snapshot.data?[2] as List<RealizedGainLossYearSummary>?) ?? [];
+            final tradeHistory = (snapshot.data?[3] as List<InvestmentTradeRecord>?) ?? [];
+            final holdings = summary?.holdings ?? [];
 
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              // Tab 1: Holdings & Portfolio Overview
-              _buildHoldingsTab(context, summary, holdings, portfolios, isThai),
+            return TabBarView(
+              controller: _tabController,
+              children: [
+                // Tab 1: Holdings & Portfolio Overview
+                _buildHoldingsTab(context, summary, holdings, portfolios, isThai),
 
-              // Tab 2: Realized Gain/Loss Summary
-              _buildRealizedGainLossTab(context, invDao, isThai),
+                // Tab 2: Realized Gain/Loss Summary
+                _buildRealizedGainLossTab(context, realizedYears, isThai),
 
-              // Tab 3: Trade History
-              _buildTradeHistoryTab(context, invDao, isThai),
-            ],
-          );
-        },
+                // Tab 3: Trade History
+                _buildTradeHistoryTab(context, tradeHistory, isThai),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -2239,525 +2279,1477 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     }
   }
 
-  Widget _buildRealizedGainLossTab(BuildContext context, InvestmentsDao invDao, bool isThai) {
-    return FutureBuilder<List<RealizedGainLossYearSummary>>(
-      future: invDao.getRealizedGainLossByYear(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+  Widget _buildCompactPill(
+    BuildContext context, {
+    required String label,
+    required bool isSelected,
+    required Color activeColor,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = isSelected
+        ? activeColor.withValues(alpha: isDark ? 0.24 : 0.14)
+        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.38 : 0.55);
+    final textColor = isSelected ? activeColor : theme.colorScheme.onSurfaceVariant;
 
-        final summaries = snapshot.data ?? [];
-        if (summaries.isEmpty) {
-          return Center(
-            child: Text(isThai ? 'ยังไม่มีประวัติกำไร/ขาดทุนที่รับรู้แล้ว (ยังไม่มีการขายสินทรัพย์)' : 'No realized gain/loss history yet (No sell transactions)'),
-          );
-        }
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: textColor,
+          ),
+        ),
+      ),
+    );
+  }
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: summaries.length,
-          itemBuilder: (context, index) {
-            final y = summaries[index];
-            final netMoney = Money(y.totalRealizedGainLossThbSatang);
-            final priceMoney = Money(y.totalPriceGainLossThbSatang);
-            final fxMoney = Money(y.totalFxGainLossThbSatang);
-            final feeMoney = Money(y.totalFeeThbSatang);
-            final costMoney = Money(y.totalCostThbSatang);
-            final sellPriceMoney = Money(y.totalSellPriceThbSatang);
-            final buyCostMoney = Money(y.totalBuyCostThbSatang);
-            final isProfit = y.totalRealizedGainLossThbSatang >= 0;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 16),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0x22FFFFFF)
-                      : const Color(0xFFE2E8F0),
-                ),
+  Widget _buildMicroBadge(
+    BuildContext context, {
+    required String label,
+    required Color color,
+    bool strongBg = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final alpha = strongBg ? (isDark ? 0.24 : 0.14) : (isDark ? 0.18 : 0.11);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: alpha),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Year & Net P&L Header
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.calendar_today_rounded, size: 16, color: Theme.of(context).colorScheme.primary),
-                            const SizedBox(width: 8),
-                            Text(
-                              isThai ? 'ปีภาษี ค.ศ. ${y.year} (พ.ศ. ${y.year + 543})' : 'Tax Year ${y.year}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: (isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context)).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            isProfit ? '+${netMoney.format(symbol: '฿')}' : netMoney.format(symbol: '฿'),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                    // Clean 3-Metric Summary Strip
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(12),
+  Widget _buildKeyValueRow(
+    BuildContext context,
+    String label,
+    String value, {
+    Color? valueColor,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: valueColor ?? theme.colorScheme.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRealizedGainLossTab(
+    BuildContext context,
+    List<RealizedGainLossYearSummary> allSummaries,
+    bool isThai,
+  ) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (allSummaries.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            l10n?.invRealizedEmpty ??
+                (isThai
+                    ? 'ยังไม่มีประวัติกำไร/ขาดทุนที่รับรู้แล้ว (ยังไม่มีการขายสินทรัพย์)'
+                    : 'No realized gain/loss history yet (no sell trades)'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+
+    final int? effectiveYear = (_selectedRealizedYear != null &&
+            allSummaries.any((y) => y.year == _selectedRealizedYear))
+        ? _selectedRealizedYear
+        : null;
+
+    final displayedSummaries = effectiveYear == null
+        ? allSummaries
+        : allSummaries.where((y) => y.year == effectiveYear).toList();
+
+    final sumNetSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalRealizedGainLossThbSatang);
+    final sumPriceSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalPriceGainLossThbSatang);
+    final sumFxSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalFxGainLossThbSatang);
+    final sumFeeSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalFeeThbSatang);
+    final sumSalesSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalSellPriceThbSatang);
+    final sumCostSoldSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalCostThbSatang);
+    final sumBoughtSatang = displayedSummaries.fold<int>(0, (s, y) => s + y.totalBuyCostThbSatang);
+    final hairlineColor = theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
+
+    return RefreshIndicator(
+      onRefresh: () async => _refreshData(),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+            children: [
+              _buildRealizedHeroCard(
+                context,
+                isThai: isThai,
+                l10n: l10n,
+                effectiveYear: effectiveYear,
+                netSatang: sumNetSatang,
+                salesSatang: sumSalesSatang,
+                costSoldSatang: sumCostSoldSatang,
+                boughtSatang: sumBoughtSatang,
+                priceSatang: sumPriceSatang,
+                fxSatang: sumFxSatang,
+                feeSatang: sumFeeSatang,
+              ),
+              if (allSummaries.length > 1) ...[
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildCompactPill(
+                        context,
+                        label: l10n?.invRealizedAllYears ?? (isThai ? 'ทุกปี' : 'All Years'),
+                        isSelected: effectiveYear == null,
+                        activeColor: theme.colorScheme.primary,
+                        onTap: () => setState(() => _selectedRealizedYear = null),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text(isThai ? 'ยอดขายรวม' : 'Total Sales', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                const SizedBox(height: 2),
-                                Text(sellPriceMoney.format(symbol: '฿'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
-                          Container(width: 1, height: 26, color: Theme.of(context).colorScheme.outlineVariant),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text(isThai ? 'เงินต้นที่ขาย' : 'Cost Sold', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                const SizedBox(height: 2),
-                                Text(costMoney.format(symbol: '฿'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          ),
-                          if (y.totalBuyCostThbSatang > 0) ...[
-                            Container(width: 1, height: 26, color: Theme.of(context).colorScheme.outlineVariant),
-                            Expanded(
-                              child: Column(
-                                children: [
-                                  Text(isThai ? 'ซื้อเพิ่มปีนี้' : 'Bought This Year', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                  const SizedBox(height: 2),
-                                  Text(buyCostMoney.format(symbol: '฿'), style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Subtle breakdown note
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Text(
-                        isThai
-                            ? 'กำไรจากราคา: ${priceMoney.format(symbol: '฿')}  •  จาก FX: ${fxMoney.format(symbol: '฿')}${y.totalFeeThbSatang > 0 ? '  •  ค่าธรรมเนียม: ${feeMoney.format(symbol: '฿')}' : ''}'
-                            : 'Price P&L: ${priceMoney.format(symbol: '฿')}  •  FX: ${fxMoney.format(symbol: '฿')}${y.totalFeeThbSatang > 0 ? '  •  Fee: ${feeMoney.format(symbol: '฿')}' : ''}',
-                        style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                      ),
-                    ),
-
-                    // รายละเอียดหุ้นที่มีการซื้อขายในปีภาษีนี้ (Clean Expandable List)
-                    if (y.assetSummaries.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      const Divider(height: 1),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Icon(Icons.pie_chart_outline_rounded, size: 14, color: Theme.of(context).colorScheme.primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            isThai ? 'รายละเอียดหุ้นที่มีการซื้อขาย (${y.assetSummaries.length})' : 'Traded Assets Details (${y.assetSummaries.length})',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      ...y.assetSummaries.map((a) {
-                        final aCostMoney = Money(a.totalCostThbSatang);
-                        final aSellPriceMoney = Money(a.totalSellPriceThbSatang);
-                        final aNetMoney = Money(a.realizedGainLossThbSatang);
-                        final aPriceMoney = Money(a.priceGainLossThbSatang);
-                        final aFxMoney = Money(a.fxGainLossThbSatang);
-                        final aBuyCostMoney = Money(a.totalBuyCostThbSatang);
-                        final isAssetProfit = a.realizedGainLossThbSatang >= 0;
-
-                        String netQtyStr;
-                        if (a.quantityBought > Decimal.zero && a.quantitySold > Decimal.zero) {
-                          netQtyStr = isThai
-                              ? 'ซื้อ ${a.quantityBought} | ขาย ${a.quantitySold}'
-                              : 'Buy ${a.quantityBought} | Sell ${a.quantitySold}';
-                        } else if (a.quantitySold > Decimal.zero) {
-                          netQtyStr = isThai ? 'ขาย ${a.quantitySold} หน่วย' : 'Sell ${a.quantitySold} units';
-                        } else {
-                          netQtyStr = isThai ? 'ซื้อ ${a.quantityBought} หน่วย' : 'Buy ${a.quantityBought} units';
-                        }
-
-                        return Theme(
-                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 6),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: ExpansionTile(
-                              tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                              childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                              dense: true,
-                              title: Row(
-                                children: [
-                                  Text(a.asset.symbol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '($netQtyStr)',
-                                    style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                  ),
-                                ],
-                              ),
-                              trailing: a.quantitySold > Decimal.zero
-                                  ? Text(
-                                      '${isAssetProfit ? '+' : ''}${aNetMoney.format(symbol: '฿')}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: isAssetProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
-                                      ),
-                                    )
-                                  : Text(
-                                      isThai ? 'ซื้อเข้า' : 'Bought',
-                                      style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                    ),
-                              children: [
-                                const Divider(height: 1),
-                                const SizedBox(height: 8),
-                                if (a.quantitySold > Decimal.zero) ...[
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(isThai ? 'ยอดขายรวม:' : 'Total Sales:', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                      Text(aSellPriceMoney.format(symbol: '฿'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(isThai ? 'เงินต้นที่ขาย:' : 'Cost Sold:', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                      Text(aCostMoney.format(symbol: '฿'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                          isThai
-                                              ? 'กำไรราคา: ${aPriceMoney.format(symbol: '฿')} • FX: ${aFxMoney.format(symbol: '฿')}'
-                                              : 'Price: ${aPriceMoney.format(symbol: '฿')} • FX: ${aFxMoney.format(symbol: '฿')}',
-                                          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                      if (a.feeThbSatang > 0)
-                                        Text(
-                                            isThai
-                                                ? 'ค่าธรรมเนียม: ${Money(a.feeThbSatang).format(symbol: '฿')}'
-                                                : 'Fee: ${Money(a.feeThbSatang).format(symbol: '฿')}',
-                                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                    ],
-                                  ),
-                                ],
-                                if (a.quantityBought > Decimal.zero) ...[
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(isThai ? 'เงินต้นที่ซื้อในปีนี้:' : 'Bought This Year:', style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                                      Text(aBuyCostMoney.format(symbol: '฿'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.secondary)),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                            ),
+                      const SizedBox(width: 6),
+                      ...allSummaries.map((y) {
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: _buildCompactPill(
+                            context,
+                            label: '${y.year}',
+                            isSelected: effectiveYear == y.year,
+                            activeColor: theme.colorScheme.primary,
+                            onTap: () => setState(() => _selectedRealizedYear = y.year),
                           ),
                         );
                       }),
                     ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              ...displayedSummaries.asMap().entries.map((entry) {
+                return Padding(
+                  padding: EdgeInsets.only(bottom: entry.key == displayedSummaries.length - 1 ? 0 : 18),
+                  child: _buildRealizedYearSection(
+                    context,
+                    entry.value,
+                    isThai: isThai,
+                    l10n: l10n,
+                    hairlineColor: hairlineColor,
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRealizedHeroCard(
+    BuildContext context, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required int? effectiveYear,
+    required int netSatang,
+    required int salesSatang,
+    required int costSoldSatang,
+    required int boughtSatang,
+    required int priceSatang,
+    required int fxSatang,
+    required int feeSatang,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final isProfit = netSatang >= 0;
+    final netColor = isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+    final priceColor = priceSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+    final fxColor = fxSatang >= 0 ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+
+    final heroBg = isProfit
+        ? (isDark ? const Color(0xFF1A2332) : const Color(0xFFF0FDF4))
+        : (isDark ? const Color(0xFF281C20) : const Color(0xFFFEF2F2));
+    final heroBorder = isProfit
+        ? (isDark ? const Color(0x2E34D399) : const Color(0xFFBBF7D0))
+        : (isDark ? const Color(0x2EF87171) : const Color(0xFFFECACA));
+
+    final titleText = effectiveYear == null
+        ? (l10n?.invRealizedCumulativeTitle ?? (isThai ? 'กำไร/ขาดทุนรับรู้สะสม' : 'Cumulative Realized P&L'))
+        : (isThai
+            ? 'ปีภาษี ค.ศ. $effectiveYear (พ.ศ. ${effectiveYear + 543})'
+            : 'Tax Year $effectiveYear');
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: heroBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: heroBorder, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  titleText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${isProfit ? '+' : ''}${Money(netSatang).format(symbol: '฿')}',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: netColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Divider(
+            height: 1,
+            thickness: 0.7,
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _CompactSummaryMetric(
+                  label: l10n?.invRealizedTotalSales ?? (isThai ? 'ยอดขายรวม' : 'Total Sales'),
+                  value: Money(salesSatang).format(symbol: '฿'),
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                  valueColor: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CompactSummaryMetric(
+                  label: l10n?.invRealizedCostSold ?? (isThai ? 'ต้นทุนที่ขาย' : 'Cost Sold'),
+                  value: Money(costSoldSatang).format(symbol: '฿'),
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                  valueColor: theme.colorScheme.onSurface,
+                ),
+              ),
+              if (boughtSatang > 0) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _CompactSummaryMetric(
+                    label: l10n?.invRealizedBoughtThisYear ?? (isThai ? 'ซื้อเพิ่ม' : 'Bought'),
+                    value: Money(boughtSatang).format(symbol: '฿'),
+                    labelColor: theme.colorScheme.onSurfaceVariant,
+                    valueColor: theme.colorScheme.secondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(
+              style: TextStyle(
+                fontSize: 11,
+                color: theme.colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              children: [
+                TextSpan(text: '${l10n?.invRealizedPricePnl ?? (isThai ? 'กำไรราคา' : 'Price P&L')}: '),
+                TextSpan(
+                  text: '${priceSatang >= 0 ? '+' : ''}${Money(priceSatang).format(symbol: '฿')}',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: priceColor),
+                ),
+                const TextSpan(text: '  ·  FX: '),
+                TextSpan(
+                  text: '${fxSatang >= 0 ? '+' : ''}${Money(fxSatang).format(symbol: '฿')}',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: fxColor),
+                ),
+                if (feeSatang > 0)
+                  TextSpan(
+                    text:
+                        '  ·  ${l10n?.invRealizedFee ?? (isThai ? 'ค่าธรรมเนียม' : 'Fee')}: ${Money(feeSatang).format(symbol: '฿')}',
+                  ),
+              ],
+            ),
+            softWrap: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRealizedYearSection(
+    BuildContext context,
+    RealizedGainLossYearSummary y, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required Color hairlineColor,
+  }) {
+    final theme = Theme.of(context);
+    final isProfit = y.totalRealizedGainLossThbSatang >= 0;
+    final netColor = isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+    final totalSalesLabel = l10n?.invRealizedTotalSales ?? (isThai ? 'ยอดขายรวม' : 'Total Sales');
+    final costSoldLabel = l10n?.invRealizedCostSold ?? (isThai ? 'ต้นทุนที่ขาย' : 'Cost Sold');
+    final boughtLabel = l10n?.invRealizedBoughtThisYear ?? (isThai ? 'ซื้อเพิ่ม' : 'Bought');
+    final priceLabel = l10n?.invRealizedPricePnl ?? (isThai ? 'กำไรราคา' : 'Price P&L');
+    final fxLabel = l10n?.invRealizedFxPnl ?? (isThai ? 'กำไร FX' : 'FX P&L');
+    final feeLabel = l10n?.invRealizedFee ?? (isThai ? 'ค่าธรรมเนียม' : 'Fee');
+
+    final subParts = <String>[
+      '$totalSalesLabel ${Money(y.totalSellPriceThbSatang).format(symbol: '฿')}',
+      '$costSoldLabel ${Money(y.totalCostThbSatang).format(symbol: '฿')}',
+      if (y.totalBuyCostThbSatang > 0) '$boughtLabel ${Money(y.totalBuyCostThbSatang).format(symbol: '฿')}',
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.calendar_today_rounded, size: 15, color: theme.colorScheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                isThai ? 'ปีภาษี ค.ศ. ${y.year} (พ.ศ. ${y.year + 543})' : 'Tax Year ${y.year}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: _buildMicroBadge(
+                  context,
+                  label: '${isProfit ? '+' : ''}${Money(y.totalRealizedGainLossThbSatang).format(symbol: '฿')}',
+                  color: netColor,
+                  strongBg: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subParts.join(' · '),
+          softWrap: true,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: theme.colorScheme.onSurfaceVariant,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Divider(height: 1, thickness: 0.7, color: hairlineColor),
+        ...y.assetSummaries.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final a = entry.value;
+          final isAssetProfit = a.realizedGainLossThbSatang >= 0;
+          final assetNetColor = isAssetProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+
+          String netQtyStr;
+          if (a.quantityBought > Decimal.zero && a.quantitySold > Decimal.zero) {
+            netQtyStr = isThai ? 'ซื้อ ${a.quantityBought} · ขาย ${a.quantitySold}' : 'Buy ${a.quantityBought} · Sell ${a.quantitySold}';
+          } else if (a.quantitySold > Decimal.zero) {
+            netQtyStr = isThai ? 'ขาย ${a.quantitySold} หน่วย' : 'Sell ${a.quantitySold} units';
+          } else {
+            netQtyStr = isThai ? 'ซื้อ ${a.quantityBought} หน่วย' : 'Buy ${a.quantityBought} units';
+          }
+
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Theme(
+                data: theme.copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  childrenPadding: const EdgeInsets.fromLTRB(46, 0, 8, 10),
+                  dense: true,
+                  leading: _buildCompactAssetIcon(theme, a.asset.icon, a.asset.symbol),
+                  title: Text(
+                    a.asset.symbol,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  subtitle: Text(
+                    netQtyStr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 130),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: a.quantitySold > Decimal.zero
+                          ? Text(
+                              '${isAssetProfit ? '+' : ''}${Money(a.realizedGainLossThbSatang).format(symbol: '฿')}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                                color: assetNetColor,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            )
+                          : Text(
+                              isThai ? 'ซื้อเข้า' : 'Bought',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                    ),
+                  ),
+                  children: [
+                    if (a.quantitySold > Decimal.zero) ...[
+                      _buildKeyValueRow(context, totalSalesLabel, Money(a.totalSellPriceThbSatang).format(symbol: '฿')),
+                      _buildKeyValueRow(context, costSoldLabel, Money(a.totalCostThbSatang).format(symbol: '฿')),
+                      _buildKeyValueRow(
+                        context,
+                        priceLabel,
+                        '${a.priceGainLossThbSatang >= 0 ? '+' : ''}${Money(a.priceGainLossThbSatang).format(symbol: '฿')}',
+                        valueColor: a.priceGainLossThbSatang >= 0
+                            ? AppTheme.incomeColor(context)
+                            : AppTheme.expenseColor(context),
+                      ),
+                      _buildKeyValueRow(
+                        context,
+                        fxLabel,
+                        '${a.fxGainLossThbSatang >= 0 ? '+' : ''}${Money(a.fxGainLossThbSatang).format(symbol: '฿')}',
+                        valueColor: a.fxGainLossThbSatang >= 0
+                            ? AppTheme.incomeColor(context)
+                            : AppTheme.expenseColor(context),
+                      ),
+                      if (a.feeThbSatang > 0)
+                        _buildKeyValueRow(context, feeLabel, Money(a.feeThbSatang).format(symbol: '฿')),
+                    ],
+                    if (a.quantityBought > Decimal.zero)
+                      _buildKeyValueRow(
+                        context,
+                        boughtLabel,
+                        Money(a.totalBuyCostThbSatang).format(symbol: '฿'),
+                        valueColor: theme.colorScheme.secondary,
+                      ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        ),
+                        icon: Icon(Icons.receipt_long_rounded, size: 15, color: theme.colorScheme.primary),
+                        label: Text(
+                          l10n?.invRealizedViewFifoLots ?? (isThai ? 'ดู Lot FIFO' : 'View FIFO Lots'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                        onPressed: () => LotInspectionScreen.show(context, a.asset),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            );
-          },
+              if (idx < y.assetSummaries.length - 1)
+                Divider(height: 1, indent: 48, thickness: 0.6, color: hairlineColor),
+            ],
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildTradeHistoryTab(
+    BuildContext context,
+    List<InvestmentTradeRecord> allTrades,
+    bool isThai,
+  ) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (allTrades.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.swap_horiz, size: 60, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(height: 12),
+              Text(
+                isThai ? 'ยังไม่มีประวัติการซื้อ-ขายสินทรัพย์' : 'No trade history yet',
+                style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(l10n?.invTradeRecordAction ?? (isThai ? 'บันทึก ซื้อ / ขาย' : 'Record Trade')),
+                onPressed: () async {
+                  final ok = await BuySellTradeDialog.show(context);
+                  if (ok == true && mounted) _refreshData();
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final totalCount = allTrades.length;
+    final buyCount = allTrades.where((t) => t.tradeType == 'buy').length;
+    final sellCount = allTrades.where((t) => t.tradeType == 'sell').length;
+    final query = _tradeSearchController.text.trim().toLowerCase();
+
+    final filteredTrades = allTrades.where((t) {
+      if (_tradeTypeFilter != 'all' && t.tradeType != _tradeTypeFilter) {
+        return false;
+      }
+      if (query.isNotEmpty) {
+        final sym = (t.asset?.symbol ?? '').toLowerCase();
+        final name = (t.asset?.name ?? '').toLowerCase();
+        final acc = (t.accountName ?? '').toLowerCase();
+        final note = (t.note ?? '').toLowerCase();
+        if (!sym.contains(query) && !name.contains(query) && !acc.contains(query) && !note.contains(query)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    final hairlineColor = theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
+
+    return RefreshIndicator(
+      onRefresh: () async => _refreshData(),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: Column(
+            children: [
+              // 1. Top Mode Switch (By Date vs By Asset) + Search + Add Trade
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 10, 4),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.45 : 0.65),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildSegmentedModeOption(
+                                  context,
+                                  label: l10n?.invTradeGroupByTime ?? (isThai ? 'ตามเวลา' : 'By Date'),
+                                  icon: Icons.schedule_rounded,
+                                  isSelected: !_groupTradesByAsset,
+                                  onTap: () => setState(() => _groupTradesByAsset = false),
+                                ),
+                                const SizedBox(width: 2),
+                                _buildSegmentedModeOption(
+                                  context,
+                                  label: l10n?.invTradeGroupByAsset ?? (isThai ? 'ตามสินทรัพย์' : 'By Asset'),
+                                  icon: Icons.layers_outlined,
+                                  isSelected: _groupTradesByAsset,
+                                  onTap: () => setState(() => _groupTradesByAsset = true),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _isTradeSearchExpanded ? Icons.close : Icons.search_rounded,
+                        size: 21,
+                        color: (_isTradeSearchExpanded || _tradeSearchController.text.isNotEmpty)
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      tooltip: isThai ? 'ค้นหา' : 'Search',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        setState(() {
+                          _isTradeSearchExpanded = !_isTradeSearchExpanded;
+                          if (!_isTradeSearchExpanded && _tradeSearchController.text.isNotEmpty) {
+                            _tradeSearchController.clear();
+                          }
+                        });
+                      },
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.add_circle_outline_rounded, size: 22, color: theme.colorScheme.primary),
+                      tooltip: l10n?.invTradeRecordAction ?? (isThai ? 'บันทึก ซื้อ / ขาย' : 'Record Trade'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () async {
+                        final ok = await BuySellTradeDialog.show(context);
+                        if (ok == true && mounted) _refreshData();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+              // 2. Type Filter Pills
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildCompactPill(
+                          context,
+                          label: '${l10n?.invTradeFilterAll ?? (isThai ? 'ทั้งหมด' : 'All')} ($totalCount)',
+                          isSelected: _tradeTypeFilter == 'all',
+                          activeColor: theme.colorScheme.primary,
+                          onTap: () => setState(() => _tradeTypeFilter = 'all'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildCompactPill(
+                          context,
+                          label: '${l10n?.invTradeFilterBuy ?? (isThai ? 'ซื้อ' : 'Buy')} ($buyCount)',
+                          isSelected: _tradeTypeFilter == 'buy',
+                          activeColor: AppTheme.incomeColor(context),
+                          onTap: () => setState(() => _tradeTypeFilter = 'buy'),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildCompactPill(
+                          context,
+                          label: '${l10n?.invTradeFilterSell ?? (isThai ? 'ขาย' : 'Sell')} ($sellCount)',
+                          isSelected: _tradeTypeFilter == 'sell',
+                          activeColor: theme.colorScheme.tertiary,
+                          onTap: () => setState(() => _tradeTypeFilter = 'sell'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // 3. Expandable Search Bar
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                child: (_isTradeSearchExpanded || _tradeSearchController.text.isNotEmpty)
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                        child: TextField(
+                          controller: _tradeSearchController,
+                          autofocus: _isTradeSearchExpanded,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: l10n?.invTradeSearchHint ??
+                                (isThai ? 'ค้นหาชื่อหุ้น หรือบัญชี...' : 'Search symbol, asset, or account...'),
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            suffixIcon: _tradeSearchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () {
+                                      setState(() => _tradeSearchController.clear());
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+
+              // 4. Trade List (By Date or By Asset)
+              Expanded(
+                child: filteredTrades.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(
+                            height: 220,
+                            child: Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.search_off_rounded, size: 48, color: theme.colorScheme.onSurfaceVariant),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    l10n?.invTradeNoMatch ??
+                                        (isThai ? 'ไม่พบรายการซื้อ-ขายที่ตรงกับเงื่อนไข' : 'No matching trade records'),
+                                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : _groupTradesByAsset
+                        ? _buildTradesGroupedByAssetList(
+                            context,
+                            filteredTrades,
+                            isThai: isThai,
+                            l10n: l10n,
+                            hairlineColor: hairlineColor,
+                          )
+                        : _buildTradesGroupedByMonthList(
+                            context,
+                            filteredTrades,
+                            isThai: isThai,
+                            l10n: l10n,
+                            hairlineColor: hairlineColor,
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSegmentedModeOption(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: isSelected ? theme.colorScheme.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTradesGroupedByMonthList(
+    BuildContext context,
+    List<InvestmentTradeRecord> trades, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required Color hairlineColor,
+  }) {
+    final theme = Theme.of(context);
+    final grouped = <DateTime, List<InvestmentTradeRecord>>{};
+    for (final t in trades) {
+      final local = t.tradeDate.toLocal();
+      final key = DateTime(local.year, local.month);
+      grouped.putIfAbsent(key, () => []).add(t);
+    }
+    final sortedMonths = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+    final monthFmt = DateFormat('MMMM yyyy', isThai ? 'th_TH' : 'en_US');
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      itemCount: sortedMonths.length,
+      itemBuilder: (context, mIdx) {
+        final monthKey = sortedMonths[mIdx];
+        final monthTrades = grouped[monthKey]!..sort((a, b) => b.tradeDate.compareTo(a.tradeDate));
+        final buySumSatang = monthTrades.where((t) => t.tradeType == 'buy').fold<int>(0, (s, t) => s + t.totalThbSatang);
+        final sellSumSatang = monthTrades.where((t) => t.tradeType == 'sell').fold<int>(0, (s, t) => s + t.totalThbSatang);
+
+        final countLabel = l10n?.invTradeCountLabel(monthTrades.length) ??
+            (isThai ? '${monthTrades.length} รายการ' : '${monthTrades.length} trades');
+
+        final summaryParts = <String>[];
+        if (buySumSatang > 0) {
+          summaryParts.add('${isThai ? 'ซื้อ' : 'Buy'} ${Money(buySumSatang).format(symbol: '฿')}');
+        }
+        if (sellSumSatang > 0) {
+          summaryParts.add('${isThai ? 'ขาย' : 'Sell'} ${Money(sellSumSatang).format(symbol: '฿')}');
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: mIdx == sortedMonths.length - 1 ? 0 : 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${monthFmt.format(monthKey)} · $countLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (summaryParts.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 185),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            summaryParts.join(' · '),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Divider(height: 1, thickness: 0.7, color: hairlineColor),
+              ...monthTrades.asMap().entries.map((entry) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildCompactTradeRow(
+                      context,
+                      entry.value,
+                      isThai: isThai,
+                      showAssetIdentity: true,
+                    ),
+                    if (entry.key < monthTrades.length - 1)
+                      Divider(height: 1, indent: 48, thickness: 0.6, color: hairlineColor),
+                  ],
+                );
+              }),
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildTradeHistoryTab(BuildContext context, InvestmentsDao invDao, bool isThai) {
-    return FutureBuilder<List<InvestmentTradeRecord>>(
-      future: invDao.getInvestmentTrades(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+  Widget _buildTradesGroupedByAssetList(
+    BuildContext context,
+    List<InvestmentTradeRecord> trades, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required Color hairlineColor,
+  }) {
+    final theme = Theme.of(context);
+    final grouped = <String, List<InvestmentTradeRecord>>{};
+    for (final t in trades) {
+      final key = t.asset?.id ?? '__unknown__';
+      grouped.putIfAbsent(key, () => []).add(t);
+    }
 
-        final trades = snapshot.data ?? [];
-        if (trades.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.swap_horiz, size: 64, color: Colors.grey.shade400),
-                const SizedBox(height: 12),
-                Text(isThai ? 'ยังไม่มีประวัติการซื้อ-ขายสินทรัพย์' : 'No trade history yet', style: const TextStyle(fontSize: 16, color: Colors.grey)),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: Text(isThai ? 'บันทึก ซื้อ / ขาย' : 'Record Trade'),
-                  onPressed: () async {
-                    final ok = await BuySellTradeDialog.show(context);
-                    if (ok == true && mounted) setState(() {});
-                  },
-                ),
-              ],
-            ),
-          );
-        }
+    final entries = grouped.entries.map((e) {
+      final list = List<InvestmentTradeRecord>.from(e.value)
+        ..sort((a, b) => b.tradeDate.compareTo(a.tradeDate));
+      return MapEntry(e.key, list);
+    }).toList()
+      ..sort((a, b) => b.value.first.tradeDate.compareTo(a.value.first.tradeDate));
 
-        final dateFormat = DateFormat('d MMM yyyy, HH:mm', isThai ? 'th_TH' : 'en_US');
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      itemCount: entries.length,
+      itemBuilder: (context, gIdx) {
+        final groupTrades = entries[gIdx].value;
+        final asset = groupTrades.first.asset;
+        final symbol = asset?.symbol ?? 'ASSET';
+        final buys = groupTrades.where((t) => t.tradeType == 'buy').length;
+        final sells = groupTrades.where((t) => t.tradeType == 'sell').length;
+        final boughtSatang = groupTrades.where((t) => t.tradeType == 'buy').fold<int>(0, (s, t) => s + t.totalThbSatang);
+        final realizedTrades = groupTrades.where((t) => t.tradeType == 'sell' && t.realizedGainLossThbSatang != null);
+        final hasRealized = realizedTrades.isNotEmpty;
+        final netRealizedSatang = realizedTrades.fold<int>(0, (s, t) => s + (t.realizedGainLossThbSatang ?? 0));
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: trades.length,
-          itemBuilder: (context, index) {
-            final trade = trades[index];
-            final isBuy = trade.tradeType == 'buy';
-            final symbol = trade.asset?.symbol ?? 'ASSET';
-            final totalMoney = Money(trade.totalThbSatang);
-            final feeMoney = Money(trade.feeThbSatang);
-            final hasRealizedPnl = !isBuy && trade.realizedGainLossThbSatang != null;
-            final isRealizedProfit = (trade.realizedGainLossThbSatang ?? 0) >= 0;
+        final countParts = <String>[
+          if (buys > 0) '${isThai ? 'ซื้อ' : 'Buy'} $buys',
+          if (sells > 0) '${isThai ? 'ขาย' : 'Sell'} $sells',
+        ];
+        final realizedColor = netRealizedSatang >= 0
+            ? AppTheme.incomeColor(context)
+            : AppTheme.expenseColor(context);
 
-            final buyBadgeColor = AppTheme.incomeColor(context);
-            final sellBadgeColor = Theme.of(context).colorScheme.tertiary;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? const Color(0x22FFFFFF)
-                      : const Color(0xFFE2E8F0),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                initiallyExpanded: gIdx == 0,
+                tilePadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                childrenPadding: EdgeInsets.zero,
+                dense: true,
+                leading: _buildCompactAssetIcon(theme, asset?.icon, symbol),
+                title: Row(
                   children: [
-                    // Row 1: Type Badge, Symbol, and Net Amount (Single clear display)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: (isBuy ? buyBadgeColor : sellBadgeColor).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                isBuy ? (isThai ? 'ซื้อ' : 'BUY') : (isThai ? 'ขาย' : 'SELL'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: isBuy ? buyBadgeColor : sellBadgeColor,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(symbol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                            if (trade.asset?.currencyCode != null && trade.asset!.currencyCode != 'THB') ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  trade.asset!.currencyCode,
-                                  style: TextStyle(fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              ),
-                            ],
-                          ],
+                    Flexible(
+                      child: Text(
+                        symbol,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: theme.colorScheme.onSurface,
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              isBuy ? '-${totalMoney.format(symbol: '฿')}' : '+${totalMoney.format(symbol: '฿')}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: isBuy
-                                    ? Theme.of(context).colorScheme.primary
-                                    : AppTheme.incomeColor(context),
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
-                              tooltip: isThai ? 'ลบรายการนี้' : 'Delete this trade',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(),
-                              onPressed: () => _confirmDeleteTrade(trade),
-                            ),
-                          ],
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-
-                    // Row 2: Date & Account
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          dateFormat.format(trade.tradeDate),
-                          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                        ),
-                        if (trade.accountName != null)
-                          Text(
-                            trade.accountName!,
-                            style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    const SizedBox(height: 8),
-
-                    // Row 3: Quantity & Price
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Builder(
-                          builder: (context) {
-                            final currSym = trade.currencyCode == 'THB' ? '฿' : '\$';
-                            String priceText;
-                            if (trade.pricePerUnitOriginal != null) {
-                              priceText = '$currSym${trade.pricePerUnitOriginal}';
-                            } else {
-                              priceText = Money(trade.priceOriginalSatang).format(symbol: currSym);
-                            }
-                            return Text(
-                              '${trade.quantity} ${isThai ? "หน่วย" : "units"} @ $priceText',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                            );
-                          },
-                        ),
-                        if (hasRealizedPnl)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: (isRealizedProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context)).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              '${isRealizedProfit ? (isThai ? 'กำไร: +' : 'Profit: +') : (isThai ? 'ขาดทุน: ' : 'Loss: ')}${Money(trade.realizedGainLossThbSatang!).format(symbol: '฿')}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isRealizedProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-
-                    // Additional Details (FX Rate, Fee, FIFO Lot inspection)
-                    if (trade.currencyCode != 'THB' || trade.feeThbSatang > 0 || trade.costThbSatang != null || trade.asset != null) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              if (trade.currencyCode != 'THB')
-                                Text(
-                                  '${isThai ? "เรต" : "Rate"}: ${trade.fxRate}',
-                                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              if (trade.currencyCode != 'THB' && trade.feeThbSatang > 0)
-                                Text(
-                                  '  •  ',
-                                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                              if (trade.feeThbSatang > 0)
-                                Text(
-                                  '${isThai ? "ค่าธรรมเนียม" : "Fee"}: ${feeMoney.format(symbol: '฿')}',
-                                  style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                                ),
-                            ],
-                          ),
-                          if (trade.asset != null)
-                            InkWell(
-                              onTap: () => LotInspectionScreen.show(context, trade.asset!),
-                              borderRadius: BorderRadius.circular(4),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.receipt_long, size: 13, color: Theme.of(context).colorScheme.primary),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      isThai ? 'Lot FIFO' : 'FIFO Lots',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: Theme.of(context).colorScheme.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
+                    if (asset?.currencyCode != null && asset!.currencyCode != 'THB') ...[
+                      const SizedBox(width: 6),
+                      _buildMicroBadge(
+                        context,
+                        label: asset.currencyCode,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ],
                   ],
                 ),
+                subtitle: Text(
+                  countParts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                ),
+                trailing: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 135),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: hasRealized
+                        ? Text(
+                            '${netRealizedSatang >= 0 ? '+' : ''}${Money(netRealizedSatang).format(symbol: '฿')}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13.5,
+                              color: realizedColor,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          )
+                        : Text(
+                            Money(boughtSatang).format(symbol: '฿'),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: theme.colorScheme.onSurface,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                  ),
+                ),
+                children: [
+                  if (asset != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(48, 0, 4, 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              asset.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            ),
+                            icon: Icon(Icons.receipt_long_rounded, size: 14, color: theme.colorScheme.primary),
+                            label: Text(
+                              l10n?.invRealizedViewFifoLots ?? (isThai ? 'ดู Lot FIFO' : 'View FIFO Lots'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            onPressed: () => LotInspectionScreen.show(context, asset),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ...groupTrades.asMap().entries.map((entry) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(left: 10),
+                          child: _buildCompactTradeRow(
+                            context,
+                            entry.value,
+                            isThai: isThai,
+                            showAssetIdentity: false,
+                          ),
+                        ),
+                        if (entry.key < groupTrades.length - 1)
+                          Divider(height: 1, indent: 52, thickness: 0.6, color: hairlineColor),
+                      ],
+                    );
+                  }),
+                ],
               ),
-            );
-          },
+            ),
+            if (gIdx < entries.length - 1)
+              Divider(height: 1, thickness: 0.7, color: hairlineColor),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactTradeRow(
+    BuildContext context,
+    InvestmentTradeRecord trade, {
+    required bool isThai,
+    required bool showAssetIdentity,
+  }) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isBuy = trade.tradeType == 'buy';
+    final symbol = trade.asset?.symbol ?? 'ASSET';
+    final buyColor = AppTheme.incomeColor(context);
+    final sellColor = theme.colorScheme.tertiary;
+    final badgeColor = isBuy ? buyColor : sellColor;
+    final hasRealizedPnl = !isBuy && trade.realizedGainLossThbSatang != null;
+    final isRealizedProfit = (trade.realizedGainLossThbSatang ?? 0) >= 0;
+    final pnlColor = isRealizedProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
+
+    final currSym = trade.currencyCode == 'THB' ? '฿' : (trade.currencyCode == 'USD' ? '\$' : '${trade.currencyCode} ');
+    final priceText = trade.pricePerUnitOriginal != null
+        ? '$currSym${trade.pricePerUnitOriginal}'
+        : Money(trade.priceOriginalSatang).format(symbol: currSym);
+
+    final shortDate = showAssetIdentity
+        ? DateFormat('d MMM · HH:mm', isThai ? 'th_TH' : 'en_US').format(trade.tradeDate.toLocal())
+        : DateFormat('d MMM yyyy · HH:mm', isThai ? 'th_TH' : 'en_US').format(trade.tradeDate.toLocal());
+
+    final subtitleParts = <String>[
+      '${trade.quantity} ${isThai ? 'หน่วย' : 'units'} @ $priceText',
+      if (showAssetIdentity) shortDate,
+      if (trade.accountName != null && trade.accountName!.trim().isNotEmpty) trade.accountName!,
+    ];
+
+    final microBadges = <Widget>[];
+    if (hasRealizedPnl) {
+      final val = trade.realizedGainLossThbSatang!;
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label:
+              '${isRealizedProfit ? (isThai ? 'กำไร +' : 'Profit +') : (isThai ? 'ขาดทุน ' : 'Loss ')}${Money(val).format(symbol: '฿')}',
+          color: pnlColor,
+          strongBg: true,
+        ),
+      );
+    }
+    if (trade.currencyCode != 'THB') {
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label: '${isThai ? 'เรต' : 'Rate'} ${trade.fxRate}',
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    if (trade.feeThbSatang > 0) {
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label: '${l10n?.invRealizedFee ?? (isThai ? 'ค่าธรรมเนียม' : 'Fee')} ${Money(trade.feeThbSatang).format(symbol: '฿')}',
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    final leadingWidget = showAssetIdentity
+        ? _buildCompactAssetIcon(theme, trade.asset?.icon, symbol)
+        : Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              isBuy ? Icons.south_west_rounded : Icons.north_east_rounded,
+              size: 16,
+              color: badgeColor,
+            ),
+          );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _showTradeActionSheet(context, trade, isThai),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              leadingWidget,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            showAssetIdentity ? symbol : shortDate,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: showAssetIdentity ? 14 : 13,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildMicroBadge(
+                          context,
+                          label: isBuy
+                              ? (l10n?.invTradeFilterBuy ?? (isThai ? 'ซื้อ' : 'Buy'))
+                              : (l10n?.invTradeFilterSell ?? (isThai ? 'ขาย' : 'Sell')),
+                          color: badgeColor,
+                          strongBg: true,
+                        ),
+                        if (showAssetIdentity &&
+                            trade.asset?.currencyCode != null &&
+                            trade.asset!.currencyCode != 'THB') ...[
+                          const SizedBox(width: 4),
+                          _buildMicroBadge(
+                            context,
+                            label: trade.asset!.currencyCode,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitleParts.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (microBadges.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: microBadges,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    isBuy ? '-${Money(trade.totalThbSatang).format(symbol: '฿')}' : '+${Money(trade.totalThbSatang).format(symbol: '฿')}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      color: isBuy ? theme.colorScheme.primary : AppTheme.incomeColor(context),
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showTradeActionSheet(
+    BuildContext context,
+    InvestmentTradeRecord trade,
+    bool isThai,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final isBuy = trade.tradeType == 'buy';
+    final symbol = trade.asset?.symbol ?? 'ASSET';
+    final fullDate = DateFormat('d MMM yyyy, HH:mm', isThai ? 'th_TH' : 'en_US').format(trade.tradeDate.toLocal());
+    final currSym = trade.currencyCode == 'THB' ? '฿' : (trade.currencyCode == 'USD' ? '\$' : '${trade.currencyCode} ');
+    final priceText = trade.pricePerUnitOriginal != null
+        ? '$currSym${trade.pricePerUnitOriginal}'
+        : Money(trade.priceOriginalSatang).format(symbol: currSym);
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (sheetCtx) {
+        final sheetTheme = Theme.of(sheetCtx);
+        final maxSheetHeight = MediaQuery.sizeOf(sheetCtx).height * 0.78;
+        final badgeColor = isBuy ? AppTheme.incomeColor(sheetCtx) : sheetTheme.colorScheme.tertiary;
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      _buildCompactAssetIcon(sheetTheme, trade.asset?.icon, symbol),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    symbol,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _buildMicroBadge(
+                                  sheetCtx,
+                                  label: isBuy
+                                      ? (l10n?.invTradeFilterBuy ?? (isThai ? 'ซื้อ' : 'Buy'))
+                                      : (l10n?.invTradeFilterSell ?? (isThai ? 'ขาย' : 'Sell')),
+                                  color: badgeColor,
+                                  strongBg: true,
+                                ),
+                              ],
+                            ),
+                            Text(
+                              fullDate,
+                              style: TextStyle(fontSize: 12, color: sheetTheme.colorScheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        isBuy
+                            ? '-${Money(trade.totalThbSatang).format(symbol: '฿')}'
+                            : '+${Money(trade.totalThbSatang).format(symbol: '฿')}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: isBuy ? sheetTheme.colorScheme.primary : AppTheme.incomeColor(sheetCtx),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: sheetTheme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildKeyValueRow(
+                          sheetCtx,
+                          isThai ? 'จำนวนและราคา' : 'Quantity @ Price',
+                          '${trade.quantity} @ $priceText',
+                        ),
+                        if (trade.accountName != null && trade.accountName!.isNotEmpty)
+                          _buildKeyValueRow(sheetCtx, isThai ? 'บัญชี' : 'Account', trade.accountName!),
+                        if (trade.currencyCode != 'THB')
+                          _buildKeyValueRow(sheetCtx, isThai ? 'อัตราแลกเปลี่ยน' : 'FX Rate', '${trade.fxRate}'),
+                        if (trade.feeThbSatang > 0)
+                          _buildKeyValueRow(
+                            sheetCtx,
+                            l10n?.invRealizedFee ?? (isThai ? 'ค่าธรรมเนียม' : 'Fee'),
+                            Money(trade.feeThbSatang).format(symbol: '฿'),
+                          ),
+                        if (!isBuy && trade.realizedGainLossThbSatang != null)
+                          _buildKeyValueRow(
+                            sheetCtx,
+                            l10n?.realizedPnl ?? (isThai ? 'กำไร/ขาดทุน' : 'Realized P&L'),
+                            '${trade.realizedGainLossThbSatang! >= 0 ? '+' : ''}${Money(trade.realizedGainLossThbSatang!).format(symbol: '฿')}',
+                            valueColor: trade.realizedGainLossThbSatang! >= 0
+                                ? AppTheme.incomeColor(sheetCtx)
+                                : AppTheme.expenseColor(sheetCtx),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (trade.asset != null)
+                    ListTile(
+                      visualDensity: VisualDensity.compact,
+                      leading: Icon(Icons.receipt_long_rounded, color: sheetTheme.colorScheme.primary),
+                      title: Text(
+                        isThai ? 'ตรวจสอบ Lot และประวัติการตัดขาย (FIFO)' : 'Inspect Lots & FIFO history',
+                      ),
+                      onTap: () {
+                        Navigator.pop(sheetCtx);
+                        LotInspectionScreen.show(context, trade.asset!);
+                      },
+                    ),
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(Icons.delete_outline, color: Colors.red),
+                    title: Text(
+                      l10n?.invTradeDeleteAction ?? (isThai ? 'ลบรายการนี้' : 'Delete Trade'),
+                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _confirmDeleteTrade(trade);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
         );
       },
     );

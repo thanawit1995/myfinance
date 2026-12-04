@@ -1416,4 +1416,67 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get budgetEditLimitTooltip => 'แก้ไขงบ';
+
+  @override
+  String get invRealizedAllYears => 'ทุกปี';
+
+  @override
+  String get invRealizedCumulativeTitle => 'กำไร/ขาดทุนรับรู้สะสม';
+
+  @override
+  String get invRealizedTotalSales => 'ยอดขายรวม';
+
+  @override
+  String get invRealizedCostSold => 'ต้นทุนที่ขาย';
+
+  @override
+  String get invRealizedBoughtThisYear => 'ซื้อเพิ่ม';
+
+  @override
+  String get invRealizedPricePnl => 'กำไรราคา';
+
+  @override
+  String get invRealizedFxPnl => 'กำไร FX';
+
+  @override
+  String get invRealizedFee => 'ค่าธรรมเนียม';
+
+  @override
+  String get invRealizedViewFifoLots => 'ดู Lot FIFO';
+
+  @override
+  String get invRealizedEmpty =>
+      'ยังไม่มีประวัติกำไร/ขาดทุนที่รับรู้แล้ว (ยังไม่มีการขายสินทรัพย์)';
+
+  @override
+  String get invTradeGroupByTime => 'ตามเวลา';
+
+  @override
+  String get invTradeGroupByAsset => 'ตามสินทรัพย์';
+
+  @override
+  String get invTradeFilterAll => 'ทั้งหมด';
+
+  @override
+  String get invTradeFilterBuy => 'ซื้อ';
+
+  @override
+  String get invTradeFilterSell => 'ขาย';
+
+  @override
+  String get invTradeSearchHint => 'ค้นหาชื่อหุ้น หรือบัญชี...';
+
+  @override
+  String get invTradeNoMatch => 'ไม่พบรายการซื้อ-ขายที่ตรงกับเงื่อนไข';
+
+  @override
+  String get invTradeRecordAction => 'บันทึก ซื้อ / ขาย';
+
+  @override
+  String get invTradeDeleteAction => 'ลบรายการนี้';
+
+  @override
+  String invTradeCountLabel(int count) {
+    return '$count รายการ';
+  }
 }

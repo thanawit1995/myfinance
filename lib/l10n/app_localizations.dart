@@ -1501,6 +1501,390 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'บันทึกเงินปันผล / ดอกเบี้ย'**
   String get recordDividendInterest;
+
+  /// No description provided for @summaryTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สรุปภาพรวม'**
+  String get summaryTitle;
+
+  /// No description provided for @summaryHeaderVault.
+  ///
+  /// In th, this message translates to:
+  /// **'FINANCIAL SUMMARY'**
+  String get summaryHeaderVault;
+
+  /// No description provided for @summaryFinancialOverview.
+  ///
+  /// In th, this message translates to:
+  /// **'สรุปภาพรวมการเงิน'**
+  String get summaryFinancialOverview;
+
+  /// No description provided for @summaryRefresh.
+  ///
+  /// In th, this message translates to:
+  /// **'รีเฟรช'**
+  String get summaryRefresh;
+
+  /// No description provided for @summaryToggleComparison.
+  ///
+  /// In th, this message translates to:
+  /// **'ตารางเปรียบเทียบช่วงเวลา'**
+  String get summaryToggleComparison;
+
+  /// No description provided for @summaryGranularityDay.
+  ///
+  /// In th, this message translates to:
+  /// **'รายวัน'**
+  String get summaryGranularityDay;
+
+  /// No description provided for @summaryGranularityWeek.
+  ///
+  /// In th, this message translates to:
+  /// **'สัปดาห์'**
+  String get summaryGranularityWeek;
+
+  /// No description provided for @summaryGranularityMonth.
+  ///
+  /// In th, this message translates to:
+  /// **'เดือน'**
+  String get summaryGranularityMonth;
+
+  /// No description provided for @summaryGranularityQuarter.
+  ///
+  /// In th, this message translates to:
+  /// **'ไตรมาส'**
+  String get summaryGranularityQuarter;
+
+  /// No description provided for @summaryGranularityYear.
+  ///
+  /// In th, this message translates to:
+  /// **'ปี'**
+  String get summaryGranularityYear;
+
+  /// No description provided for @summaryGranularityAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งหมด'**
+  String get summaryGranularityAll;
+
+  /// No description provided for @summaryGranularityCustom.
+  ///
+  /// In th, this message translates to:
+  /// **'กำหนดเอง'**
+  String get summaryGranularityCustom;
+
+  /// No description provided for @summaryJumpCurrent.
+  ///
+  /// In th, this message translates to:
+  /// **'ช่วงนี้'**
+  String get summaryJumpCurrent;
+
+  /// No description provided for @summaryWorkPeriod.
+  ///
+  /// In th, this message translates to:
+  /// **'ตามรอบงาน'**
+  String get summaryWorkPeriod;
+
+  /// No description provided for @summaryCashBasis.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินเข้าจริง'**
+  String get summaryCashBasis;
+
+  /// No description provided for @summaryAllTime.
+  ///
+  /// In th, this message translates to:
+  /// **'ข้อมูลทั้งหมด (All Time)'**
+  String get summaryAllTime;
+
+  /// No description provided for @summaryYearPrefix.
+  ///
+  /// In th, this message translates to:
+  /// **'ปี {year}'**
+  String summaryYearPrefix(int year);
+
+  /// No description provided for @summarySavingsRate.
+  ///
+  /// In th, this message translates to:
+  /// **'ออมได้ {percent}%'**
+  String summarySavingsRate(String percent);
+
+  /// No description provided for @summaryDeficitRate.
+  ///
+  /// In th, this message translates to:
+  /// **'เกินรายรับ {percent}%'**
+  String summaryDeficitRate(String percent);
+
+  /// No description provided for @summarySavingsShort.
+  ///
+  /// In th, this message translates to:
+  /// **'ออมได้'**
+  String get summarySavingsShort;
+
+  /// No description provided for @summaryDeficitShort.
+  ///
+  /// In th, this message translates to:
+  /// **'เกินรับ'**
+  String get summaryDeficitShort;
+
+  /// No description provided for @summaryIncome.
+  ///
+  /// In th, this message translates to:
+  /// **'รายรับ'**
+  String get summaryIncome;
+
+  /// No description provided for @summaryExpense.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่าย'**
+  String get summaryExpense;
+
+  /// No description provided for @summaryInvestment.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินลงทุน'**
+  String get summaryInvestment;
+
+  /// No description provided for @summaryNetSavings.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินออมสุทธิ'**
+  String get summaryNetSavings;
+
+  /// No description provided for @summaryRemainingCash.
+  ///
+  /// In th, this message translates to:
+  /// **'คงเหลือหลังลงทุน'**
+  String get summaryRemainingCash;
+
+  /// No description provided for @summaryAccruedBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'+ค้างรับ {amount}'**
+  String summaryAccruedBadge(String amount);
+
+  /// No description provided for @summaryVsPrevious.
+  ///
+  /// In th, this message translates to:
+  /// **'เทียบช่วงก่อน'**
+  String get summaryVsPrevious;
+
+  /// No description provided for @summaryCompareTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เปรียบเทียบช่วงเวลา'**
+  String get summaryCompareTitle;
+
+  /// No description provided for @summaryCompareTapHint.
+  ///
+  /// In th, this message translates to:
+  /// **'แตะเพื่อเปิดตารางเทียบ'**
+  String get summaryCompareTapHint;
+
+  /// No description provided for @summaryCompareJumpHint.
+  ///
+  /// In th, this message translates to:
+  /// **'แตะแถวใดก็ได้เพื่อดูรายละเอียดช่วงนั้น'**
+  String get summaryCompareJumpHint;
+
+  /// No description provided for @summaryPreset3M.
+  ///
+  /// In th, this message translates to:
+  /// **'3 เดือน'**
+  String get summaryPreset3M;
+
+  /// No description provided for @summaryPreset6M.
+  ///
+  /// In th, this message translates to:
+  /// **'6 เดือน'**
+  String get summaryPreset6M;
+
+  /// No description provided for @summaryPreset12M.
+  ///
+  /// In th, this message translates to:
+  /// **'12 เดือน'**
+  String get summaryPreset12M;
+
+  /// No description provided for @summaryPresetYoY.
+  ///
+  /// In th, this message translates to:
+  /// **'เทียบปีก่อน'**
+  String get summaryPresetYoY;
+
+  /// No description provided for @summaryPresetDays.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} วัน'**
+  String summaryPresetDays(int count);
+
+  /// No description provided for @summaryPresetWeeks.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} สัปดาห์'**
+  String summaryPresetWeeks(int count);
+
+  /// No description provided for @summaryPresetQuarters.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} ไตรมาส'**
+  String summaryPresetQuarters(int count);
+
+  /// No description provided for @summaryPresetYears.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} ปี'**
+  String summaryPresetYears(int count);
+
+  /// No description provided for @summaryPresetCustomCompare.
+  ///
+  /// In th, this message translates to:
+  /// **'เทียบช่วงก่อน & ปีก่อน'**
+  String get summaryPresetCustomCompare;
+
+  /// No description provided for @summaryFormatCompact.
+  ///
+  /// In th, this message translates to:
+  /// **'ย่อ'**
+  String get summaryFormatCompact;
+
+  /// No description provided for @summaryFormatFull.
+  ///
+  /// In th, this message translates to:
+  /// **'เต็ม'**
+  String get summaryFormatFull;
+
+  /// No description provided for @summaryColPeriod.
+  ///
+  /// In th, this message translates to:
+  /// **'ช่วงเวลา'**
+  String get summaryColPeriod;
+
+  /// No description provided for @summaryColSavingsRate.
+  ///
+  /// In th, this message translates to:
+  /// **'ออม%'**
+  String get summaryColSavingsRate;
+
+  /// No description provided for @summaryRowAverage.
+  ///
+  /// In th, this message translates to:
+  /// **'เฉลี่ย'**
+  String get summaryRowAverage;
+
+  /// No description provided for @summaryRowTotal.
+  ///
+  /// In th, this message translates to:
+  /// **'รวม'**
+  String get summaryRowTotal;
+
+  /// No description provided for @summaryInvestmentSection.
+  ///
+  /// In th, this message translates to:
+  /// **'กิจกรรมและผลผลิตการลงทุน'**
+  String get summaryInvestmentSection;
+
+  /// No description provided for @summaryInvestmentEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'กิจกรรมลงทุน: ไม่มีรายการในช่วงนี้'**
+  String get summaryInvestmentEmpty;
+
+  /// No description provided for @summaryDividendsInterest.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล & ดอกเบี้ย'**
+  String get summaryDividendsInterest;
+
+  /// No description provided for @summaryDividendShort.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล'**
+  String get summaryDividendShort;
+
+  /// No description provided for @summaryInterestShort.
+  ///
+  /// In th, this message translates to:
+  /// **'ดอกเบี้ย'**
+  String get summaryInterestShort;
+
+  /// No description provided for @summaryRealizedGain.
+  ///
+  /// In th, this message translates to:
+  /// **'กำไรขายที่รับรู้'**
+  String get summaryRealizedGain;
+
+  /// No description provided for @summaryRealizedTaxNote.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่รวมภาษีทั่วไป'**
+  String get summaryRealizedTaxNote;
+
+  /// No description provided for @summaryCapitalBuy.
+  ///
+  /// In th, this message translates to:
+  /// **'ซื้อเพิ่ม'**
+  String get summaryCapitalBuy;
+
+  /// No description provided for @summaryCapitalSell.
+  ///
+  /// In th, this message translates to:
+  /// **'ขายคืน'**
+  String get summaryCapitalSell;
+
+  /// No description provided for @summaryCapitalNet.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินสดสุทธิ'**
+  String get summaryCapitalNet;
+
+  /// No description provided for @summarySpendingTrend.
+  ///
+  /// In th, this message translates to:
+  /// **'แนวโน้มรายจ่ายสะสมในเดือน'**
+  String get summarySpendingTrend;
+
+  /// No description provided for @summaryExpenseByCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่ายแยกตามหมวดหมู่'**
+  String get summaryExpenseByCategory;
+
+  /// No description provided for @summaryIncomeByCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'รายรับแยกตามหมวดหมู่'**
+  String get summaryIncomeByCategory;
+
+  /// No description provided for @summaryNoTransactions.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มีรายการในหมวดหมู่นี้'**
+  String get summaryNoTransactions;
+
+  /// No description provided for @summaryUncategorized.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่ระบุหมวดหมู่'**
+  String get summaryUncategorized;
+
+  /// No description provided for @summaryCompareEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีข้อมูลสำหรับเปรียบเทียบ'**
+  String get summaryCompareEmpty;
+
+  /// No description provided for @summaryQuickExpenseDelta.
+  ///
+  /// In th, this message translates to:
+  /// **'จ่าย {delta}%'**
+  String summaryQuickExpenseDelta(String delta);
+
+  /// No description provided for @summaryQuickSavingsDelta.
+  ///
+  /// In th, this message translates to:
+  /// **'ออม {delta}%'**
+  String summaryQuickSavingsDelta(String delta);
 }
 
 class _AppLocalizationsDelegate

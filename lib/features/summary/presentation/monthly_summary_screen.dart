@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,79 +7,12 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/category_color_helper.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
+import '../domain/summary_report_engine.dart';
+import 'widgets/period_comparison_panel.dart';
 
-enum ReportGranularity {
-  daily,
-  weekly,
-  monthly,
-  quarterly,
-  yearly,
-  all,
-  custom,
-}
-
-class _CategoryBreakdownItem {
-  final String categoryId;
-  final String name;
-  final String icon;
-  final int totalSatang;
-  final double percentage;
-
-  const _CategoryBreakdownItem({
-    required this.categoryId,
-    required this.name,
-    required this.icon,
-    required this.totalSatang,
-    required this.percentage,
-  });
-}
-
-class _PeriodReportData {
-  final DateTime startDate;
-  final DateTime endDate;
-  final int incomeSatang; // Living / Operating Income
-  final int livingIncomeSatang;
-  final int accruedIncomeSatang;
-  final int expenseSatang;
-  final int investmentSatang;
-  final int assetSaleProceedsSatang;
-  final int assetYieldSatang;
-  final int dividendSatang;
-  final int interestSatang;
-  final int realizedGainLossSatang;
-  final int netInvestmentFlowSatang;
-  final int savingsSatang;
-  final double savingsRatePercent;
-  final int? savingsMoMPercent;
-  final Map<int, double> cumulativeExpensesByDay;
-  final int daysInMonth;
-  final List<_CategoryBreakdownItem> expenseCategories;
-  final List<_CategoryBreakdownItem> incomeCategories;
-
-  const _PeriodReportData({
-    required this.startDate,
-    required this.endDate,
-    required this.incomeSatang,
-    required this.livingIncomeSatang,
-    required this.accruedIncomeSatang,
-    required this.expenseSatang,
-    this.investmentSatang = 0,
-    this.assetSaleProceedsSatang = 0,
-    this.assetYieldSatang = 0,
-    this.dividendSatang = 0,
-    this.interestSatang = 0,
-    this.realizedGainLossSatang = 0,
-    this.netInvestmentFlowSatang = 0,
-    required this.savingsSatang,
-    required this.savingsRatePercent,
-    required this.savingsMoMPercent,
-    required this.cumulativeExpensesByDay,
-    required this.daysInMonth,
-    required this.expenseCategories,
-    required this.incomeCategories,
-  });
-}
+export '../domain/summary_report_engine.dart' show ReportGranularity;
 
 class MonthlySummaryScreen extends ConsumerStatefulWidget {
   final DateTime? initialMonth;
@@ -94,12 +26,25 @@ class MonthlySummaryScreen extends ConsumerStatefulWidget {
 class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
   ReportGranularity _granularity = ReportGranularity.monthly;
   late DateTime _cursorDate;
+  late DateTime _initialAnchorDate;
   DateTimeRange? _customRange;
   bool _showIncomeCategories = false;
   bool _isCashBasis = false; // เกณฑ์รอบงาน (false) vs เกณฑ์เงินเข้าจริง (true)
+
+  // Collapsible Quick Period Comparison Table (hidden by default)
+  bool _isComparisonExpanded = false;
+  ComparisonPreset _comparisonPreset = ComparisonPreset.last6;
+  PeriodComparisonTableData? _comparisonData;
+  String? _comparisonLoadedKey;
+  bool _isLoadingComparison = false;
+
   static const int _basePageIndex = 1000;
   late final PageController _pageController;
-  late final DateTime _initialAnchorDate;
+
+  // Cache report futures per page key so UI toggles (e.g. comparison panel / category tab) never flicker
+  final Map<String, Future<PeriodReportData>> _reportFutureCache = {};
+  final Map<String, PeriodReportData> _lastLoadedReportCache = {};
+  int? _lastObservedTxVersion;
 
   @override
   void initState() {
@@ -118,467 +63,295 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
 
   DateTime _calculateDateForPageIndex(int index) {
     final offset = index - _basePageIndex;
-    switch (_granularity) {
-      case ReportGranularity.daily:
-        return _initialAnchorDate.add(Duration(days: offset));
-      case ReportGranularity.weekly:
-        return _initialAnchorDate.add(Duration(days: offset * 7));
-      case ReportGranularity.monthly:
-        return DateTime(_initialAnchorDate.year, _initialAnchorDate.month + offset, 1);
-      case ReportGranularity.quarterly:
-        return DateTime(_initialAnchorDate.year, _initialAnchorDate.month + (offset * 3), 1);
-      case ReportGranularity.yearly:
-        return DateTime(_initialAnchorDate.year + offset, 1, 1);
-      case ReportGranularity.all:
-      case ReportGranularity.custom:
-        return _initialAnchorDate;
-    }
+    return SummaryReportEngine.stepDate(_granularity, _initialAnchorDate, offset);
   }
 
   void _previousPeriod() {
-    if (_granularity == ReportGranularity.all || _granularity == ReportGranularity.custom) return;
+    if (_granularity == ReportGranularity.all || _granularity == ReportGranularity.custom) {
+      return;
+    }
+    if (!_pageController.hasClients) return;
     _pageController.previousPage(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
     );
   }
 
   void _nextPeriod() {
-    if (_granularity == ReportGranularity.all || _granularity == ReportGranularity.custom) return;
+    if (_granularity == ReportGranularity.all || _granularity == ReportGranularity.custom) {
+      return;
+    }
+    if (!_pageController.hasClients) return;
     _pageController.nextPage(
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
     );
   }
 
-  ({DateTime start, DateTime end}) _computeDateRange({DateTime? targetDate}) {
-    final d = targetDate ?? _cursorDate;
-    switch (_granularity) {
-      case ReportGranularity.daily:
-        final s = DateTime(d.year, d.month, d.day, 0, 0, 0);
-        final e = DateTime(d.year, d.month, d.day, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.weekly:
-        final weekday = d.weekday; // 1 = Monday, 7 = Sunday
-        final monday = d.subtract(Duration(days: weekday - 1));
-        final s = DateTime(monday.year, monday.month, monday.day, 0, 0, 0);
-        final sunday = monday.add(const Duration(days: 6));
-        final e = DateTime(sunday.year, sunday.month, sunday.day, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.monthly:
-        final s = DateTime(d.year, d.month, 1, 0, 0, 0);
-        final days = DateTime(d.year, d.month + 1, 0).day;
-        final e = DateTime(d.year, d.month, days, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.quarterly:
-        final q = ((d.month - 1) ~/ 3) + 1; // 1..4
-        final startMonth = (q - 1) * 3 + 1;
-        final endMonth = startMonth + 2;
-        final s = DateTime(d.year, startMonth, 1, 0, 0, 0);
-        final days = DateTime(d.year, endMonth + 1, 0).day;
-        final e = DateTime(d.year, endMonth, days, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.yearly:
-        final s = DateTime(d.year, 1, 1, 0, 0, 0);
-        final e = DateTime(d.year, 12, 31, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.all:
-        final s = DateTime(2020, 1, 1, 0, 0, 0);
-        final e = DateTime(2050, 12, 31, 23, 59, 59, 999);
-        return (start: s, end: e);
-
-      case ReportGranularity.custom:
-        final s = _customRange?.start ?? DateTime(d.year, d.month, 1);
-        final rawEnd = _customRange?.end ?? d;
-        final e = DateTime(rawEnd.year, rawEnd.month, rawEnd.day, 23, 59, 59, 999);
-        return (start: s, end: e);
+  void _jumpToDate(DateTime targetDate, {ReportGranularity? newGranularity}) {
+    setState(() {
+      if (newGranularity != null && newGranularity != _granularity) {
+        _granularity = newGranularity;
+        _comparisonPreset = SummaryReportEngine.defaultPresetForGranularity(newGranularity);
+      }
+      _cursorDate = targetDate;
+      _initialAnchorDate = targetDate;
+      _comparisonLoadedKey = null;
+      _comparisonData = null;
+    });
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(_basePageIndex);
+    }
+    if (_isComparisonExpanded) {
+      _loadComparisonData();
     }
   }
 
-  String _formatPeriodTitle(bool isThai, {DateTime? targetDate}) {
-    final d = targetDate ?? _cursorDate;
-    const thaiMonths = [
-      'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน',
-      'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม',
-      'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
-    ];
-    const thaiShortMonths = [
-      'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.',
-      'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.',
-      'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
-    ];
+  bool get _isAtCurrentPeriod {
+    if (_granularity == ReportGranularity.all || _granularity == ReportGranularity.custom) {
+      return true;
+    }
+    final now = DateTime.now();
+    final curRange = SummaryReportEngine.computeDateRange(_granularity, _cursorDate);
+    final nowRange = SummaryReportEngine.computeDateRange(_granularity, now);
+    return curRange.start == nowRange.start;
+  }
 
-    switch (_granularity) {
-      case ReportGranularity.daily:
-        final m = isThai ? thaiShortMonths[d.month - 1] : DateFormat('MMM').format(d);
-        return '${d.day} $m ${d.year}';
+  void _invalidateCaches() {
+    _reportFutureCache.clear();
+    _comparisonLoadedKey = null;
+    _comparisonData = null;
+  }
 
-      case ReportGranularity.weekly:
-        final range = _computeDateRange(targetDate: d);
-        final s = range.start;
-        final e = range.end;
-        final sm = isThai ? thaiShortMonths[s.month - 1] : DateFormat('MMM').format(s);
-        final em = isThai ? thaiShortMonths[e.month - 1] : DateFormat('MMM').format(e);
-        return '${s.day} $sm - ${e.day} $em ${e.year}';
+  String _reportCacheKey(DateTime pageDate, int txVersion, bool isThai) {
+    final customPart = _granularity == ReportGranularity.custom
+        ? '${_customRange?.start.millisecondsSinceEpoch}-${_customRange?.end.millisecondsSinceEpoch}'
+        : '';
+    return '${_granularity.name}|${pageDate.year}-${pageDate.month}-${pageDate.day}|$_isCashBasis|$customPart|$txVersion|$isThai';
+  }
 
-      case ReportGranularity.monthly:
-        final m = isThai ? thaiMonths[d.month - 1] : DateFormat('MMMM').format(d);
-        return '$m ${d.year}';
+  Future<PeriodReportData> _getReportFuture(
+    DateTime pageDate,
+    int txVersion,
+    bool isThai,
+    String uncategorizedLabel,
+  ) {
+    final key = _reportCacheKey(pageDate, txVersion, isThai);
+    return _reportFutureCache.putIfAbsent(key, () async {
+      final data = await SummaryReportEngine.loadPeriodReport(
+        transactionsDao: ref.read(transactionsDaoProvider),
+        categoriesDao: ref.read(categoriesDaoProvider),
+        investmentsDao: ref.read(investmentsDaoProvider),
+        granularity: _granularity,
+        targetDate: pageDate,
+        isCashBasis: _isCashBasis,
+        isThai: isThai,
+        uncategorizedLabel: uncategorizedLabel,
+        customRange: _customRange,
+      );
+      _lastLoadedReportCache[key] = data;
+      return data;
+    });
+  }
 
-      case ReportGranularity.quarterly:
-        final q = ((d.month - 1) ~/ 3) + 1;
-        return 'Q$q ${d.year}';
+  String _comparisonCacheKey(bool isThai) {
+    final txVersion = ref.read(transactionsVersionProvider);
+    final customPart = _granularity == ReportGranularity.custom
+        ? '${_customRange?.start.millisecondsSinceEpoch}-${_customRange?.end.millisecondsSinceEpoch}'
+        : '';
+    return '${_granularity.name}|${_comparisonPreset.name}|${_cursorDate.year}-${_cursorDate.month}-${_cursorDate.day}|$_isCashBasis|$customPart|$txVersion|$isThai';
+  }
 
-      case ReportGranularity.yearly:
-        return isThai ? 'ปี ${d.year}' : 'Year ${d.year}';
+  Future<void> _loadComparisonData({bool force = false}) async {
+    if (!mounted) return;
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final key = _comparisonCacheKey(isThai);
+    if (!force && _comparisonLoadedKey == key && _comparisonData != null) {
+      return;
+    }
 
-      case ReportGranularity.all:
-        return isThai ? 'ข้อมูลทั้งหมด (All Time)' : 'All Time History';
-
-      case ReportGranularity.custom:
-        final range = _computeDateRange(targetDate: d);
-        final s = range.start;
-        final e = range.end;
-        final sm = isThai ? thaiShortMonths[s.month - 1] : DateFormat('MMM').format(s);
-        final em = isThai ? thaiShortMonths[e.month - 1] : DateFormat('MMM').format(e);
-        return '${s.day} $sm ${s.year} - ${e.day} $em ${e.year}';
+    setState(() => _isLoadingComparison = true);
+    try {
+      final result = await SummaryReportEngine.loadComparisonTable(
+        transactionsDao: ref.read(transactionsDaoProvider),
+        granularity: _granularity,
+        preset: _comparisonPreset,
+        anchorDate: _cursorDate,
+        isCashBasis: _isCashBasis,
+        isThai: isThai,
+        customRange: _customRange,
+      );
+      if (!mounted) return;
+      if (_comparisonCacheKey(isThai) == key) {
+        setState(() {
+          _comparisonData = result;
+          _comparisonLoadedKey = key;
+          _isLoadingComparison = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingComparison = false);
+      }
     }
   }
 
-  Future<_PeriodReportData> _loadData({DateTime? targetDate}) async {
-    final range = _computeDateRange(targetDate: targetDate);
-    final start = range.start;
-    final end = range.end;
-
-    final targetWorkPeriod = _granularity == ReportGranularity.monthly
-        ? '${start.year}-${start.month.toString().padLeft(2, '0')}'
-        : null;
-
-    final txsDao = ref.read(transactionsDaoProvider);
-    final currentTxs = await txsDao.getTransactionsForSummary(
-      startDate: start,
-      endDate: end,
-      targetWorkPeriod: targetWorkPeriod,
-      isCashBasis: _isCashBasis,
-    );
-    final allCats = await ref.read(categoriesDaoProvider).getAllCategories();
-    final catMap = {for (final c in allCats) c.id: c};
-
-    int livingIncomeSatang = 0;
-    int accruedIncomeSatang = 0;
-    int expenseSatang = 0;
-    int investmentSatang = 0;
-    int assetSaleProceedsSatang = 0;
-    int dividendSatang = 0;
-    int interestSatang = 0;
-
-    final Map<String, int> expenseByCat = {};
-    final Map<String, int> incomeByCat = {};
-
-    for (final t in currentTxs) {
-      if (t.transactionType == 'income') {
-        final isAssetSale = (t.tag != null && t.tag!.startsWith('investment_sell:')) ||
-            (t.categoryId == 'cat-inc-0000-4000-8000-000000000099');
-        final isYield = (t.categoryId == 'cat-inc-0000-4000-8000-000000000003') ||
-            (t.tag != null && (t.tag!.startsWith('dividend:') || t.tag!.startsWith('interest:')));
-
-        if (isAssetSale) {
-          if (t.isCleared) {
-            assetSaleProceedsSatang += t.amountThbSatang;
-          }
-        } else if (isYield) {
-          if (t.isCleared) {
-            final noteLower = (t.note ?? '').toLowerCase();
-            final tagLower = (t.tag ?? '').toLowerCase();
-            if (tagLower.startsWith('dividend:') || noteLower.contains('dividend') || noteLower.contains('ปันผล')) {
-              dividendSatang += t.amountThbSatang;
-            } else {
-              interestSatang += t.amountThbSatang;
-            }
-          }
-        } else {
-          if (t.isCleared) {
-            livingIncomeSatang += t.amountThbSatang;
-            final catId = t.categoryId ?? 'uncategorized';
-            incomeByCat[catId] = (incomeByCat[catId] ?? 0) + t.amountThbSatang;
-          } else {
-            accruedIncomeSatang += t.amountThbSatang;
-          }
-        }
-      } else if (t.transactionType == 'expense' || t.transactionType == 'invest_buy') {
-        final isInvest = t.transactionType == 'invest_buy' ||
-            (t.tag != null && t.tag!.startsWith('investment_buy:')) ||
-            (t.categoryId == 'cat-exp-0000-4000-8000-000000000099');
-        final cost = t.amountThbSatang + t.feeThbSatang;
-        if (isInvest) {
-          investmentSatang += cost;
-        } else {
-          expenseSatang += cost;
-          final catId = t.categoryId ?? 'uncategorized';
-          expenseByCat[catId] = (expenseByCat[catId] ?? 0) + cost;
-        }
-      }
+  void _toggleComparisonExpanded() {
+    final next = !_isComparisonExpanded;
+    setState(() => _isComparisonExpanded = next);
+    if (next) {
+      _loadComparisonData();
     }
+  }
 
-    final assetYieldSatang = dividendSatang + interestSatang;
-    final incomeSatang = livingIncomeSatang;
-    final savingsSatang = livingIncomeSatang - expenseSatang;
-    final savingsRatePercent = livingIncomeSatang > 0
-        ? ((savingsSatang / livingIncomeSatang) * 100.0).clamp(-100.0, 100.0)
-        : 0.0;
-    final netInvestmentFlowSatang = assetSaleProceedsSatang - investmentSatang;
-
-    // คำนวณกำไร/ขาดทุนจากการขายที่รับรู้จริง (Realized Gain/Loss) จาก InvestmentsDao
-    final invDao = ref.read(investmentsDaoProvider);
-    final realizedSummary = await invDao.getRealizedGainLossForPeriod(start, end);
-    final realizedGainLossSatang = realizedSummary.totalRealizedGainLossThbSatang;
-
-    // Previous period comparison for monthly
-    int? savingsMoMPercent;
-    if (_granularity == ReportGranularity.monthly) {
-      final year = _cursorDate.year;
-      final month = _cursorDate.month;
-      final prevStart = DateTime(year, month - 1, 1);
-      final prevDays = DateTime(year, month, 0).day;
-      final prevEnd = DateTime(year, month - 1, prevDays, 23, 59, 59, 999);
-
-      final prevTxs = await txsDao.searchTransactions(startDate: prevStart, endDate: prevEnd);
-      int prevIncome = 0;
-      int prevExpense = 0;
-      int prevInvest = 0;
-      for (final t in prevTxs) {
-        if (t.transactionType == 'income' && t.isCleared) {
-          prevIncome += t.amountThbSatang;
-        } else if (t.transactionType == 'expense' || t.transactionType == 'invest_buy') {
-          final isInvest = t.transactionType == 'invest_buy' ||
-              (t.tag != null && t.tag!.startsWith('investment_buy'));
-          final cost = t.amountThbSatang + t.feeThbSatang;
-          if (isInvest) {
-            prevInvest += cost;
-          } else {
-            prevExpense += cost;
-          }
-        }
-      }
-      final prevSavings = prevIncome - prevExpense - prevInvest;
-      if (prevSavings > 0) {
-        savingsMoMPercent = (((savingsSatang - prevSavings) / prevSavings) * 100).round();
-      }
-    }
-
-    // Cumulative expense checkpoints for LineChart (when in monthly view)
-    final daysInMonth = DateTime(_cursorDate.year, _cursorDate.month + 1, 0).day;
-    final checkpoints = [1, 8, 15, 22, daysInMonth];
-    final Map<int, double> cumulativeExpensesByDay = {};
-
-    double runningSumThb = 0.0;
-    for (final cp in checkpoints) {
-      final cpTxs = currentTxs.where((t) =>
-          t.transactionType == 'expense' &&
-          !(t.tag != null && t.tag!.startsWith('investment_buy')) &&
-          t.transactionDate.day <= cp);
-      int sumSatang = 0;
-      for (final t in cpTxs) {
-        sumSatang += (t.amountThbSatang + t.feeThbSatang);
-      }
-      runningSumThb = sumSatang / 100.0;
-      cumulativeExpensesByDay[cp] = runningSumThb;
-    }
-
-    // Process Category Breakdown
-    final isThai = mounted ? Localizations.localeOf(context).languageCode == 'th' : true;
-    final expenseCategories = <_CategoryBreakdownItem>[];
-    expenseByCat.forEach((catId, satang) {
-      final cat = catMap[catId];
-      final name = cat != null
-          ? (isThai ? cat.nameTh : cat.nameEn)
-          : (isThai ? 'ไม่ระบุหมวดหมู่' : 'Uncategorized');
-      final icon = cat?.icon ?? 'receipt_long';
-      final pct = expenseSatang > 0 ? (satang / expenseSatang) * 100.0 : 0.0;
-      expenseCategories.add(_CategoryBreakdownItem(
-        categoryId: catId,
-        name: name,
-        icon: icon,
-        totalSatang: satang,
-        percentage: pct,
-      ));
+  void _onSelectPreset(ComparisonPreset preset) {
+    setState(() {
+      _comparisonPreset = preset;
+      _comparisonLoadedKey = null;
     });
-    expenseCategories.sort((a, b) => b.totalSatang.compareTo(a.totalSatang));
+    _loadComparisonData(force: true);
+  }
 
-    final incomeCategories = <_CategoryBreakdownItem>[];
-    incomeByCat.forEach((catId, satang) {
-      final cat = catMap[catId];
-      final name = cat != null
-          ? (isThai ? cat.nameTh : cat.nameEn)
-          : (isThai ? 'ไม่ระบุหมวดหมู่' : 'Uncategorized');
-      final icon = cat?.icon ?? 'account_balance_wallet';
-      final pct = incomeSatang > 0 ? (satang / incomeSatang) * 100.0 : 0.0;
-      incomeCategories.add(_CategoryBreakdownItem(
-        categoryId: catId,
-        name: name,
-        icon: icon,
-        totalSatang: satang,
-        percentage: pct,
-      ));
+  void _onChangeGranularity(ReportGranularity next, {DateTimeRange? customRange}) {
+    setState(() {
+      _granularity = next;
+      if (customRange != null) {
+        _customRange = customRange;
+      }
+      _initialAnchorDate = _cursorDate;
+      _comparisonPreset = SummaryReportEngine.defaultPresetForGranularity(next);
+      _comparisonLoadedKey = null;
+      _comparisonData = null;
     });
-    incomeCategories.sort((a, b) => b.totalSatang.compareTo(a.totalSatang));
-
-    return _PeriodReportData(
-      startDate: start,
-      endDate: end,
-      incomeSatang: incomeSatang,
-      livingIncomeSatang: livingIncomeSatang,
-      accruedIncomeSatang: accruedIncomeSatang,
-      expenseSatang: expenseSatang,
-      investmentSatang: investmentSatang,
-      assetSaleProceedsSatang: assetSaleProceedsSatang,
-      assetYieldSatang: assetYieldSatang,
-      dividendSatang: dividendSatang,
-      interestSatang: interestSatang,
-      realizedGainLossSatang: realizedGainLossSatang,
-      netInvestmentFlowSatang: netInvestmentFlowSatang,
-      savingsSatang: savingsSatang,
-      savingsRatePercent: savingsRatePercent,
-      savingsMoMPercent: savingsMoMPercent,
-      cumulativeExpensesByDay: cumulativeExpensesByDay,
-      daysInMonth: daysInMonth,
-      expenseCategories: expenseCategories,
-      incomeCategories: incomeCategories,
-    );
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(_basePageIndex);
+    }
+    if (_isComparisonExpanded) {
+      _loadComparisonData(force: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(transactionsVersionProvider);
+    final txVersion = ref.watch(transactionsVersionProvider);
+    if (_lastObservedTxVersion != null && _lastObservedTxVersion != txVersion) {
+      _invalidateCaches();
+      if (_isComparisonExpanded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _loadComparisonData(force: true));
+      }
+    }
+    _lastObservedTxVersion = txVersion;
+
+    final l10n = AppLocalizations.of(context)!;
     final isLumi = VaultTheme.isLumi(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final border = VaultTheme.border(context);
+    final accent = VaultTheme.accent(context);
+    final isDark = VaultTheme.isDark(context);
 
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       appBar: AppBar(
-        backgroundColor: VaultTheme.surface(context),
+        backgroundColor: VaultTheme.background(context),
         elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
-          isLumi ? 'สรุปภาพรวม 🌸' : 'FINANCIAL SUMMARY',
+          isLumi ? '${l10n.summaryTitle} 🌸' : l10n.summaryHeaderVault,
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
             fontSize: 17,
             fontWeight: FontWeight.w700,
-            letterSpacing: isLumi ? 0.5 : 2.0,
+            letterSpacing: isLumi ? 0.3 : 1.8,
             color: VaultTheme.primaryText(context),
+            height: 1.3,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: isThai ? 'รีเฟรช' : 'Refresh',
-            onPressed: () => setState(() {}),
+            key: const Key('summary_appbar_compare_btn'),
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _isComparisonExpanded
+                    ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.table_chart_outlined,
+                size: 20,
+                color: _isComparisonExpanded ? accent : VaultTheme.primaryText(context),
+              ),
+            ),
+            tooltip: l10n.summaryToggleComparison,
+            onPressed: _toggleComparisonExpanded,
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, size: 21),
+            tooltip: l10n.summaryRefresh,
+            onPressed: () {
+              setState(() {
+                _invalidateCaches();
+              });
+              if (_isComparisonExpanded) {
+                _loadComparisonData(force: true);
+              }
+            },
           ),
         ],
       ),
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onHorizontalDragEnd: (details) {
-          if (details.primaryVelocity != null) {
-            // Swipe Left -> Next Period
-            if (details.primaryVelocity! < -150) {
-              _nextPeriod();
-            }
-            // Swipe Right -> Previous Period
-            else if (details.primaryVelocity! > 150) {
-              _previousPeriod();
-            }
-          }
-        },
+      body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Column(
-                children: [
-                  // 1. Granularity Selector (Day, Week, Month, Quarter, Year, All, Custom)
-                  _buildGranularitySelector(context, isThai),
-                  const SizedBox(height: 10),
-
-                  // 2. Navigation Header with Date Title
-                  _buildNavigationHeader(context, isLumi, isThai),
-                  if (_granularity == ReportGranularity.monthly) ...[
-                    const SizedBox(height: 10),
-                    // 2.5 Accounting Basis Selector (Work Period vs Cash Inflow)
-                    _buildAccountingBasisSelector(context, isThai),
-                  ],
-                ],
+            // Compact Top Control Header (borderless, maxWidth 1040)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: _buildCompactHeader(context, l10n, isThai),
               ),
             ),
+            Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.7)),
 
-            // 3. Finger-Following Interactive PageView (เลื่อนติดนิ้ว)
+            // Finger-Following Interactive PageView
             Expanded(
               child: PageView.builder(
                 controller: _pageController,
-                physics: _granularity == ReportGranularity.all || _granularity == ReportGranularity.custom
+                physics: _granularity == ReportGranularity.all ||
+                        _granularity == ReportGranularity.custom
                     ? const NeverScrollableScrollPhysics()
                     : const PageScrollPhysics(),
                 onPageChanged: (index) {
                   final newDate = _calculateDateForPageIndex(index);
                   setState(() {
                     _cursorDate = newDate;
+                    _comparisonLoadedKey = null;
                   });
+                  if (_isComparisonExpanded) {
+                    _loadComparisonData(force: true);
+                  }
                 },
                 itemBuilder: (context, index) {
                   final pageDate = _calculateDateForPageIndex(index);
-                  return FutureBuilder<_PeriodReportData>(
-                    future: _loadData(targetDate: pageDate),
+                  final cacheKey = _reportCacheKey(pageDate, txVersion, isThai);
+                  final future = _getReportFuture(
+                    pageDate,
+                    txVersion,
+                    isThai,
+                    l10n.summaryUncategorized,
+                  );
+
+                  return FutureBuilder<PeriodReportData>(
+                    future: future,
+                    initialData: _lastLoadedReportCache[cacheKey],
                     builder: (context, snapshot) {
-                      final data = snapshot.data ??
-                          _PeriodReportData(
-                            startDate: pageDate,
-                            endDate: pageDate,
-                            incomeSatang: 0,
-                            livingIncomeSatang: 0,
-                            accruedIncomeSatang: 0,
-                            expenseSatang: 0,
-                            investmentSatang: 0,
-                            assetSaleProceedsSatang: 0,
-                            assetYieldSatang: 0,
-                            dividendSatang: 0,
-                            interestSatang: 0,
-                            realizedGainLossSatang: 0,
-                            netInvestmentFlowSatang: 0,
-                            savingsSatang: 0,
-                            savingsRatePercent: 0.0,
-                            savingsMoMPercent: null,
-                            cumulativeExpensesByDay: {1: 0, 8: 0, 15: 0, 22: 0, 30: 0},
-                            daysInMonth: 30,
-                            expenseCategories: [],
-                            incomeCategories: [],
-                          );
-
-                      return ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        children: [
-                          // Unified Financial Summary Card
-                          _buildUnifiedSummaryCard(context, data, isLumi, isThai),
-                          const SizedBox(height: 16),
-
-                          // Investment Portfolio Activities & Asset Yields Card
-                          _buildInvestmentActivitiesCard(context, data, isLumi, isThai),
-                          const SizedBox(height: 16),
-
-                          // Cumulative Expense Trend Chart (if Monthly)
-                          if (_granularity == ReportGranularity.monthly) ...[
-                            _buildExpenseTrendCard(context, data, isLumi, isThai),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // Category Breakdown Section
-                          _buildCategoryBreakdownCard(context, data, isThai),
-                          const SizedBox(height: 36),
-                        ],
+                      final data = snapshot.data ?? PeriodReportData.empty(pageDate);
+                      return _buildScrollablePageContent(
+                        context: context,
+                        l10n: l10n,
+                        data: data,
+                        isLumi: isLumi,
+                        isThai: isThai,
                       );
                     },
                   );
@@ -591,20 +364,171 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     );
   }
 
-  Widget _buildGranularitySelector(BuildContext context, bool isThai) {
-    final surface = VaultTheme.surface(context);
+  Widget _buildCompactHeader(BuildContext context, AppLocalizations l10n, bool isThai) {
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final isNavDisabled =
+        _granularity == ReportGranularity.all || _granularity == ReportGranularity.custom;
+    final periodTitle = SummaryReportEngine.formatPeriodTitle(
+      _granularity,
+      _cursorDate,
+      isThai: isThai,
+      customRange: _customRange,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 720;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Row 1: Period Navigation + (Current Chip) + (Optional inline Basis Toggle on Wide)
+              Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.chevron_left_rounded, size: 24),
+                      color: isNavDisabled
+                          ? secondaryText.withValues(alpha: 0.3)
+                          : primaryText,
+                      onPressed: isNavDisabled ? null : _previousPeriod,
+                    ),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: _granularity == ReportGranularity.custom
+                          ? () => _pickCustomRange()
+                          : null,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                periodTitle,
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryText,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                            if (_granularity == ReportGranularity.custom) ...[
+                              const SizedBox(width: 6),
+                              Icon(Icons.edit_calendar_outlined, size: 15, color: accent),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!_isAtCurrentPeriod) ...[
+                    Material(
+                      color: accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: () {
+                          final now = DateTime.now();
+                          _jumpToDate(DateTime(now.year, now.month, now.day));
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          child: Text(
+                            l10n.summaryJumpCurrent,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                  ],
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.chevron_right_rounded, size: 24),
+                      color: isNavDisabled
+                          ? secondaryText.withValues(alpha: 0.3)
+                          : primaryText,
+                      onPressed: isNavDisabled ? null : _nextPeriod,
+                    ),
+                  ),
+                  if (isWide && _granularity == ReportGranularity.monthly) ...[
+                    const SizedBox(width: 8),
+                    _buildCompactBasisToggle(context, l10n),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+
+              // Row 2: Compact Granularity Pills
+              _buildGranularityPills(context, l10n),
+
+              // Row 3 (narrow screens in monthly mode): Compact Basis Toggle
+              if (!isWide && _granularity == ReportGranularity.monthly) ...[
+                const SizedBox(height: 8),
+                _buildCompactBasisToggle(context, l10n, fullWidth: true),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickCustomRange() async {
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2050),
+      initialDateRange: _customRange ??
+          DateTimeRange(
+            start: DateTime(_cursorDate.year, _cursorDate.month, 1),
+            end: DateTime.now(),
+          ),
+    );
+    if (picked != null) {
+      _onChangeGranularity(ReportGranularity.custom, customRange: picked);
+    }
+  }
+
+  Widget _buildGranularityPills(BuildContext context, AppLocalizations l10n) {
     final border = VaultTheme.border(context);
     final accent = VaultTheme.accent(context);
     final primaryText = VaultTheme.primaryText(context);
+    final isDark = VaultTheme.isDark(context);
 
     final items = [
-      (ReportGranularity.daily, isThai ? 'รายวัน' : 'Day'),
-      (ReportGranularity.weekly, isThai ? 'สัปดาห์' : 'Week'),
-      (ReportGranularity.monthly, isThai ? 'เดือน' : 'Month'),
-      (ReportGranularity.quarterly, isThai ? 'ไตรมาส' : 'Quarter'),
-      (ReportGranularity.yearly, isThai ? 'ปี' : 'Year'),
-      (ReportGranularity.all, isThai ? 'ทั้งหมด' : 'All'),
-      (ReportGranularity.custom, isThai ? 'กำหนดเอง' : 'Custom'),
+      (ReportGranularity.daily, l10n.summaryGranularityDay),
+      (ReportGranularity.weekly, l10n.summaryGranularityWeek),
+      (ReportGranularity.monthly, l10n.summaryGranularityMonth),
+      (ReportGranularity.quarterly, l10n.summaryGranularityQuarter),
+      (ReportGranularity.yearly, l10n.summaryGranularityYear),
+      (ReportGranularity.all, l10n.summaryGranularityAll),
+      (ReportGranularity.custom, l10n.summaryGranularityCustom),
     ];
 
     return SingleChildScrollView(
@@ -614,42 +538,45 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
           final isSelected = _granularity == item.$1;
           return Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: ChoiceChip(
-              backgroundColor: surface,
-              selectedColor: accent,
-              side: BorderSide(color: isSelected ? accent : border, width: 0.75),
-              label: Text(
-                item.$2,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? Colors.white : primaryText,
+            child: Material(
+              color: isSelected
+                  ? accent
+                  : VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.65 : 0.8),
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                onTap: () {
+                  if (item.$1 == ReportGranularity.custom) {
+                    _pickCustomRange();
+                  } else if (!isSelected) {
+                    _onChangeGranularity(item.$1);
+                  }
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isSelected ? accent : border.withValues(alpha: 0.65),
+                      width: 0.65,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    item.$2,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? (isDark ? const Color(0xFF111315) : Colors.white)
+                          : primaryText,
+                      height: 1.25,
+                    ),
+                  ),
                 ),
               ),
-              selected: isSelected,
-              onSelected: (val) async {
-                if (item.$1 == ReportGranularity.custom) {
-                  final picked = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2050),
-                    initialDateRange: _customRange ??
-                        DateTimeRange(
-                          start: DateTime(_cursorDate.year, _cursorDate.month, 1),
-                          end: DateTime.now(),
-                        ),
-                  );
-                  if (picked != null) {
-                    setState(() {
-                      _customRange = picked;
-                      _granularity = ReportGranularity.custom;
-                    });
-                  }
-                } else if (val) {
-                  setState(() => _granularity = item.$1);
-                }
-              },
             ),
           );
         }).toList(),
@@ -657,178 +584,257 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     );
   }
 
-  Widget _buildNavigationHeader(BuildContext context, bool isLumi, bool isThai) {
-    final surface = VaultTheme.surface(context);
+  Widget _buildCompactBasisToggle(
+    BuildContext context,
+    AppLocalizations l10n, {
+    bool fullWidth = false,
+  }) {
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
     final border = VaultTheme.border(context);
-    final primaryText = VaultTheme.primaryText(context);
     final secondaryText = VaultTheme.secondaryText(context);
     final accent = VaultTheme.accent(context);
+    final isDark = VaultTheme.isDark(context);
 
-    final isNavDisabled = _granularity == ReportGranularity.all;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.75),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left_rounded, size: 26),
-            color: isNavDisabled ? secondaryText.withValues(alpha: 0.3) : primaryText,
-            onPressed: isNavDisabled ? null : _previousPeriod,
+    Widget buildTab({
+      required bool selected,
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: selected
+                ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
           ),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: _granularity == ReportGranularity.custom
-                  ? () async {
-                      final picked = await showDateRangePicker(
-                        context: context,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2050),
-                        initialDateRange: _customRange,
-                      );
-                      if (picked != null) {
-                        setState(() => _customRange = picked);
-                      }
-                    }
-                  : null,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        _formatPeriodTitle(isThai),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: primaryText,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (_granularity == ReportGranularity.custom) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.edit_calendar_outlined, size: 16, color: accent),
-                    ],
-                  ],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13.5,
+                color: selected ? accent : secondaryText,
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 11.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? accent : secondaryText,
+                    height: 1.25,
+                  ),
                 ),
               ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        color: surfaceSubtle.withValues(alpha: isDark ? 0.65 : 0.8),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: border.withValues(alpha: 0.6), width: 0.6),
+      ),
+      child: Row(
+        mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (fullWidth)
+            Expanded(
+              child: buildTab(
+                selected: !_isCashBasis,
+                icon: Icons.work_history_outlined,
+                label: l10n.summaryWorkPeriod,
+                onTap: () {
+                  if (_isCashBasis) {
+                    setState(() {
+                      _isCashBasis = false;
+                      _comparisonLoadedKey = null;
+                    });
+                    if (_isComparisonExpanded) _loadComparisonData(force: true);
+                  }
+                },
+              ),
+            )
+          else
+            buildTab(
+              selected: !_isCashBasis,
+              icon: Icons.work_history_outlined,
+              label: l10n.summaryWorkPeriod,
+              onTap: () {
+                if (_isCashBasis) {
+                  setState(() {
+                    _isCashBasis = false;
+                    _comparisonLoadedKey = null;
+                  });
+                  if (_isComparisonExpanded) _loadComparisonData(force: true);
+                }
+              },
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.chevron_right_rounded, size: 26),
-            color: isNavDisabled ? secondaryText.withValues(alpha: 0.3) : primaryText,
-            onPressed: isNavDisabled ? null : _nextPeriod,
-          ),
+          const SizedBox(width: 2),
+          if (fullWidth)
+            Expanded(
+              child: buildTab(
+                selected: _isCashBasis,
+                icon: Icons.account_balance_wallet_outlined,
+                label: l10n.summaryCashBasis,
+                onTap: () {
+                  if (!_isCashBasis) {
+                    setState(() {
+                      _isCashBasis = true;
+                      _comparisonLoadedKey = null;
+                    });
+                    if (_isComparisonExpanded) _loadComparisonData(force: true);
+                  }
+                },
+              ),
+            )
+          else
+            buildTab(
+              selected: _isCashBasis,
+              icon: Icons.account_balance_wallet_outlined,
+              label: l10n.summaryCashBasis,
+              onTap: () {
+                if (!_isCashBasis) {
+                  setState(() {
+                    _isCashBasis = true;
+                    _comparisonLoadedKey = null;
+                  });
+                  if (_isComparisonExpanded) _loadComparisonData(force: true);
+                }
+              },
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildAccountingBasisSelector(BuildContext context, bool isThai) {
-    final surface = VaultTheme.surface(context);
+  Widget _buildScrollablePageContent({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required PeriodReportData data,
+    required bool isLumi,
+    required bool isThai,
+  }) {
     final border = VaultTheme.border(context);
-    final primaryText = VaultTheme.primaryText(context);
-    final accent = VaultTheme.accent(context);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border, width: 0.75),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: () => setState(() => _isCashBasis = false),
-              borderRadius: BorderRadius.circular(9),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: !_isCashBasis ? accent.withValues(alpha: 0.15) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  border: !_isCashBasis ? Border.all(color: accent, width: 1) : null,
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktopTwoCol = constraints.maxWidth >= 960;
+
+        return ListView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.work_history_outlined,
-                      size: 14,
-                      color: !_isCashBasis ? accent : primaryText.withValues(alpha: 0.6),
+                    // 1. Hero Cash Flow Summary + Minimal Frameless Donut Chart
+                    _buildHeroCashFlowSection(context, l10n, data, isLumi, isThai),
+                    const SizedBox(height: 12),
+
+                    // 2. Collapsible Quick Period Comparison Table
+                    PeriodComparisonPanel(
+                      isExpanded: _isComparisonExpanded,
+                      onToggleExpanded: _toggleComparisonExpanded,
+                      granularity: _granularity,
+                      isThai: isThai,
+                      currentReport: data,
+                      selectedPreset: _comparisonPreset,
+                      onSelectPreset: _onSelectPreset,
+                      tableData: _comparisonData,
+                      isLoading: _isLoadingComparison,
+                      onSelectPeriod: (date) {
+                        if (_granularity == ReportGranularity.all) {
+                          _jumpToDate(date, newGranularity: ReportGranularity.yearly);
+                        } else {
+                          _jumpToDate(date);
+                        }
+                      },
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isThai ? 'ตามรอบงาน (งวดผลงาน)' : 'Work Period',
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11.5,
-                        fontWeight: !_isCashBasis ? FontWeight.bold : FontWeight.normal,
-                        color: !_isCashBasis ? accent : primaryText.withValues(alpha: 0.7),
-                      ),
-                    ),
+                    const SizedBox(height: 14),
+                    Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.65)),
+                    const SizedBox(height: 14),
+
+                    if (isDesktopTwoCol)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 5,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (_granularity == ReportGranularity.monthly) ...[
+                                  _buildExpenseTrendSection(context, l10n, data, isLumi),
+                                  const SizedBox(height: 16),
+                                  Divider(
+                                    height: 1,
+                                    thickness: 0.6,
+                                    color: border.withValues(alpha: 0.65),
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
+                                _buildInvestmentActivitiesSection(context, l10n, data),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            flex: 6,
+                            child: _buildCategoryBreakdownSection(context, l10n, data, isThai),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      // 3. Investment Activities & Yields (borderless, collapses to 1 line when ฿0)
+                      _buildInvestmentActivitiesSection(context, l10n, data),
+                      const SizedBox(height: 14),
+                      Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.65)),
+                      const SizedBox(height: 14),
+
+                      // 4. Cumulative Expense Trend (monthly only, frameless)
+                      if (_granularity == ReportGranularity.monthly) ...[
+                        _buildExpenseTrendSection(context, l10n, data, isLumi),
+                        const SizedBox(height: 14),
+                        Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.65)),
+                        const SizedBox(height: 14),
+                      ],
+
+                      // 5. Category Breakdown (flat borderless list)
+                      _buildCategoryBreakdownSection(context, l10n, data, isThai),
+                    ],
+                    const SizedBox(height: 36),
                   ],
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: InkWell(
-              onTap: () => setState(() => _isCashBasis = true),
-              borderRadius: BorderRadius.circular(9),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: _isCashBasis ? accent.withValues(alpha: 0.15) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
-                  border: _isCashBasis ? Border.all(color: accent, width: 1) : null,
-                ),
-                alignment: Alignment.center,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.account_balance_wallet_outlined,
-                      size: 14,
-                      color: _isCashBasis ? accent : primaryText.withValues(alpha: 0.6),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isThai ? 'เงินเข้าจริง (Cash Basis)' : 'Cash Inflow',
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11.5,
-                        fontWeight: _isCashBasis ? FontWeight.bold : FontWeight.normal,
-                        color: _isCashBasis ? accent : primaryText.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildUnifiedSummaryCard(
+  Widget _buildHeroCashFlowSection(
     BuildContext context,
-    _PeriodReportData data,
+    AppLocalizations l10n,
+    PeriodReportData data,
     bool isLumi,
     bool isThai,
   ) {
@@ -836,487 +842,688 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     final border = VaultTheme.border(context);
     final primaryText = VaultTheme.primaryText(context);
     final secondaryText = VaultTheme.secondaryText(context);
+    final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
+    final isDark = VaultTheme.isDark(context);
 
-    // Color theme
-    const incomeColor = Color(0xFF16A34A);
-    const expenseColor = Color(0xFFE11D48);
-    const investColor = Color(0xFF6366F1);
-    const savingsColor = Color(0xFF0D9488);
-
-    final momText = data.savingsMoMPercent != null
-        ? (data.savingsMoMPercent! >= 0
-            ? '↑ ${data.savingsMoMPercent}% vs เดือนก่อน'
-            : '↓ ${data.savingsMoMPercent!.abs()}% vs เดือนก่อน')
-        : null;
-
+    final investColor = isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
+    final savingsColor = isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E);
     final isSavingsPositive = data.savingsSatang >= 0;
 
-    // Ratios for horizontal bars
-    final maxFlow = [
-      data.incomeSatang,
-      data.expenseSatang,
-      data.investmentSatang,
-      data.savingsSatang > 0 ? data.savingsSatang : 0,
-    ].reduce(max);
-    final safeMax = maxFlow > 0 ? maxFlow : 1;
+    final rateStr = data.savingsRatePercent.abs().toStringAsFixed(1);
+    final badgeText = isSavingsPositive
+        ? l10n.summarySavingsRate(rateStr)
+        : l10n.summaryDeficitRate(rateStr);
 
-    final incomeRatio = (data.incomeSatang / safeMax).clamp(0.0, 1.0);
-    final expenseRatio = (data.expenseSatang / safeMax).clamp(0.0, 1.0);
-    final investRatio = (data.investmentSatang / safeMax).clamp(0.0, 1.0);
-    final savingsRatio = (isSavingsPositive ? data.savingsSatang / safeMax : 0.0).clamp(0.0, 1.0);
+    final periodTitle = SummaryReportEngine.formatPeriodTitle(
+      _granularity,
+      data.startDate,
+      isThai: isThai,
+      customRange: _customRange,
+    );
+
+    final momDelta = data.savingsDeltaPercent;
+    final momText = momDelta != null
+        ? '${momDelta >= 0 ? "↑" : "↓"} ${momDelta.abs()}% ${l10n.summaryVsPrevious}'
+        : null;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.75),
+        borderRadius: BorderRadius.circular(VaultTheme.cardRadius(context)),
+        border: Border.all(color: border.withValues(alpha: 0.75), width: 0.75),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Header with Title & Savings Rate Badge
+          // Header Row: Title + Savings Rate Pill
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.pie_chart_outline_rounded, size: 20, color: VaultTheme.accent(context)),
-                  const SizedBox(width: 8),
-                  Text(
-                    isThai ? 'สรุปภาพรวมการเงิน' : 'Financial Summary',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: primaryText,
-                    ),
+              Icon(Icons.pie_chart_outline_rounded, size: 18, color: VaultTheme.accent(context)),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l10n.summaryFinancialOverview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: primaryText,
+                    height: 1.3,
                   ),
-                ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: (isSavingsPositive ? incomeColor : negative).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: (isSavingsPositive ? incomeColor : negative).withValues(alpha: 0.3),
-                    width: 0.75,
+                  color: (isSavingsPositive ? positive : negative)
+                      .withValues(alpha: isDark ? 0.18 : 0.11),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  badgeText,
+                  style: VaultTheme.tabular(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSavingsPositive ? positive : negative,
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isSavingsPositive ? Icons.savings_outlined : Icons.warning_amber_rounded,
-                      size: 14,
-                      color: isSavingsPositive ? incomeColor : negative,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      '${isThai ? "ออมได้" : "Savings"} ${data.savingsRatePercent.toStringAsFixed(1)}%',
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: isSavingsPositive ? incomeColor : negative,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // 2. Metrics in 2x2 Grid (Income, Expense, Investment, Net Savings)
-          Row(
-            children: [
-              // Income
-              Expanded(
-                child: _buildMetricTile(
-                  label: isThai ? 'รายรับ' : 'Income',
-                  amountSatang: data.incomeSatang,
-                  color: incomeColor,
-                  icon: Icons.arrow_downward_rounded,
-                  badgeText: data.accruedIncomeSatang > 0
-                      ? '+ค้างรับ ฿${Money(data.accruedIncomeSatang).format(symbol: "")}'
-                      : null,
-                  context: context,
-                  onTap: () {
-                    final targetWorkPeriod = _granularity == ReportGranularity.monthly
-                        ? '${data.startDate.year}-${data.startDate.month.toString().padLeft(2, '0')}'
-                        : null;
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => TransactionListScreen(
-                          initialTransactionType: 'income',
-                          initialDateRange: _isCashBasis
-                              ? DateTimeRange(start: data.startDate, end: data.endDate)
-                              : null,
-                          initialWorkPeriod: !_isCashBasis ? targetWorkPeriod : null,
-                          title: !_isCashBasis && targetWorkPeriod != null
-                              ? (isThai
-                                  ? 'รายรับ (${TransactionsDao.formatPeriodToTag(targetWorkPeriod)})'
-                                  : 'Income (${TransactionsDao.formatPeriodToTag(targetWorkPeriod)})')
-                              : (isThai
-                                  ? 'รายรับ (${_formatPeriodTitle(isThai)})'
-                                  : 'Income (${_formatPeriodTitle(isThai)})'),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Expense
-              Expanded(
-                child: _buildMetricTile(
-                  label: isThai ? 'รายจ่าย' : 'Expense',
-                  amountSatang: data.expenseSatang,
-                  color: expenseColor,
-                  icon: Icons.arrow_upward_rounded,
-                  context: context,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => TransactionListScreen(
-                          initialTransactionType: 'expense',
-                          initialDateRange: DateTimeRange(start: data.startDate, end: data.endDate),
-                          title: isThai ? 'รายจ่าย (${_formatPeriodTitle(isThai)})' : 'Expense (${_formatPeriodTitle(isThai)})',
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              // Investment
-              Expanded(
-                child: _buildMetricTile(
-                  label: isThai ? 'เงินลงทุน' : 'Investments',
-                  amountSatang: data.investmentSatang,
-                  color: investColor,
-                  icon: Icons.trending_up_rounded,
-                  context: context,
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Net Savings
-              Expanded(
-                child: _buildMetricTile(
-                  label: isThai ? 'เงินออมสุทธิ' : 'Net Savings',
-                  amountSatang: data.savingsSatang,
-                  color: isSavingsPositive ? savingsColor : negative,
-                  icon: Icons.savings_outlined,
-                  badgeText: momText,
-                  context: context,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Divider(color: border.withValues(alpha: 0.6), height: 1, thickness: 0.75),
-          const SizedBox(height: 14),
-
-          // 3. Horizontal Bar Chart Section (Compact and saves vertical space)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                isThai ? 'แผนภูมิเปรียบเทียบสัดส่วน' : 'Comparison Chart',
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: secondaryText,
-                ),
-              ),
-              Text(
-                isThai ? 'สัดส่วนกระแสเงินสด' : 'Cash Flow Ratio',
-                style: TextStyle(fontSize: 11, color: secondaryText),
               ),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Horizontal Bars
-          _buildHorizontalBar(
-            label: isThai ? 'รายรับ' : 'Income',
-            amountSatang: data.incomeSatang,
-            color: incomeColor,
-            ratio: incomeRatio,
-            context: context,
-          ),
-          const SizedBox(height: 8),
-          _buildHorizontalBar(
-            label: isThai ? 'รายจ่าย' : 'Expense',
-            amountSatang: data.expenseSatang,
-            color: expenseColor,
-            ratio: expenseRatio,
-            context: context,
-          ),
-          const SizedBox(height: 8),
-          _buildHorizontalBar(
-            label: isThai ? 'เงินลงทุน' : 'Invest',
-            amountSatang: data.investmentSatang,
-            color: investColor,
-            ratio: investRatio,
-            context: context,
-          ),
-          const SizedBox(height: 8),
-          _buildHorizontalBar(
-            label: isThai ? 'เงินออม' : 'Savings',
-            amountSatang: data.savingsSatang,
-            color: isSavingsPositive ? savingsColor : negative,
-            ratio: savingsRatio,
-            context: context,
+          // Donut Chart + 4 Hairline Metric Rows (Responsive)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isVeryNarrow = constraints.maxWidth < 330;
+              final donutSize = constraints.maxWidth >= 600 ? 124.0 : 108.0;
+
+              final donutWidget = _buildCashFlowDonut(
+                context: context,
+                l10n: l10n,
+                data: data,
+                size: donutSize,
+                expenseColor: negative,
+                investColor: investColor,
+                savingsColor: savingsColor,
+                border: border,
+                primaryText: primaryText,
+                secondaryText: secondaryText,
+              );
+
+              final metricsColumn = _buildHeroMetricsList(
+                context: context,
+                l10n: l10n,
+                data: data,
+                periodTitle: periodTitle,
+                positive: positive,
+                negative: negative,
+                investColor: investColor,
+                savingsColor: savingsColor,
+                primaryText: primaryText,
+                secondaryText: secondaryText,
+                border: border,
+                momText: momText,
+              );
+
+              if (isVeryNarrow) {
+                return Column(
+                  children: [
+                    Center(child: donutWidget),
+                    const SizedBox(height: 12),
+                    metricsColumn,
+                  ],
+                );
+              }
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  donutWidget,
+                  SizedBox(width: constraints.maxWidth >= 600 ? 22 : 14),
+                  Expanded(child: metricsColumn),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildInvestmentActivitiesCard(
+  Widget _buildCashFlowDonut({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required PeriodReportData data,
+    required double size,
+    required Color expenseColor,
+    required Color investColor,
+    required Color savingsColor,
+    required Color border,
+    required Color primaryText,
+    required Color secondaryText,
+  }) {
+    final slices = data.cashFlowSlices;
+    final hasSlices = slices.isNotEmpty;
+    final isSavingsPos = data.savingsSatang >= 0;
+
+    final sections = hasSlices
+        ? slices.map((slice) {
+            final Color color;
+            switch (slice.type) {
+              case CashFlowSliceType.expense:
+                color = expenseColor;
+                break;
+              case CashFlowSliceType.investment:
+                color = investColor;
+                break;
+              case CashFlowSliceType.remainingCash:
+                color = savingsColor;
+                break;
+            }
+            return PieChartSectionData(
+              color: color,
+              value: slice.amountSatang.toDouble(),
+              showTitle: false,
+              radius: size >= 120 ? 15 : 13,
+            );
+          }).toList()
+        : [
+            PieChartSectionData(
+              color: border.withValues(alpha: 0.45),
+              value: 1,
+              showTitle: false,
+              radius: size >= 120 ? 15 : 13,
+            ),
+          ];
+
+    final centerPct = data.livingIncomeSatang > 0
+        ? '${data.savingsRatePercent.abs().toStringAsFixed(0)}%'
+        : '0%';
+    final centerSub = isSavingsPos ? l10n.summarySavingsShort : l10n.summaryDeficitShort;
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          PieChart(
+            PieChartData(
+              sections: sections,
+              centerSpaceRadius: size * 0.33,
+              sectionsSpace: hasSlices && slices.length > 1 ? 2.5 : 0,
+              startDegreeOffset: -90,
+            ),
+          ),
+          SizedBox(
+            width: size * 0.6,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  centerPct,
+                  maxLines: 1,
+                  style: VaultTheme.tabular(
+                    fontSize: size >= 120 ? 17 : 15,
+                    fontWeight: FontWeight.w800,
+                    color: data.livingIncomeSatang == 0
+                        ? secondaryText
+                        : (isSavingsPos ? savingsColor : expenseColor),
+                  ),
+                ),
+                Text(
+                  centerSub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: secondaryText,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroMetricsList({
+    required BuildContext context,
+    required AppLocalizations l10n,
+    required PeriodReportData data,
+    required String periodTitle,
+    required Color positive,
+    required Color negative,
+    required Color investColor,
+    required Color savingsColor,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color border,
+    required String? momText,
+  }) {
+    final isSavingsPos = data.savingsSatang >= 0;
+    final hasRemainingDiff =
+        data.investmentSatang > 0 && data.remainingCashAfterInvestSatang != data.savingsSatang;
+
+    final remainingPct = data.livingIncomeSatang > 0
+        ? (data.remainingCashAfterInvestSatang / data.livingIncomeSatang) * 100.0
+        : 0.0;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // 1. Income (tappable)
+        _buildHeroMetricRow(
+          context: context,
+          dotColor: positive,
+          label: l10n.summaryIncome,
+          subLabel: data.accruedIncomeSatang > 0
+              ? l10n.summaryAccruedBadge(
+                  Money(data.accruedIncomeSatang).format(symbol: '฿'),
+                )
+              : null,
+          subLabelColor: VaultTheme.accent(context),
+          percentText: null,
+          amountSatang: data.incomeSatang,
+          amountColor: positive,
+          onTap: () {
+            final targetWorkPeriod = _granularity == ReportGranularity.monthly
+                ? '${data.startDate.year}-${data.startDate.month.toString().padLeft(2, '0')}'
+                : null;
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => TransactionListScreen(
+                  initialTransactionType: 'income',
+                  initialDateRange: _isCashBasis
+                      ? DateTimeRange(start: data.startDate, end: data.endDate)
+                      : null,
+                  initialWorkPeriod: !_isCashBasis ? targetWorkPeriod : null,
+                  title: !_isCashBasis && targetWorkPeriod != null
+                      ? '${l10n.summaryIncome} (${TransactionsDao.formatPeriodToTag(targetWorkPeriod)})'
+                      : '${l10n.summaryIncome} ($periodTitle)',
+                ),
+              ),
+            );
+          },
+        ),
+        Divider(height: 1, thickness: 0.5, color: border.withValues(alpha: 0.5)),
+
+        // 2. Expense (tappable) with %
+        _buildHeroMetricRow(
+          context: context,
+          dotColor: negative,
+          label: l10n.summaryExpense,
+          percentText: '${data.expenseRatioOfIncomePercent.toStringAsFixed(0)}%',
+          amountSatang: data.expenseSatang,
+          amountColor: negative,
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => TransactionListScreen(
+                  initialTransactionType: 'expense',
+                  initialDateRange: DateTimeRange(start: data.startDate, end: data.endDate),
+                  title: '${l10n.summaryExpense} ($periodTitle)',
+                ),
+              ),
+            );
+          },
+        ),
+        Divider(height: 1, thickness: 0.5, color: border.withValues(alpha: 0.5)),
+
+        // 3. Investment with %
+        _buildHeroMetricRow(
+          context: context,
+          dotColor: investColor,
+          label: l10n.summaryInvestment,
+          percentText: '${data.investRatioOfIncomePercent.toStringAsFixed(0)}%',
+          amountSatang: data.investmentSatang,
+          amountColor: investColor,
+        ),
+        Divider(height: 1, thickness: 0.5, color: border.withValues(alpha: 0.5)),
+
+        // 4. Net Savings with % (+ remaining cash / MoM note)
+        _buildHeroMetricRow(
+          context: context,
+          dotColor: isSavingsPos ? savingsColor : negative,
+          label: l10n.summaryNetSavings,
+          subLabel: hasRemainingDiff
+              ? '${l10n.summaryRemainingCash} ${Money(data.remainingCashAfterInvestSatang).format(symbol: "฿")} (${remainingPct.toStringAsFixed(0)}%)'
+              : momText,
+          subLabelColor: hasRemainingDiff
+              ? secondaryText
+              : (data.savingsDeltaPercent != null && data.savingsDeltaPercent! >= 0
+                  ? positive
+                  : negative),
+          percentText: '${data.savingsRatePercent.toStringAsFixed(0)}%',
+          amountSatang: data.savingsSatang,
+          amountColor: isSavingsPos ? savingsColor : negative,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeroMetricRow({
+    required BuildContext context,
+    required Color dotColor,
+    required String label,
+    String? subLabel,
+    Color? subLabelColor,
+    required String? percentText,
+    required int amountSatang,
+    required Color amountColor,
+    VoidCallback? onTap,
+  }) {
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  if (percentText != null) ...[
+                    Text(
+                      percentText,
+                      style: VaultTheme.tabular(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: secondaryText,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    flex: 0,
+                    child: Text(
+                      Money(amountSatang).format(symbol: '฿'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VaultTheme.tabular(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: amountColor,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 2),
+                    Icon(Icons.chevron_right_rounded, size: 15, color: mutedText),
+                  ] else
+                    const SizedBox(width: 17),
+                ],
+              ),
+              if (subLabel != null && subLabel.isNotEmpty) ...[
+                const SizedBox(height: 1),
+                Padding(
+                  padding: const EdgeInsets.only(left: 15, right: 17),
+                  child: Text(
+                    subLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                      color: subLabelColor ?? secondaryText,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInvestmentActivitiesSection(
     BuildContext context,
-    _PeriodReportData data,
-    bool isLumi,
-    bool isThai,
+    AppLocalizations l10n,
+    PeriodReportData data,
   ) {
-    final surface = VaultTheme.surface(context);
     final border = VaultTheme.border(context);
     final primaryText = VaultTheme.primaryText(context);
     final secondaryText = VaultTheme.secondaryText(context);
-    const positive = Color(0xFF16A34A);
+    final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
+    final isDark = VaultTheme.isDark(context);
+    final investColor = isDark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5);
+    final sellColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
 
-    // ผลตอบแทนรวมจากสินทรัพย์ (ปันผล/ดอกเบี้ย + Realized Gain)
+    final isAllZero = data.investmentSatang == 0 &&
+        data.assetSaleProceedsSatang == 0 &&
+        data.assetYieldSatang == 0 &&
+        data.realizedGainLossSatang == 0;
+
+    if (isAllZero) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            Icon(Icons.show_chart_rounded, size: 17, color: investColor),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                l10n.summaryInvestmentEmpty,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 12.5,
+                  color: secondaryText,
+                  height: 1.3,
+                ),
+              ),
+            ),
+            Text(
+              '฿0.00',
+              style: VaultTheme.tabular(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: secondaryText,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final totalPortfolioGainSatang = data.assetYieldSatang + data.realizedGainLossSatang;
     final isTotalGainPositive = totalPortfolioGainSatang >= 0;
     final isRealizedPositive = data.realizedGainLossSatang >= 0;
     final isNetFlowPositive = data.netInvestmentFlowSatang >= 0;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.75),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 1. Header with Title & Total Yield Badge
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.show_chart_rounded, size: 20, color: const Color(0xFF6366F1)),
-                  const SizedBox(width: 8),
-                  Text(
-                    isThai ? 'กิจกรรมและผลผลิตจากการลงทุน' : 'Investment Activities & Yields',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: primaryText,
-                    ),
+              Icon(Icons.show_chart_rounded, size: 18, color: investColor),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l10n.summaryInvestmentSection,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: primaryText,
+                    height: 1.3,
                   ),
-                ],
+                ),
               ),
               if (totalPortfolioGainSatang != 0)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                   decoration: BoxDecoration(
-                    color: (isTotalGainPositive ? positive : negative).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: (isTotalGainPositive ? positive : negative).withValues(alpha: 0.3),
-                      width: 0.75,
-                    ),
+                    color: (isTotalGainPositive ? positive : negative)
+                        .withValues(alpha: isDark ? 0.18 : 0.11),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   child: Text(
                     '${isTotalGainPositive ? "+" : ""}${Money(totalPortfolioGainSatang).format(symbol: "฿")}',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
+                    style: VaultTheme.tabular(
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                       color: isTotalGainPositive ? positive : negative,
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
-          // 2. Section 1: ผลผลิตจากสินทรัพย์ (Asset Yield & Realized Gain/Loss)
-          Text(
-            isThai ? 'ผลผลิตและผลตอบแทนจากสินทรัพย์' : 'Asset Yields & Capital Gains',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: secondaryText,
-            ),
-          ),
-          const SizedBox(height: 8),
+          // Yield & Realized Gain (2-column hairline strip, no boxes)
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ปันผล & ดอกเบี้ยรับ
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: VaultTheme.surfaceSubtle(context),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: border.withValues(alpha: 0.5), width: 0.75),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.account_balance_wallet_outlined, size: 14, color: positive),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              isThai ? 'ปันผล & ดอกเบี้ย' : 'Dividends & Interest',
-                              style: TextStyle(fontSize: 11, color: secondaryText),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.summaryDividendsInterest,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11.5,
+                        color: secondaryText,
+                        height: 1.3,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        Money(data.assetYieldSatang).format(symbol: '฿'),
-                        style: VaultTheme.tabular(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: data.assetYieldSatang > 0 ? positive : primaryText,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      Money(data.assetYieldSatang).format(symbol: '฿'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VaultTheme.tabular(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: data.assetYieldSatang > 0 ? positive : primaryText,
                       ),
-                      if (data.dividendSatang > 0 || data.interestSatang > 0) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          isThai
-                              ? 'ปันผล ฿${Money(data.dividendSatang).format(symbol: "")} • ดอกเบี้ย ฿${Money(data.interestSatang).format(symbol: "")}'
-                              : 'Div ฿${Money(data.dividendSatang).format(symbol: "")} • Int ฿${Money(data.interestSatang).format(symbol: "")}',
-                          style: TextStyle(fontSize: 9.5, color: secondaryText.withValues(alpha: 0.8)),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              // กำไร/ขาดทุนที่รับรู้จริง
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: VaultTheme.surfaceSubtle(context),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: border.withValues(alpha: 0.5), width: 0.75),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            isRealizedPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                            size: 14,
-                            color: data.realizedGainLossSatang != 0
-                                ? (isRealizedPositive ? positive : negative)
-                                : secondaryText,
-                          ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
-                              isThai ? 'กำไรขายที่รับรู้' : 'Realized Gain/Loss',
-                              style: TextStyle(fontSize: 11, color: secondaryText),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        data.realizedGainLossSatang != 0
-                            ? '${isRealizedPositive ? "+" : ""}${Money(data.realizedGainLossSatang).format(symbol: "฿")}'
-                            : '฿0.00',
-                        style: VaultTheme.tabular(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: data.realizedGainLossSatang != 0
-                              ? (isRealizedPositive ? positive : negative)
-                              : primaryText,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    ),
+                    if (data.dividendSatang > 0 || data.interestSatang > 0) ...[
                       const SizedBox(height: 2),
                       Text(
-                        isThai ? '(ไม่รวมในภาษีทั่วไป)' : '(Excluded from regular tax)',
-                        style: TextStyle(fontSize: 9.5, color: secondaryText.withValues(alpha: 0.8)),
+                        '${l10n.summaryDividendShort} ฿${Money(data.dividendSatang).format(symbol: "")} • ${l10n.summaryInterestShort} ฿${Money(data.interestSatang).format(symbol: "")}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: VaultTheme.mutedText(context),
+                          height: 1.25,
+                        ),
                       ),
                     ],
-                  ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 0.75,
+                height: 38,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: border.withValues(alpha: 0.6),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.summaryRealizedGain,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11.5,
+                        color: secondaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      data.realizedGainLossSatang != 0
+                          ? '${isRealizedPositive ? "+" : ""}${Money(data.realizedGainLossSatang).format(symbol: "฿")}'
+                          : '฿0.00',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VaultTheme.tabular(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: data.realizedGainLossSatang != 0
+                            ? (isRealizedPositive ? positive : negative)
+                            : primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.summaryRealizedTaxNote,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: VaultTheme.mutedText(context),
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // 3. Section 2: การเคลื่อนย้ายเงินสดในพอร์ต (Capital Movements)
-          Divider(color: border.withValues(alpha: 0.5), height: 1, thickness: 0.75),
-          const SizedBox(height: 12),
-          Text(
-            isThai ? 'การเคลื่อนย้ายเงินสดในพอร์ต (Capital Flow)' : 'Portfolio Capital Movements',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: secondaryText,
-            ),
-          ),
           const SizedBox(height: 10),
+          Divider(height: 1, thickness: 0.5, color: border.withValues(alpha: 0.5)),
+          const SizedBox(height: 10),
+
+          // Capital Flow (3-column compact strip)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _buildMovementItem(
-                label: isThai ? 'เงินลงทุนเพิ่ม (ซื้อ)' : 'Invested (Buy)',
+                label: l10n.summaryCapitalBuy,
                 amountSatang: data.investmentSatang,
                 prefix: '-',
-                color: const Color(0xFF6366F1),
-                context: context,
+                color: investColor,
+                secondaryText: secondaryText,
               ),
               _buildMovementItem(
-                label: isThai ? 'เงินสดที่ได้คืน (ขาย)' : 'Liquidated (Sell)',
+                label: l10n.summaryCapitalSell,
                 amountSatang: data.assetSaleProceedsSatang,
                 prefix: '+',
-                color: const Color(0xFF0284C7),
-                context: context,
+                color: sellColor,
+                secondaryText: secondaryText,
               ),
               _buildMovementItem(
-                label: isThai ? 'กระแสเงินสดสุทธิ' : 'Net Flow',
+                label: l10n.summaryCapitalNet,
                 amountSatang: data.netInvestmentFlowSatang.abs(),
                 prefix: isNetFlowPositive ? '+' : '-',
                 color: data.netInvestmentFlowSatang != 0
                     ? (isNetFlowPositive ? positive : secondaryText)
                     : primaryText,
-                context: context,
+                secondaryText: secondaryText,
               ),
             ],
           ),
@@ -1330,260 +1537,115 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     required int amountSatang,
     required String prefix,
     required Color color,
-    required BuildContext context,
+    required Color secondaryText,
   }) {
-    final secondaryText = VaultTheme.secondaryText(context);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontFamily: VaultTheme.fontFamily,
               fontSize: 11,
               color: secondaryText,
+              height: 1.3,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             amountSatang > 0 ? '$prefix${Money(amountSatang).format(symbol: "฿")}' : '฿0.00',
-            style: VaultTheme.tabular(
-              fontSize: 12.5,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            style: VaultTheme.tabular(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildMetricTile({
-    required String label,
-    required int amountSatang,
-    required Color color,
-    required IconData icon,
-    String? badgeText,
-    required BuildContext context,
-    VoidCallback? onTap,
-  }) {
-    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
-    final border = VaultTheme.border(context);
-    final secondaryText = VaultTheme.secondaryText(context);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: surfaceSubtle,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border, width: 0.5),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(icon, size: 13, color: color),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: secondaryText,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (onTap != null)
-                    Icon(Icons.chevron_right_rounded, size: 14, color: secondaryText.withValues(alpha: 0.6)),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                Money(amountSatang).format(symbol: '฿'),
-                style: VaultTheme.tabular(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: color,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (badgeText != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  badgeText,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: color,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHorizontalBar({
-    required String label,
-    required int amountSatang,
-    required Color color,
-    required double ratio,
-    required BuildContext context,
-  }) {
-    final secondaryText = VaultTheme.secondaryText(context);
-    final primaryText = VaultTheme.primaryText(context);
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 58,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontFamily: VaultTheme.fontFamily,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: secondaryText,
-            ),
-          ),
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final barWidth = constraints.maxWidth * ratio.clamp(0.02, 1.0);
-              return Stack(
-                children: [
-                  Container(
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  Container(
-                    width: barWidth,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 82,
-          child: Text(
-            Money(amountSatang).format(symbol: '฿'),
-            textAlign: TextAlign.end,
-            style: VaultTheme.tabular(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: primaryText,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildExpenseTrendCard(
+  Widget _buildExpenseTrendSection(
     BuildContext context,
-    _PeriodReportData data,
+    AppLocalizations l10n,
+    PeriodReportData data,
     bool isLumi,
-    bool isThai,
   ) {
     final spots = <FlSpot>[];
     double maxVal = 1000.0;
 
-    data.cumulativeExpensesByDay.forEach((day, amount) {
+    final sortedDays = data.cumulativeExpensesByDay.keys.toList()..sort();
+    for (final day in sortedDays) {
+      final amount = data.cumulativeExpensesByDay[day] ?? 0.0;
       spots.add(FlSpot(day.toDouble(), amount));
       if (amount > maxVal) maxVal = amount;
-    });
+    }
 
-    final roundedMax = ((maxVal * 1.25) / 1000).ceil() * 1000.0;
-    final themeColor = isLumi ? const Color(0xFFFF5C9D) : VaultTheme.accent(context);
+    final roundedMax = ((maxVal * 1.2) / 1000).ceil() * 1000.0;
+    final themeColor = VaultTheme.accent(context);
+    final checkpoints = {1, 8, 15, 22, data.daysInMonth};
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(isLumi ? 22 : 16),
-        border: Border.all(color: VaultTheme.border(context), width: 0.75),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                isThai ? 'แนวโน้มการใช้จ่ายสะสมในเดือน' : 'Cumulative Spending Trend',
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: VaultTheme.primaryText(context),
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.trending_up_rounded, size: 17, color: themeColor),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        l10n.summarySpendingTrend,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: VaultTheme.primaryText(context),
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '฿${NumberFormat("#,##0").format(data.expenseSatang / 100.0)}',
                 style: VaultTheme.tabular(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: themeColor,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           SizedBox(
-            height: 140,
+            height: 130,
             child: LineChart(
               LineChartData(
                 minX: 1,
                 maxX: data.daysInMonth.toDouble(),
                 minY: 0,
-                maxY: roundedMax,
+                maxY: roundedMax > 0 ? roundedMax : 1000.0,
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
                   getDrawingHorizontalLine: (val) => FlLine(
-                    color: VaultTheme.border(context).withValues(alpha: 0.5),
-                    strokeWidth: 0.75,
+                    color: VaultTheme.border(context).withValues(alpha: 0.45),
+                    strokeWidth: 0.65,
                   ),
                 ),
                 titlesData: FlTitlesData(
@@ -1592,22 +1654,37 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 42,
+                      reservedSize: 40,
                       getTitlesWidget: (val, meta) {
                         if (val == 0) return const SizedBox.shrink();
                         final k = (val / 1000).round();
-                        return Text('${k}k', style: TextStyle(fontSize: 10, color: VaultTheme.secondaryText(context)));
+                        return Text(
+                          '${k}k',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: VaultTheme.secondaryText(context),
+                          ),
+                        );
                       },
                     ),
                   ),
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      interval: 7,
+                      interval: 1,
                       getTitlesWidget: (val, meta) {
                         final day = val.toInt();
-                        if (day == 1 || day == 8 || day == 15 || day == 22 || day == data.daysInMonth) {
-                          return Text('$day', style: TextStyle(fontSize: 10, color: VaultTheme.secondaryText(context)));
+                        if (checkpoints.contains(day)) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '$day',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: VaultTheme.secondaryText(context),
+                              ),
+                            ),
+                          );
                         }
                         return const SizedBox.shrink();
                       },
@@ -1619,12 +1696,22 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                   LineChartBarData(
                     spots: spots,
                     isCurved: true,
+                    preventCurveOverShooting: true,
                     color: themeColor,
-                    barWidth: 3,
-                    dotData: const FlDotData(show: true),
+                    barWidth: 2.5,
+                    dotData: FlDotData(
+                      show: true,
+                      checkToShowDot: (spot, barData) => checkpoints.contains(spot.x.toInt()),
+                      getDotPainter: (spot, percent, barData, index) => FlDotCirclePainter(
+                        radius: 2.8,
+                        color: themeColor,
+                        strokeWidth: 1.2,
+                        strokeColor: VaultTheme.surface(context),
+                      ),
+                    ),
                     belowBarData: BarAreaData(
                       show: true,
-                      color: themeColor.withValues(alpha: 0.12),
+                      color: themeColor.withValues(alpha: 0.1),
                     ),
                   ),
                 ],
@@ -1636,62 +1723,89 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     );
   }
 
-  Widget _buildCategoryBreakdownCard(BuildContext context, _PeriodReportData data, bool isThai) {
-    final surface = VaultTheme.surface(context);
+  Widget _buildCategoryBreakdownSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    PeriodReportData data,
+    bool isThai,
+  ) {
     final border = VaultTheme.border(context);
     final primaryText = VaultTheme.primaryText(context);
     final secondaryText = VaultTheme.secondaryText(context);
+    final positive = VaultTheme.positive(context);
+    final negative = VaultTheme.negative(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final isDark = VaultTheme.isDark(context);
 
     final list = _showIncomeCategories ? data.incomeCategories : data.expenseCategories;
+    final periodTitle = SummaryReportEngine.formatPeriodTitle(
+      _granularity,
+      data.startDate,
+      isThai: isThai,
+      customRange: _customRange,
+    );
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.75),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                _showIncomeCategories
-                    ? (isThai ? 'รายรับแยกตามหมวดหมู่' : 'Income by Category')
-                    : (isThai ? 'รายจ่ายแยกตามหมวดหมู่' : 'Expense by Category'),
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: primaryText,
+              Expanded(
+                child: Text(
+                  _showIncomeCategories
+                      ? l10n.summaryIncomeByCategory
+                      : l10n.summaryExpenseByCategory,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: primaryText,
+                    height: 1.3,
+                  ),
                 ),
               ),
-              SegmentedButton<bool>(
-                style: SegmentedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+              const SizedBox(width: 8),
+              // Compact Category Mode Pill Toggle
+              Container(
+                height: 30,
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: surfaceSubtle,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: border.withValues(alpha: 0.65), width: 0.6),
                 ),
-                segments: [
-                  ButtonSegment(
-                    value: false,
-                    label: Text(isThai ? 'รายจ่าย' : 'Expense', style: const TextStyle(fontSize: 11)),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    label: Text(isThai ? 'รายรับ' : 'Income', style: const TextStyle(fontSize: 11)),
-                  ),
-                ],
-                selected: {_showIncomeCategories},
-                onSelectionChanged: (set) => setState(() => _showIncomeCategories = set.first),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildCategoryTabPill(
+                      label: l10n.summaryExpense,
+                      selected: !_showIncomeCategories,
+                      activeColor: negative,
+                      secondaryText: secondaryText,
+                      isDark: isDark,
+                      onTap: () => setState(() => _showIncomeCategories = false),
+                    ),
+                    _buildCategoryTabPill(
+                      label: l10n.summaryIncome,
+                      selected: _showIncomeCategories,
+                      activeColor: positive,
+                      secondaryText: secondaryText,
+                      isDark: isDark,
+                      onTap: () => setState(() => _showIncomeCategories = true),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
+            duration: const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
             child: KeyedSubtree(
@@ -1700,118 +1814,174 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                 children: [
                   if (list.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      padding: const EdgeInsets.symmetric(vertical: 20),
                       child: Center(
                         child: Text(
-                          isThai ? 'ไม่มีรายการในหมวดหมู่นี้' : 'No transactions found for this period',
-                          style: TextStyle(fontSize: 13, color: secondaryText),
+                          l10n.summaryNoTransactions,
+                          style: TextStyle(fontSize: 12.5, color: secondaryText, height: 1.3),
                         ),
                       ),
                     )
                   else
-                    ...list.map((item) {
-                      final color = _showIncomeCategories
-                          ? const Color(0xFF38A130)
-                          : const Color(0xFFE84368);
-
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () {
-                            final targetWorkPeriod = _granularity == ReportGranularity.monthly
-                                ? '${data.startDate.year}-${data.startDate.month.toString().padLeft(2, '0')}'
-                                : null;
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => TransactionListScreen(
-                                  initialTransactionType: _showIncomeCategories ? 'income' : 'expense',
-                                  initialCategoryId: item.categoryId,
-                                  initialDateRange: (_isCashBasis || !_showIncomeCategories)
-                                      ? DateTimeRange(start: data.startDate, end: data.endDate)
-                                      : null,
-                                  initialWorkPeriod: (!_isCashBasis && _showIncomeCategories)
-                                      ? targetWorkPeriod
-                                      : null,
-                                  title: (!_isCashBasis && _showIncomeCategories && targetWorkPeriod != null)
-                                      ? '${item.name} (${TransactionsDao.formatPeriodToTag(targetWorkPeriod)})'
-                                      : '${item.name} (${_formatPeriodTitle(isThai)})',
-                                ),
-                              ),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    CategoryColorHelper.buildCategorySquircleBadge(
-                                      context,
-                                      icon: item.icon,
-                                      color: color,
-                                      size: 30,
-                                      iconSize: 16,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        item.name,
-                                        style: TextStyle(
-                                          fontFamily: VaultTheme.fontFamily,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: primaryText,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${item.percentage.toStringAsFixed(1)}%',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: secondaryText,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Text(
-                                      Money(item.totalSatang).format(symbol: '฿'),
-                                      style: VaultTheme.tabular(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: primaryText,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 16,
-                                      color: secondaryText.withValues(alpha: 0.5),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: LinearProgressIndicator(
-                                    value: (item.percentage / 100.0).clamp(0.0, 1.0),
-                                    backgroundColor: border.withValues(alpha: 0.4),
-                                    color: color,
-                                    minHeight: 5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
+                    for (int i = 0; i < list.length; i++) ...[
+                      _buildCategoryRow(
+                        context: context,
+                        item: list[i],
+                        data: data,
+                        color: _showIncomeCategories ? positive : negative,
+                        periodTitle: periodTitle,
+                        primaryText: primaryText,
+                        secondaryText: secondaryText,
+                        border: border,
+                      ),
+                      if (i < list.length - 1)
+                        Divider(height: 1, thickness: 0.45, color: border.withValues(alpha: 0.4)),
+                    ],
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryTabPill({
+    required String label,
+    required bool selected,
+    required Color activeColor,
+    required Color secondaryText,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? activeColor.withValues(alpha: isDark ? 0.22 : 0.14)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? activeColor : secondaryText,
+            height: 1.25,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryRow({
+    required BuildContext context,
+    required CategoryBreakdownItem item,
+    required PeriodReportData data,
+    required Color color,
+    required String periodTitle,
+    required Color primaryText,
+    required Color secondaryText,
+    required Color border,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          final targetWorkPeriod = _granularity == ReportGranularity.monthly
+              ? '${data.startDate.year}-${data.startDate.month.toString().padLeft(2, '0')}'
+              : null;
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => TransactionListScreen(
+                initialTransactionType: _showIncomeCategories ? 'income' : 'expense',
+                initialCategoryId: item.categoryId,
+                initialDateRange: (_isCashBasis || !_showIncomeCategories)
+                    ? DateTimeRange(start: data.startDate, end: data.endDate)
+                    : null,
+                initialWorkPeriod: (!_isCashBasis && _showIncomeCategories)
+                    ? targetWorkPeriod
+                    : null,
+                title: (!_isCashBasis && _showIncomeCategories && targetWorkPeriod != null)
+                    ? '${item.name} (${TransactionsDao.formatPeriodToTag(targetWorkPeriod)})'
+                    : '${item.name} ($periodTitle)',
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  CategoryColorHelper.buildCategorySquircleBadge(
+                    context,
+                    icon: item.icon,
+                    color: color,
+                    size: 30,
+                    iconSize: 16,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '${item.percentage.toStringAsFixed(1)}%',
+                    style: VaultTheme.tabular(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: secondaryText,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    Money(item.totalSatang).format(symbol: '฿'),
+                    style: VaultTheme.tabular(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: primaryText,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: VaultTheme.mutedText(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (item.percentage / 100.0).clamp(0.0, 1.0),
+                  backgroundColor: border.withValues(alpha: 0.35),
+                  color: color,
+                  minHeight: 4,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

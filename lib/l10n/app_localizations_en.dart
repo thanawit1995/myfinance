@@ -768,4 +768,216 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recordDividendInterest => 'Record Dividend / Interest';
+
+  @override
+  String get summaryTitle => 'Financial Summary';
+
+  @override
+  String get summaryHeaderVault => 'FINANCIAL SUMMARY';
+
+  @override
+  String get summaryFinancialOverview => 'Financial Summary';
+
+  @override
+  String get summaryRefresh => 'Refresh';
+
+  @override
+  String get summaryToggleComparison => 'Period comparison table';
+
+  @override
+  String get summaryGranularityDay => 'Day';
+
+  @override
+  String get summaryGranularityWeek => 'Week';
+
+  @override
+  String get summaryGranularityMonth => 'Month';
+
+  @override
+  String get summaryGranularityQuarter => 'Quarter';
+
+  @override
+  String get summaryGranularityYear => 'Year';
+
+  @override
+  String get summaryGranularityAll => 'All';
+
+  @override
+  String get summaryGranularityCustom => 'Custom';
+
+  @override
+  String get summaryJumpCurrent => 'Current';
+
+  @override
+  String get summaryWorkPeriod => 'Work Period';
+
+  @override
+  String get summaryCashBasis => 'Cash Basis';
+
+  @override
+  String get summaryAllTime => 'All Time History';
+
+  @override
+  String summaryYearPrefix(int year) {
+    return 'Year $year';
+  }
+
+  @override
+  String summarySavingsRate(String percent) {
+    return 'Saved $percent%';
+  }
+
+  @override
+  String summaryDeficitRate(String percent) {
+    return 'Deficit $percent%';
+  }
+
+  @override
+  String get summarySavingsShort => 'Saved';
+
+  @override
+  String get summaryDeficitShort => 'Deficit';
+
+  @override
+  String get summaryIncome => 'Income';
+
+  @override
+  String get summaryExpense => 'Expense';
+
+  @override
+  String get summaryInvestment => 'Investments';
+
+  @override
+  String get summaryNetSavings => 'Net Savings';
+
+  @override
+  String get summaryRemainingCash => 'Cash Left';
+
+  @override
+  String summaryAccruedBadge(String amount) {
+    return '+Accrued $amount';
+  }
+
+  @override
+  String get summaryVsPrevious => 'vs prev';
+
+  @override
+  String get summaryCompareTitle => 'Compare Periods';
+
+  @override
+  String get summaryCompareTapHint => 'Tap to expand comparison';
+
+  @override
+  String get summaryCompareJumpHint => 'Tap any row to inspect that period';
+
+  @override
+  String get summaryPreset3M => '3M';
+
+  @override
+  String get summaryPreset6M => '6M';
+
+  @override
+  String get summaryPreset12M => '12M';
+
+  @override
+  String get summaryPresetYoY => 'YoY';
+
+  @override
+  String summaryPresetDays(int count) {
+    return '${count}D';
+  }
+
+  @override
+  String summaryPresetWeeks(int count) {
+    return '${count}W';
+  }
+
+  @override
+  String summaryPresetQuarters(int count) {
+    return '${count}Q';
+  }
+
+  @override
+  String summaryPresetYears(int count) {
+    return '${count}Y';
+  }
+
+  @override
+  String get summaryPresetCustomCompare => 'Prev & YoY';
+
+  @override
+  String get summaryFormatCompact => 'Short';
+
+  @override
+  String get summaryFormatFull => 'Full';
+
+  @override
+  String get summaryColPeriod => 'Period';
+
+  @override
+  String get summaryColSavingsRate => 'Save%';
+
+  @override
+  String get summaryRowAverage => 'Avg';
+
+  @override
+  String get summaryRowTotal => 'Total';
+
+  @override
+  String get summaryInvestmentSection => 'Investment Activities & Yields';
+
+  @override
+  String get summaryInvestmentEmpty => 'Investment activity: none this period';
+
+  @override
+  String get summaryDividendsInterest => 'Dividends & Interest';
+
+  @override
+  String get summaryDividendShort => 'Div';
+
+  @override
+  String get summaryInterestShort => 'Int';
+
+  @override
+  String get summaryRealizedGain => 'Realized Gain/Loss';
+
+  @override
+  String get summaryRealizedTaxNote => 'Excl. regular tax';
+
+  @override
+  String get summaryCapitalBuy => 'Bought';
+
+  @override
+  String get summaryCapitalSell => 'Sold';
+
+  @override
+  String get summaryCapitalNet => 'Net Flow';
+
+  @override
+  String get summarySpendingTrend => 'Cumulative Spending Trend';
+
+  @override
+  String get summaryExpenseByCategory => 'Expense by Category';
+
+  @override
+  String get summaryIncomeByCategory => 'Income by Category';
+
+  @override
+  String get summaryNoTransactions => 'No transactions found for this period';
+
+  @override
+  String get summaryUncategorized => 'Uncategorized';
+
+  @override
+  String get summaryCompareEmpty => 'No data available for comparison';
+
+  @override
+  String summaryQuickExpenseDelta(String delta) {
+    return 'Exp $delta%';
+  }
+
+  @override
+  String summaryQuickSavingsDelta(String delta) {
+    return 'Save $delta%';
+  }
 }

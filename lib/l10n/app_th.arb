@@ -314,5 +314,119 @@
   "portfolioFxPnlShort": "กำไรค่าเงิน",
   "portfolioAllocationShort": "สัดส่วนสินทรัพย์",
   "portfolioGroupAllocationShort": "สัดส่วนตามพอร์ต",
-  "recordDividendInterest": "บันทึกเงินปันผล / ดอกเบี้ย"
+  "recordDividendInterest": "บันทึกเงินปันผล / ดอกเบี้ย",
+  "summaryTitle": "สรุปภาพรวม",
+  "summaryHeaderVault": "FINANCIAL SUMMARY",
+  "summaryFinancialOverview": "สรุปภาพรวมการเงิน",
+  "summaryRefresh": "รีเฟรช",
+  "summaryToggleComparison": "ตารางเปรียบเทียบช่วงเวลา",
+  "summaryGranularityDay": "รายวัน",
+  "summaryGranularityWeek": "สัปดาห์",
+  "summaryGranularityMonth": "เดือน",
+  "summaryGranularityQuarter": "ไตรมาส",
+  "summaryGranularityYear": "ปี",
+  "summaryGranularityAll": "ทั้งหมด",
+  "summaryGranularityCustom": "กำหนดเอง",
+  "summaryJumpCurrent": "ช่วงนี้",
+  "summaryWorkPeriod": "ตามรอบงาน",
+  "summaryCashBasis": "เงินเข้าจริง",
+  "summaryAllTime": "ข้อมูลทั้งหมด (All Time)",
+  "summaryYearPrefix": "ปี {year}",
+  "@summaryYearPrefix": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "summarySavingsRate": "ออมได้ {percent}%",
+  "@summarySavingsRate": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "summaryDeficitRate": "เกินรายรับ {percent}%",
+  "@summaryDeficitRate": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "summarySavingsShort": "ออมได้",
+  "summaryDeficitShort": "เกินรับ",
+  "summaryIncome": "รายรับ",
+  "summaryExpense": "รายจ่าย",
+  "summaryInvestment": "เงินลงทุน",
+  "summaryNetSavings": "เงินออมสุทธิ",
+  "summaryRemainingCash": "คงเหลือหลังลงทุน",
+  "summaryAccruedBadge": "+ค้างรับ {amount}",
+  "@summaryAccruedBadge": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "summaryVsPrevious": "เทียบช่วงก่อน",
+  "summaryCompareTitle": "เปรียบเทียบช่วงเวลา",
+  "summaryCompareTapHint": "แตะเพื่อเปิดตารางเทียบ",
+  "summaryCompareJumpHint": "แตะแถวใดก็ได้เพื่อดูรายละเอียดช่วงนั้น",
+  "summaryPreset3M": "3 เดือน",
+  "summaryPreset6M": "6 เดือน",
+  "summaryPreset12M": "12 เดือน",
+  "summaryPresetYoY": "เทียบปีก่อน",
+  "summaryPresetDays": "{count} วัน",
+  "@summaryPresetDays": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetWeeks": "{count} สัปดาห์",
+  "@summaryPresetWeeks": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetQuarters": "{count} ไตรมาส",
+  "@summaryPresetQuarters": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetYears": "{count} ปี",
+  "@summaryPresetYears": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetCustomCompare": "เทียบช่วงก่อน & ปีก่อน",
+  "summaryFormatCompact": "ย่อ",
+  "summaryFormatFull": "เต็ม",
+  "summaryColPeriod": "ช่วงเวลา",
+  "summaryColSavingsRate": "ออม%",
+  "summaryRowAverage": "เฉลี่ย",
+  "summaryRowTotal": "รวม",
+  "summaryInvestmentSection": "กิจกรรมและผลผลิตการลงทุน",
+  "summaryInvestmentEmpty": "กิจกรรมลงทุน: ไม่มีรายการในช่วงนี้",
+  "summaryDividendsInterest": "ปันผล & ดอกเบี้ย",
+  "summaryDividendShort": "ปันผล",
+  "summaryInterestShort": "ดอกเบี้ย",
+  "summaryRealizedGain": "กำไรขายที่รับรู้",
+  "summaryRealizedTaxNote": "ไม่รวมภาษีทั่วไป",
+  "summaryCapitalBuy": "ซื้อเพิ่ม",
+  "summaryCapitalSell": "ขายคืน",
+  "summaryCapitalNet": "เงินสดสุทธิ",
+  "summarySpendingTrend": "แนวโน้มรายจ่ายสะสมในเดือน",
+  "summaryExpenseByCategory": "รายจ่ายแยกตามหมวดหมู่",
+  "summaryIncomeByCategory": "รายรับแยกตามหมวดหมู่",
+  "summaryNoTransactions": "ไม่มีรายการในหมวดหมู่นี้",
+  "summaryUncategorized": "ไม่ระบุหมวดหมู่",
+  "summaryCompareEmpty": "ยังไม่มีข้อมูลสำหรับเปรียบเทียบ",
+  "summaryQuickExpenseDelta": "จ่าย {delta}%",
+  "@summaryQuickExpenseDelta": {
+    "placeholders": {
+      "delta": { "type": "String" }
+    }
+  },
+  "summaryQuickSavingsDelta": "ออม {delta}%",
+  "@summaryQuickSavingsDelta": {
+    "placeholders": {
+      "delta": { "type": "String" }
+    }
+  }
 }

@@ -314,5 +314,119 @@
   "portfolioFxPnlShort": "FX P&L",
   "portfolioAllocationShort": "Asset Allocation",
   "portfolioGroupAllocationShort": "Portfolio Allocation",
-  "recordDividendInterest": "Record Dividend / Interest"
+  "recordDividendInterest": "Record Dividend / Interest",
+  "summaryTitle": "Financial Summary",
+  "summaryHeaderVault": "FINANCIAL SUMMARY",
+  "summaryFinancialOverview": "Financial Summary",
+  "summaryRefresh": "Refresh",
+  "summaryToggleComparison": "Period comparison table",
+  "summaryGranularityDay": "Day",
+  "summaryGranularityWeek": "Week",
+  "summaryGranularityMonth": "Month",
+  "summaryGranularityQuarter": "Quarter",
+  "summaryGranularityYear": "Year",
+  "summaryGranularityAll": "All",
+  "summaryGranularityCustom": "Custom",
+  "summaryJumpCurrent": "Current",
+  "summaryWorkPeriod": "Work Period",
+  "summaryCashBasis": "Cash Basis",
+  "summaryAllTime": "All Time History",
+  "summaryYearPrefix": "Year {year}",
+  "@summaryYearPrefix": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "summarySavingsRate": "Saved {percent}%",
+  "@summarySavingsRate": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "summaryDeficitRate": "Deficit {percent}%",
+  "@summaryDeficitRate": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "summarySavingsShort": "Saved",
+  "summaryDeficitShort": "Deficit",
+  "summaryIncome": "Income",
+  "summaryExpense": "Expense",
+  "summaryInvestment": "Investments",
+  "summaryNetSavings": "Net Savings",
+  "summaryRemainingCash": "Cash Left",
+  "summaryAccruedBadge": "+Accrued {amount}",
+  "@summaryAccruedBadge": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "summaryVsPrevious": "vs prev",
+  "summaryCompareTitle": "Compare Periods",
+  "summaryCompareTapHint": "Tap to expand comparison",
+  "summaryCompareJumpHint": "Tap any row to inspect that period",
+  "summaryPreset3M": "3M",
+  "summaryPreset6M": "6M",
+  "summaryPreset12M": "12M",
+  "summaryPresetYoY": "YoY",
+  "summaryPresetDays": "{count}D",
+  "@summaryPresetDays": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetWeeks": "{count}W",
+  "@summaryPresetWeeks": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetQuarters": "{count}Q",
+  "@summaryPresetQuarters": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetYears": "{count}Y",
+  "@summaryPresetYears": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "summaryPresetCustomCompare": "Prev & YoY",
+  "summaryFormatCompact": "Short",
+  "summaryFormatFull": "Full",
+  "summaryColPeriod": "Period",
+  "summaryColSavingsRate": "Save%",
+  "summaryRowAverage": "Avg",
+  "summaryRowTotal": "Total",
+  "summaryInvestmentSection": "Investment Activities & Yields",
+  "summaryInvestmentEmpty": "Investment activity: none this period",
+  "summaryDividendsInterest": "Dividends & Interest",
+  "summaryDividendShort": "Div",
+  "summaryInterestShort": "Int",
+  "summaryRealizedGain": "Realized Gain/Loss",
+  "summaryRealizedTaxNote": "Excl. regular tax",
+  "summaryCapitalBuy": "Bought",
+  "summaryCapitalSell": "Sold",
+  "summaryCapitalNet": "Net Flow",
+  "summarySpendingTrend": "Cumulative Spending Trend",
+  "summaryExpenseByCategory": "Expense by Category",
+  "summaryIncomeByCategory": "Income by Category",
+  "summaryNoTransactions": "No transactions found for this period",
+  "summaryUncategorized": "Uncategorized",
+  "summaryCompareEmpty": "No data available for comparison",
+  "summaryQuickExpenseDelta": "Exp {delta}%",
+  "@summaryQuickExpenseDelta": {
+    "placeholders": {
+      "delta": { "type": "String" }
+    }
+  },
+  "summaryQuickSavingsDelta": "Save {delta}%",
+  "@summaryQuickSavingsDelta": {
+    "placeholders": {
+      "delta": { "type": "String" }
+    }
+  }
 }

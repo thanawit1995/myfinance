@@ -770,4 +770,216 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get recordDividendInterest => 'บันทึกเงินปันผล / ดอกเบี้ย';
+
+  @override
+  String get summaryTitle => 'สรุปภาพรวม';
+
+  @override
+  String get summaryHeaderVault => 'FINANCIAL SUMMARY';
+
+  @override
+  String get summaryFinancialOverview => 'สรุปภาพรวมการเงิน';
+
+  @override
+  String get summaryRefresh => 'รีเฟรช';
+
+  @override
+  String get summaryToggleComparison => 'ตารางเปรียบเทียบช่วงเวลา';
+
+  @override
+  String get summaryGranularityDay => 'รายวัน';
+
+  @override
+  String get summaryGranularityWeek => 'สัปดาห์';
+
+  @override
+  String get summaryGranularityMonth => 'เดือน';
+
+  @override
+  String get summaryGranularityQuarter => 'ไตรมาส';
+
+  @override
+  String get summaryGranularityYear => 'ปี';
+
+  @override
+  String get summaryGranularityAll => 'ทั้งหมด';
+
+  @override
+  String get summaryGranularityCustom => 'กำหนดเอง';
+
+  @override
+  String get summaryJumpCurrent => 'ช่วงนี้';
+
+  @override
+  String get summaryWorkPeriod => 'ตามรอบงาน';
+
+  @override
+  String get summaryCashBasis => 'เงินเข้าจริง';
+
+  @override
+  String get summaryAllTime => 'ข้อมูลทั้งหมด (All Time)';
+
+  @override
+  String summaryYearPrefix(int year) {
+    return 'ปี $year';
+  }
+
+  @override
+  String summarySavingsRate(String percent) {
+    return 'ออมได้ $percent%';
+  }
+
+  @override
+  String summaryDeficitRate(String percent) {
+    return 'เกินรายรับ $percent%';
+  }
+
+  @override
+  String get summarySavingsShort => 'ออมได้';
+
+  @override
+  String get summaryDeficitShort => 'เกินรับ';
+
+  @override
+  String get summaryIncome => 'รายรับ';
+
+  @override
+  String get summaryExpense => 'รายจ่าย';
+
+  @override
+  String get summaryInvestment => 'เงินลงทุน';
+
+  @override
+  String get summaryNetSavings => 'เงินออมสุทธิ';
+
+  @override
+  String get summaryRemainingCash => 'คงเหลือหลังลงทุน';
+
+  @override
+  String summaryAccruedBadge(String amount) {
+    return '+ค้างรับ $amount';
+  }
+
+  @override
+  String get summaryVsPrevious => 'เทียบช่วงก่อน';
+
+  @override
+  String get summaryCompareTitle => 'เปรียบเทียบช่วงเวลา';
+
+  @override
+  String get summaryCompareTapHint => 'แตะเพื่อเปิดตารางเทียบ';
+
+  @override
+  String get summaryCompareJumpHint => 'แตะแถวใดก็ได้เพื่อดูรายละเอียดช่วงนั้น';
+
+  @override
+  String get summaryPreset3M => '3 เดือน';
+
+  @override
+  String get summaryPreset6M => '6 เดือน';
+
+  @override
+  String get summaryPreset12M => '12 เดือน';
+
+  @override
+  String get summaryPresetYoY => 'เทียบปีก่อน';
+
+  @override
+  String summaryPresetDays(int count) {
+    return '$count วัน';
+  }
+
+  @override
+  String summaryPresetWeeks(int count) {
+    return '$count สัปดาห์';
+  }
+
+  @override
+  String summaryPresetQuarters(int count) {
+    return '$count ไตรมาส';
+  }
+
+  @override
+  String summaryPresetYears(int count) {
+    return '$count ปี';
+  }
+
+  @override
+  String get summaryPresetCustomCompare => 'เทียบช่วงก่อน & ปีก่อน';
+
+  @override
+  String get summaryFormatCompact => 'ย่อ';
+
+  @override
+  String get summaryFormatFull => 'เต็ม';
+
+  @override
+  String get summaryColPeriod => 'ช่วงเวลา';
+
+  @override
+  String get summaryColSavingsRate => 'ออม%';
+
+  @override
+  String get summaryRowAverage => 'เฉลี่ย';
+
+  @override
+  String get summaryRowTotal => 'รวม';
+
+  @override
+  String get summaryInvestmentSection => 'กิจกรรมและผลผลิตการลงทุน';
+
+  @override
+  String get summaryInvestmentEmpty => 'กิจกรรมลงทุน: ไม่มีรายการในช่วงนี้';
+
+  @override
+  String get summaryDividendsInterest => 'ปันผล & ดอกเบี้ย';
+
+  @override
+  String get summaryDividendShort => 'ปันผล';
+
+  @override
+  String get summaryInterestShort => 'ดอกเบี้ย';
+
+  @override
+  String get summaryRealizedGain => 'กำไรขายที่รับรู้';
+
+  @override
+  String get summaryRealizedTaxNote => 'ไม่รวมภาษีทั่วไป';
+
+  @override
+  String get summaryCapitalBuy => 'ซื้อเพิ่ม';
+
+  @override
+  String get summaryCapitalSell => 'ขายคืน';
+
+  @override
+  String get summaryCapitalNet => 'เงินสดสุทธิ';
+
+  @override
+  String get summarySpendingTrend => 'แนวโน้มรายจ่ายสะสมในเดือน';
+
+  @override
+  String get summaryExpenseByCategory => 'รายจ่ายแยกตามหมวดหมู่';
+
+  @override
+  String get summaryIncomeByCategory => 'รายรับแยกตามหมวดหมู่';
+
+  @override
+  String get summaryNoTransactions => 'ไม่มีรายการในหมวดหมู่นี้';
+
+  @override
+  String get summaryUncategorized => 'ไม่ระบุหมวดหมู่';
+
+  @override
+  String get summaryCompareEmpty => 'ยังไม่มีข้อมูลสำหรับเปรียบเทียบ';
+
+  @override
+  String summaryQuickExpenseDelta(String delta) {
+    return 'จ่าย $delta%';
+  }
+
+  @override
+  String summaryQuickSavingsDelta(String delta) {
+    return 'ออม $delta%';
+  }
 }

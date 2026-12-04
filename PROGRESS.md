@@ -1,6 +1,22 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (Phase 2: รวม Auto-Sync ครบ 22 ส่วน + รูป Lumi, เพิ่ม Force Pull & ตัวกันเผลอทับ, ปรับโฉมหน้า Backup & Sync)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้า "สรุปภาพรวม" แบบ Borderless Minimal + แผนภูมิวงกลม Donut + ตารางเปรียบเทียบช่วงเวลาแบบพับเก็บ)
+
+- [x] **Financial Summary ("สรุปภาพรวม") Compact Borderless Redesign, Donut Chart & Collapsible Period Comparison Table (4 ธ.ค. 2026)**:
+  - **1. แยก Engine คำนวณและแก้จุดคลาดเคลื่อนช่วงก่อนหน้า (`summary_report_engine.dart`)**:
+    - แยกตรรกะสรุปรายช่วงและการเปรียบเทียบหลายช่วงเวลาออกจาก UI (เก็บค่าเงินเป็น `int` สตางค์ทั้งหมด)
+    - แก้ไขการคำนวณ `% เทียบช่วงก่อนหน้า (MoM/Delta)` ให้ใช้ `targetDate` ของแต่ละหน้าใน `PageView` และใช้เกณฑ์ `getTransactionsForSummary` เดียวกับหน้าหลัก (รองรับทั้งโหมดตามรอบงานและเงินเข้าจริง)
+  - **2. ยกเครื่องหน้า "สรุปภาพรวม" ให้กระชับ ลด Card Board (`monthly_summary_screen.dart`)**:
+    - ลดกล่องกรอบซ้อนกัน ~10 กรอบ เหลือเพียงส่วนสรุปหลัก 1 ส่วนและจัดส่วนลงทุน/แนวโน้ม/หมวดหมู่เป็น **Borderless Minimal** คั่นด้วยเส้นบาง `Divider` รองรับทั้ง **VAULT Light/Dark** และ **Lumi Light/Dark**
+    - ปรับส่วนสรุปหลักเป็น **แผนภูมิวงกลม Donut (`PieChart`)** แสดงสัดส่วน `%` ของรายจ่าย เงินลงทุน และเงินออมคงเหลือ คู่กับแถวตัวเลขแบบไร้กรอบ (แตะดูรายการรายรับ/รายจ่ายได้เหมือนเดิม)
+    - เพิ่ม `SafeArea` สำหรับ OPPO Find X9 และจัด Responsive Layout (1 คอลัมน์บนมือถือ, `maxWidth: 1040` พร้อมแบ่ง 2 คอลัมน์ส่วนล่างบนจอ PC/Tablet >= 960px)
+  - **3. ตารางเปรียบเทียบช่วงเวลาแบบพับเก็บได้ (`period_comparison_panel.dart`)**:
+    - ซ่อนไว้เป็นค่าเริ่มต้น (แถบ 1 บรรทัดพร้อมสรุป `%` เปลี่ยนแปลง + ปุ่มลัดบน AppBar) โหลดข้อมูลเฉพาะเมื่อผู้ใช้กดเปิดดู
+    - รองรับการเลือกช่วงตามโหมดที่ดู (`3/6/12 เดือน`, `เทียบปีก่อน`, `7/14 วัน`, `4/8 สัปดาห์`, `4/8 ไตรมาส`, `3/5 ปี`, `เทียบช่วงก่อน & ปีก่อน`), สลับเลขย่อ (`k`) / เต็ม (`฿`), แถวสรุป `เฉลี่ย` / `รวม`, และแตะแถวใดก็ได้เพื่อข้ามไปดูช่วงเวลานั้นทันที
+  - **4. การแปลภาษาและการทดสอบ (`app_th.arb`, `app_en.arb`, `summary_report_engine_test.dart`, `monthly_summary_screen_test.dart`)**:
+    - ย้ายข้อความหน้าสรุปภาพรวมทั้งหมดเข้าไฟล์ ARB (`flutter gen-l10n`)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **312/312 tests passed (100%)**
 
 - [x] **Phase 2: Full 22-Source Auto-Sync, Force Pull Safety Guard & Redesigned Backup/Sync UI (4 ธ.ค. 2026)**:
   - **1. Supabase SQL Migration สำหรับ Auto-Sync เต็มรูปแบบ (`supabase/migrations/phase_2_full_auto_sync.sql`)**:

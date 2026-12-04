@@ -569,5 +569,17 @@
   "recurringBtnSave": "Save Changes",
   "recurringBtnCreate": "Create Rule",
   "recurringPreviewAuto": "Auto-post",
-  "recurringPreviewManual": "Manual confirm"
+  "recurringPreviewManual": "Manual confirm",
+  "syncForcePushPartialTablesNotice": "Cloud overwrite complete & all 25 tables saved to Master Snapshot ({count} cloud tables still need SQL migration for real-time Auto-Sync).",
+  "@syncForcePushPartialTablesNotice": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "syncForcePullSnapshotFallbackNotice": "Force Pull complete! Restored {count} missing cloud tables (including investment holdings) from Master Snapshot.",
+  "@syncForcePullSnapshotFallbackNotice": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }

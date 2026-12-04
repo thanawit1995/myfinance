@@ -10,6 +10,7 @@ import '../../../core/services/web_db_helper/web_db_helper.dart';
 import '../../../core/sync/auth_service.dart';
 import '../../../core/sync/sync_service.dart';
 import '../../../core/theme/vault_theme.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1980,10 +1981,20 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       if (ok) {
         await _loadStats();
         if (!mounted) return;
+        final missing = ref.read(syncServiceProvider).missingCloudTables;
+        final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(isThai ? 'เขียนทับข้อมูลบนคลาวด์สำเร็จเรียบร้อย! คลาวด์เป็นข้อมูลล่าสุดแล้ว' : 'Cloud successfully overwritten with local data!'),
-            backgroundColor: VaultTheme.positive(context),
+            duration: Duration(seconds: missing.isNotEmpty ? 6 : 4),
+            content: Text(
+              missing.isNotEmpty
+                  ? l10n.syncForcePushPartialTablesNotice(missing.length)
+                  : (isThai
+                      ? 'เขียนทับข้อมูลบนคลาวด์สำเร็จเรียบร้อย! คลาวด์เป็นข้อมูลล่าสุดแล้ว'
+                      : 'Cloud successfully overwritten with local data!'),
+              style: const TextStyle(color: Colors.white),
+            ),
+            backgroundColor: missing.isNotEmpty ? Colors.amber.shade900 : VaultTheme.positive(context),
           ),
         );
       } else {
@@ -2103,12 +2114,18 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         ref.read(transactionsVersionProvider.notifier).state++;
         await _loadStats();
         if (!mounted) return;
+        final missing = ref.read(syncServiceProvider).missingCloudTables;
+        final l10n = AppLocalizations.of(context)!;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            duration: Duration(seconds: missing.isNotEmpty ? 6 : 4),
             content: Text(
-              isThai
-                  ? 'ดึงข้อมูลจากคลาวด์มาทับสำเร็จ! ข้อมูลและรูปภาพตรงกับคลาวด์ 100%'
-                  : 'Force Pull complete! All tables and media matched 100%',
+              missing.isNotEmpty
+                  ? l10n.syncForcePullSnapshotFallbackNotice(missing.length)
+                  : (isThai
+                      ? 'ดึงข้อมูลจากคลาวด์มาทับสำเร็จ! ข้อมูลและรูปภาพตรงกับคลาวด์ 100%'
+                      : 'Force Pull complete! All tables and media matched 100%'),
+              style: const TextStyle(color: Colors.white),
             ),
             backgroundColor: VaultTheme.positive(context),
           ),

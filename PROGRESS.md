@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้ารายการอัตโนมัติ Recurring เป็น Minimal Flat List และฟอร์มสร้าง/แก้ไขแบบ Adaptive Modal)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (แก้ไขปัญหาสินทรัพย์ที่ถือครองและตาราง Phase 2 ไม่ซิงค์ตอน Force Push / Force Pull พร้อมสคริปต์ SQL รวมชุดเดียว)
+
+- [x] **Fix Investment Lots & Phase 2 Missing Cloud Tables Sync via Auto Master Snapshot Fallback (`sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `backup_restore_service.dart`, `backup_restore_screen.dart`, `sync_all_missing_tables.sql`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. กู้คืนตารางที่ยังไม่มีบนคลาวด์อัตโนมัติตอน Force Pull (`backup_restore_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`)**:
+    - เพิ่ม `restoreSelectedTables()` ใน `BackupRestoreService` และ `unpackSelectedTablesFromCompressedBase64()` ใน `CloudVaultSnapshotHelper` สำหรับแตกเฉพาะตารางที่ขาดหาย (เช่น `investment_lots`, `investment_sales`, `investment_incomes`, `asset_prices`, `fx_rates`, `investment_portfolios`, ตารางภาษี/สุขภาพการเงิน และรูปตกแต่ง Lumi) จาก Master Snapshot มาเติมให้ครบโดยไม่ทับตารางที่ดึงจากคลาวด์สำเร็จแล้ว
+    - อัปเกรด `SyncService` ให้ตรวจจับข้อผิดพลาดตารางขาดบน Supabase (`isMissingCloudTableError` รองรับทั้ง PostgREST `PGRST205` และ Postgres `42P01`), บันทึก `missingCloudTables` ใน `SyncState`, แนบธุรกรรมอ้างอิงของล็อตลงทุนที่ยังใช้งานใน `selectForcePushTransactions()` และทำให้ `_performForcePullCloudToLocal()` ดึง Master Snapshot มาเติมตารางที่ขาดให้อัตโนมัติ
+  - **2. แจ้งเตือนชัดเจนในหน้า Backup & Sync และรวมไฟล์ SQL Migration ชุดเดียว (`backup_restore_screen.dart`, `app_th.arb`, `app_en.arb`, `sync_all_missing_tables.sql`)**:
+    - เพิ่มข้อความแจ้งเตือนเมื่อ Force Push/Force Pull พบตารางบน Supabase ที่ยังต้องรัน SQL Migration (`syncForcePushPartialTablesNotice`, `syncForcePullSnapshotFallbackNotice`)
+    - จัดทำไฟล์ `supabase/migrations/sync_all_missing_tables.sql` รวมทุกตาราง/คอลัมน์/Index/RLS Policy ของ Phase B และ Phase 2 ในชุดเดียว (พร้อม `NOTIFY pgrst, 'reload schema'`) เพื่อให้กด Run ครั้งเดียวเปิดใช้งาน Auto-Sync ครบทุกโมดูล
+  - **3. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Test ใน `test/core/full_auto_sync_test.dart` (`isMissingCloudTableError`, `selectForcePushTransactions`, และการกู้คืน `investment_lots`, `investment_sales`, `asset_prices`, รูปตกแต่ง Lumi แบบ End-to-End จาก Master Snapshot)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **323/323 tests passed (100%)**
 
 - [x] **Recurring Rules Minimal Flat List & Adaptive Create/Edit Modal Redesign (`recurring_rules_screen.dart`, `recurring_rule_dialog.dart`, `app_th.arb`, `app_en.arb`, `recurring_rules_ui_test.dart`) (4 ธ.ค. 2026)**:
   - **1. หน้ารายการอัตโนมัติแบบแถวบางไร้กรอบ (`recurring_rules_screen.dart`)**:

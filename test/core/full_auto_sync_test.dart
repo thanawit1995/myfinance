@@ -1,5 +1,8 @@
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/core/database/app_database.dart';
+import 'package:myfinance/core/database/connection/connection.dart';
+import 'package:myfinance/core/sync/cloud_vault_snapshot_helper.dart';
 import 'package:myfinance/core/sync/sync_service.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -255,5 +258,275 @@ void main() {
       expect(parsedV1P4p.note.value, '[work_period:prev_month] [dom:10]');
       expect(parsedV1P4p.note.value, isNot(contains('[sync_')));
     });
+
+    test('isMissingCloudTableError identifies PostgREST PGRST205 & Postgres 42P01 reliably', () {
+      expect(
+        SyncService.isMissingCloudTableError(
+          'PostgrestException(message: Could not find the table \'public.investment_lots\' in the schema cache, code: PGRST205)',
+        ),
+        isTrue,
+      );
+      expect(
+        SyncService.isMissingCloudTableError(
+          'relation "public.investment_sales" does not exist (42P01)',
+        ),
+        isTrue,
+      );
+      expect(
+        SyncService.isMissingCloudTableError('SocketException: Failed host lookup'),
+        isFalse,
+      );
+      expect(
+        SyncService.isMissingCloudTableError('new row violates row-level security policy'),
+        isFalse,
+      );
+    });
+
+    test('selectForcePushTransactions keeps active transactions and soft-deleted transactions referenced by holdings', () {
+      final t = DateTime(2026, 12, 1, 10, 0);
+      Transaction makeTx(String id, {DateTime? deletedAt}) => Transaction(
+            id: id,
+            transactionType: 'expense',
+            sourceAccountId: 'acc-1',
+            destinationAccountId: null,
+            categoryId: null,
+            assetId: 'asset-1',
+            importBatchId: null,
+            amountOriginalSatang: 10000,
+            currencyCode: 'THB',
+            fxRate: '1.000000',
+            amountThbSatang: 10000,
+            feeThbSatang: 0,
+            tag: null,
+            taxCategory: null,
+            withholdingTaxSatang: 0,
+            transactionDate: t,
+            workPeriod: null,
+            expectedAmountSatang: null,
+            note: null,
+            isCleared: true,
+            syncVersion: 1,
+            createdAt: t,
+            updatedAt: t,
+            deletedAt: deletedAt,
+          );
+
+      final allTx = [
+        makeTx('tx-active'),
+        makeTx('tx-deleted-referenced-lot', deletedAt: t),
+        makeTx('tx-deleted-orphan', deletedAt: t),
+      ];
+
+      final selected = SyncService.selectForcePushTransactions(
+        allTx,
+        {'tx-deleted-referenced-lot'},
+      );
+      expect(selected.map((tx) => tx.id).toList(), ['tx-active', 'tx-deleted-referenced-lot']);
+    });
+
+    test(
+      'Master Snapshot selective restore recovers missing investment_lots, investment_sales, asset_prices, and media without overwriting existing tables',
+      () async {
+        final now = DateTime(2026, 12, 4, 19, 0);
+        SharedPreferences.setMockInitialValues({
+          'custom_lumi_mascot_base64': 'bW9jay1tYXNjb3Q=',
+        });
+
+        final sourceDb = AppDatabase.forTesting(inMemoryConnection());
+
+        await sourceDb.into(sourceDb.accounts).insert(
+              AccountsCompanion.insert(
+                id: 'acc-port-1',
+                name: 'Dime! Save',
+                accountType: 'bank',
+                currencyCode: 'THB',
+                isDomestic: true,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.assets).insert(
+              AssetsCompanion.insert(
+                id: 'asset-bdms',
+                symbol: 'BDMS',
+                name: 'Bangkok Dusit Medical Services',
+                assetType: 'thai_stock',
+                currencyCode: 'THB',
+                defaultAccountId: 'acc-port-1',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'tx-buy-1',
+                transactionType: 'expense',
+                amountOriginalSatang: 250000,
+                currencyCode: 'THB',
+                amountThbSatang: 250000,
+                sourceAccountId: const Value('acc-port-1'),
+                assetId: const Value('asset-bdms'),
+                transactionDate: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'tx-sell-1',
+                transactionType: 'income',
+                amountOriginalSatang: 60000,
+                currencyCode: 'THB',
+                amountThbSatang: 60000,
+                sourceAccountId: const Value('acc-port-1'),
+                assetId: const Value('asset-bdms'),
+                transactionDate: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.investmentLots).insert(
+              InvestmentLotsCompanion.insert(
+                id: 'lot-1',
+                assetId: 'asset-bdms',
+                buyTransactionId: 'tx-buy-1',
+                buyDate: now,
+                quantity: '100.00000000',
+                remainingQuantity: '80.00000000',
+                costPerUnitOriginalSatang: 2500,
+                fxRate: '1.000000',
+                costPerUnitThbSatang: 2500,
+                pricePerUnitOriginal: const Value('25.0000'),
+                pricePerUnitThb: const Value('25.0000'),
+                feeThbSatang: 0,
+                totalCostThbSatang: const Value(250000),
+                remainingCostThbSatang: const Value(200000),
+                status: 'partially_closed',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.investmentSales).insert(
+              InvestmentSalesCompanion.insert(
+                id: 'sale-1',
+                sellTransactionId: 'tx-sell-1',
+                lotId: 'lot-1',
+                sellDate: now,
+                quantitySold: '20.00000000',
+                sellPriceThbSatang: 60000,
+                costThbSatang: 50000,
+                realizedGainLossThbSatang: 10000,
+                priceGainLossThbSatang: const Value(10000),
+                fxGainLossThbSatang: const Value(0),
+                feeThbSatang: 0,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await sourceDb.into(sourceDb.assetPrices).insert(
+              AssetPricesCompanion.insert(
+                id: 'price-1',
+                assetId: 'asset-bdms',
+                priceDate: now,
+                marketPriceOriginalSatang: 3000,
+                fxRate: '1.000000',
+                marketPriceThbSatang: 3000,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final pack = await CloudVaultSnapshotHelper.packDatabaseToCompressedBase64(sourceDb);
+        await sourceDb.close();
+
+        // Simulate PC after Force Pull where v1 cloud tables exist (accounts, assets, transactions)
+        // while Phase 2 tables were missing on Supabase.
+        SharedPreferences.setMockInitialValues({});
+        final targetDb = AppDatabase.forTesting(inMemoryConnection());
+        addTearDown(() async => targetDb.close());
+
+        await targetDb.into(targetDb.accounts).insert(
+              AccountsCompanion.insert(
+                id: 'acc-port-1',
+                name: 'Dime! Save (Cloud Latest)',
+                accountType: 'bank',
+                currencyCode: 'THB',
+                isDomestic: true,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await targetDb.into(targetDb.assets).insert(
+              AssetsCompanion.insert(
+                id: 'asset-bdms',
+                symbol: 'BDMS',
+                name: 'Bangkok Dusit Medical Services',
+                assetType: 'thai_stock',
+                currencyCode: 'THB',
+                defaultAccountId: 'acc-port-1',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await targetDb.into(targetDb.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'tx-buy-1',
+                transactionType: 'expense',
+                amountOriginalSatang: 250000,
+                currencyCode: 'THB',
+                amountThbSatang: 250000,
+                sourceAccountId: const Value('acc-port-1'),
+                assetId: const Value('asset-bdms'),
+                transactionDate: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await targetDb.into(targetDb.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'tx-sell-1',
+                transactionType: 'income',
+                amountOriginalSatang: 60000,
+                currencyCode: 'THB',
+                amountThbSatang: 60000,
+                sourceAccountId: const Value('acc-port-1'),
+                assetId: const Value('asset-bdms'),
+                transactionDate: now,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+
+        final restoredCount = await CloudVaultSnapshotHelper.unpackSelectedTablesFromCompressedBase64(
+          pack.base64Payload,
+          targetDb,
+          {'investment_lots', 'investment_sales', 'asset_prices'},
+          restoreMedia: true,
+        );
+
+        expect(restoredCount, 4); // 1 lot + 1 sale + 1 price + 1 media
+        final targetLots = await targetDb.select(targetDb.investmentLots).get();
+        expect(targetLots.length, 1);
+        expect(targetLots.first.assetId, 'asset-bdms');
+        expect(targetLots.first.remainingQuantity, '80.00000000');
+        expect(targetLots.first.remainingCostThbSatang, 200000);
+
+        final targetSales = await targetDb.select(targetDb.investmentSales).get();
+        expect(targetSales.length, 1);
+        expect(targetSales.first.realizedGainLossThbSatang, 10000);
+
+        final targetPrices = await targetDb.select(targetDb.assetPrices).get();
+        expect(targetPrices.length, 1);
+        expect(targetPrices.first.marketPriceThbSatang, 3000);
+
+        // Existing accounts pulled directly from Supabase should stay untouched
+        final targetAcc = await (targetDb.select(targetDb.accounts)..where((a) => a.id.equals('acc-port-1'))).getSingle();
+        expect(targetAcc.name, 'Dime! Save (Cloud Latest)');
+
+        // Media preference restored
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString('custom_lumi_mascot_base64'), 'bW9jay1tYXNjb3Q=');
+      },
+    );
   });
 }

@@ -569,5 +569,17 @@
   "recurringBtnSave": "บันทึกการแก้ไข",
   "recurringBtnCreate": "สร้างรายการ",
   "recurringPreviewAuto": "บันทึกอัตโนมัติ",
-  "recurringPreviewManual": "แจ้งเตือนรอยืนยัน"
+  "recurringPreviewManual": "แจ้งเตือนรอยืนยัน",
+  "syncForcePushPartialTablesNotice": "เขียนทับคลาวด์และสำรองครบ 25 ตารางลง Master Snapshot สำเร็จ (ยังเหลือ {count} ตารางบน Supabase ที่ต้องรัน SQL Migration เพื่อให้ Auto-Sync ทำงานอัตโนมัติ)",
+  "@syncForcePushPartialTablesNotice": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "syncForcePullSnapshotFallbackNotice": "ดึงข้อมูลทับเครื่องนี้สำเร็จ! กู้คืนตารางที่ยังไม่มีบนคลาวด์ {count} ตาราง (รวมสินทรัพย์ที่ถือครอง) จาก Master Snapshot ให้ครบแล้ว",
+  "@syncForcePullSnapshotFallbackNotice": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  }
 }

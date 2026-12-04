@@ -405,41 +405,130 @@ class BackupRestoreService {
     return true;
   }
 
+  Future<void> _insertTableRows(String table, List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+
+    // If restoring categories, ensure sort_order preserves backup row order if all are 0 or null
+    if (table == 'categories') {
+      final allZeroOrNull = rows.every((r) => r['sort_order'] == null || r['sort_order'] == 0);
+      if (allZeroOrNull) {
+        for (var i = 0; i < rows.length; i++) {
+          rows[i]['sort_order'] = i;
+        }
+      }
+    }
+
+    // ดึงรายชื่อคอลัมน์ที่มีอยู่จริงในโครงสร้างตารางปัจจุบัน
+    final tableInfo = await db.customSelect('PRAGMA table_info("$table");').get();
+    final validCols = tableInfo.map((r) => r.data['name'] as String).toSet();
+    if (validCols.isEmpty) return;
+
+    for (final row in rows) {
+      final filteredMap = Map<String, dynamic>.from(row)
+        ..removeWhere((k, _) => !validCols.contains(k));
+      if (filteredMap.isEmpty) continue;
+
+      final cols = filteredMap.keys.map((c) => '"$c"').join(', ');
+      final placeholders = filteredMap.keys.map((_) => '?').join(', ');
+      final values = filteredMap.values.toList();
+      await db.customStatement(
+        'INSERT OR REPLACE INTO "$table" ($cols) VALUES ($placeholders);',
+        values,
+      );
+    }
+  }
+
+  /// ดึงแถวข้อมูลของตารางที่ระบุจาก [SqliteBackupData]
+  List<Map<String, dynamic>> _rowsForTable(SqliteBackupData data, String table) {
+    final fromAll = data.allTables[table];
+    if (fromAll != null) return fromAll;
+    switch (table) {
+      case 'accounts':
+        return data.accounts;
+      case 'categories':
+        return data.categories;
+      case 'transactions':
+        return data.transactions;
+      case 'assets':
+        return data.assets;
+      case 'insurance_policies':
+        return data.insurancePolicies;
+      case 'liabilities':
+        return data.liabilities;
+      case 'budgets':
+        return data.budgets;
+      case 'recurring_rules':
+        return data.recurringRules;
+      case 'projects':
+        return data.projects;
+      case 'credit_card_installments':
+        return data.creditCardInstallments;
+      case 'investment_lots':
+        return data.investmentLots;
+      case 'investment_sales':
+        return data.investmentSales;
+      case 'investment_incomes':
+        return data.investmentIncomes;
+      case 'tax_deductions':
+        return data.taxDeductions;
+      default:
+        return const [];
+    }
+  }
+
+  /// กู้คืนเฉพาะตารางที่เลือกจาก [SqliteBackupData] ลงใน Drift DB โดยไม่กระทบตารางอื่น
+  Future<int> restoreSelectedTables(SqliteBackupData data, Set<String> targetTables) async {
+    if (targetTables.isEmpty) return 0;
+
+    int restoredRows = 0;
+    final skipTables = {'sqlite_sequence', 'android_metadata'};
+    final existingTables = await db.customSelect(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_drift_%';",
+    ).get();
+    final validLocalTables = existingTables.map((r) => r.data['name'] as String).toSet();
+
+    try {
+      await db.customStatement('PRAGMA foreign_keys = OFF;');
+      await db.transaction(() async {
+        for (final table in targetTables) {
+          if (skipTables.contains(table) ||
+              table.startsWith('sqlite_') ||
+              table.startsWith('_drift_') ||
+              !validLocalTables.contains(table)) {
+            continue;
+          }
+          final rows = _rowsForTable(data, table);
+          await db.customStatement('DELETE FROM "$table";');
+          if (rows.isNotEmpty) {
+            await _insertTableRows(table, rows);
+            restoredRows += rows.length;
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('Error restoring selected tables to drift: $e');
+      rethrow;
+    } finally {
+      try {
+        await db.customStatement('PRAGMA foreign_keys = ON;');
+      } catch (_) {}
+    }
+
+    try {
+      final touchedTables = db.allTables.where((t) => targetTables.contains(t.actualTableName)).toSet();
+      if (touchedTables.isNotEmpty) {
+        db.markTablesUpdated(touchedTables);
+      }
+      db.transactionsDao.onLedgerModified?.call();
+    } catch (_) {}
+
+    return restoredRows;
+  }
+
   /// เขียนทับข้อมูลทุกตารางลง Drift DB ที่กำลังรันอยู่สดๆ เพื่อให้อัปเดตทันที
   Future<void> _applyBackupDataToDrift(SqliteBackupData data) async {
     try {
       await db.customStatement('PRAGMA foreign_keys = OFF;');
-      Future<void> insertTableRows(String table, List<Map<String, dynamic>> rows) async {
-        if (rows.isEmpty) return;
-
-        // If restoring categories, ensure sort_order preserves backup row order if all are 0 or null
-        if (table == 'categories') {
-          final allZeroOrNull = rows.every((r) => r['sort_order'] == null || r['sort_order'] == 0);
-          if (allZeroOrNull) {
-            for (var i = 0; i < rows.length; i++) {
-              rows[i]['sort_order'] = i;
-            }
-          }
-        }
-
-        // ดึงรายชื่อคอลัมน์ที่มีอยู่จริงในโครงสร้างตารางปัจจุบัน
-        final tableInfo = await db.customSelect('PRAGMA table_info("$table");').get();
-        final validCols = tableInfo.map((r) => r.data['name'] as String).toSet();
-
-        for (final row in rows) {
-          final filteredMap = Map<String, dynamic>.from(row)
-            ..removeWhere((k, _) => !validCols.contains(k));
-          if (filteredMap.isEmpty) continue;
-
-          final cols = filteredMap.keys.map((c) => '"$c"').join(', ');
-          final placeholders = filteredMap.keys.map((_) => '?').join(', ');
-          final values = filteredMap.values.toList();
-          await db.customStatement(
-            'INSERT OR REPLACE INTO "$table" ($cols) VALUES ($placeholders);',
-            values,
-          );
-        }
-      }
 
       await db.transaction(() async {
         if (data.allTables.isNotEmpty) {
@@ -452,65 +541,65 @@ class BackupRestoreService {
             await db.customStatement('DELETE FROM "$table";');
             final rows = entry.value;
             if (rows.isNotEmpty) {
-              await insertTableRows(table, rows);
+              await _insertTableRows(table, rows);
             }
           }
         } else {
           if (data.accounts.isNotEmpty) {
             await db.customStatement('DELETE FROM accounts;');
-            await insertTableRows('accounts', data.accounts);
+            await _insertTableRows('accounts', data.accounts);
           }
           if (data.categories.isNotEmpty) {
             await db.customStatement('DELETE FROM categories;');
-            await insertTableRows('categories', data.categories);
+            await _insertTableRows('categories', data.categories);
           }
           if (data.transactions.isNotEmpty) {
             await db.customStatement('DELETE FROM transactions;');
-            await insertTableRows('transactions', data.transactions);
+            await _insertTableRows('transactions', data.transactions);
           }
           if (data.assets.isNotEmpty) {
             await db.customStatement('DELETE FROM assets;');
-            await insertTableRows('assets', data.assets);
+            await _insertTableRows('assets', data.assets);
           }
           if (data.insurancePolicies.isNotEmpty) {
             await db.customStatement('DELETE FROM insurance_policies;');
-            await insertTableRows('insurance_policies', data.insurancePolicies);
+            await _insertTableRows('insurance_policies', data.insurancePolicies);
           }
           if (data.liabilities.isNotEmpty) {
             await db.customStatement('DELETE FROM liabilities;');
-            await insertTableRows('liabilities', data.liabilities);
+            await _insertTableRows('liabilities', data.liabilities);
           }
           if (data.budgets.isNotEmpty) {
             await db.customStatement('DELETE FROM budgets;');
-            await insertTableRows('budgets', data.budgets);
+            await _insertTableRows('budgets', data.budgets);
           }
           if (data.recurringRules.isNotEmpty) {
             await db.customStatement('DELETE FROM recurring_rules;');
-            await insertTableRows('recurring_rules', data.recurringRules);
+            await _insertTableRows('recurring_rules', data.recurringRules);
           }
           if (data.projects.isNotEmpty) {
             await db.customStatement('DELETE FROM projects;');
-            await insertTableRows('projects', data.projects);
+            await _insertTableRows('projects', data.projects);
           }
           if (data.creditCardInstallments.isNotEmpty) {
             await db.customStatement('DELETE FROM credit_card_installments;');
-            await insertTableRows('credit_card_installments', data.creditCardInstallments);
+            await _insertTableRows('credit_card_installments', data.creditCardInstallments);
           }
           if (data.investmentLots.isNotEmpty) {
             await db.customStatement('DELETE FROM investment_lots;');
-            await insertTableRows('investment_lots', data.investmentLots);
+            await _insertTableRows('investment_lots', data.investmentLots);
           }
           if (data.investmentSales.isNotEmpty) {
             await db.customStatement('DELETE FROM investment_sales;');
-            await insertTableRows('investment_sales', data.investmentSales);
+            await _insertTableRows('investment_sales', data.investmentSales);
           }
           if (data.investmentIncomes.isNotEmpty) {
             await db.customStatement('DELETE FROM investment_incomes;');
-            await insertTableRows('investment_incomes', data.investmentIncomes);
+            await _insertTableRows('investment_incomes', data.investmentIncomes);
           }
           if (data.taxDeductions.isNotEmpty) {
             await db.customStatement('DELETE FROM tax_deductions;');
-            await insertTableRows('tax_deductions', data.taxDeductions);
+            await _insertTableRows('tax_deductions', data.taxDeductions);
           }
         }
       });

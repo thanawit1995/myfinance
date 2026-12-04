@@ -1280,4 +1280,14 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get recurringPreviewManual => 'แจ้งเตือนรอยืนยัน';
+
+  @override
+  String syncForcePushPartialTablesNotice(int count) {
+    return 'เขียนทับคลาวด์และสำรองครบ 25 ตารางลง Master Snapshot สำเร็จ (ยังเหลือ $count ตารางบน Supabase ที่ต้องรัน SQL Migration เพื่อให้ Auto-Sync ทำงานอัตโนมัติ)';
+  }
+
+  @override
+  String syncForcePullSnapshotFallbackNotice(int count) {
+    return 'ดึงข้อมูลทับเครื่องนี้สำเร็จ! กู้คืนตารางที่ยังไม่มีบนคลาวด์ $count ตาราง (รวมสินทรัพย์ที่ถือครอง) จาก Master Snapshot ให้ครบแล้ว';
+  }
 }

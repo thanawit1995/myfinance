@@ -88,12 +88,12 @@ class CloudVaultSnapshotHelper {
     );
   }
 
-  /// ถอดรหัส Base64 แตกไฟล์ GZip และกู้คืนฐานข้อมูล SQLite รวมถึงรูปภาพที่บันทึกไว้เข้าสู่เครื่อง
-  static Future<bool> unpackCompressedBase64ToDatabase(String base64Payload, AppDatabase db) async {
+  static ({Uint8List sqliteBytes, Map<String, dynamic>? metadata}) _extractSnapshotPayload(String base64Payload) {
     final compressedBytes = base64Decode(base64Payload.trim());
     final decompressed = GZipDecoder().decodeBytes(compressedBytes);
 
     Uint8List sqliteBytes;
+    Map<String, dynamic>? metadata;
 
     // Check if decompressed bytes are a ZIP container or raw SQLite file
     try {
@@ -102,22 +102,16 @@ class CloudVaultSnapshotHelper {
       if (dbFile != null) {
         sqliteBytes = Uint8List.fromList(dbFile.content as List<int>);
 
-        // Restore custom preferences & images if present
         final metaFile = archive.findFile('metadata.json');
         if (metaFile != null) {
           try {
             final metaStr = utf8.decode(metaFile.content as List<int>);
-            final metaJson = jsonDecode(metaStr) as Map<String, dynamic>;
-            final prefs = await SharedPreferences.getInstance();
-
-            if (metaJson['custom_lumi_mascot_base64'] != null) {
-              await prefs.setString('custom_lumi_mascot_base64', metaJson['custom_lumi_mascot_base64'] as String);
-            }
-            if (metaJson['custom_lumi_card_bg_base64'] != null) {
-              await prefs.setString('custom_lumi_card_bg_base64', metaJson['custom_lumi_card_bg_base64'] as String);
+            final decoded = jsonDecode(metaStr);
+            if (decoded is Map<String, dynamic>) {
+              metadata = decoded;
             }
           } catch (e) {
-            debugPrint('[CloudSnapshot] Error restoring metadata/images: $e');
+            debugPrint('[CloudSnapshot] Error decoding metadata: $e');
           }
         }
       } else {
@@ -128,8 +122,61 @@ class CloudVaultSnapshotHelper {
       sqliteBytes = Uint8List.fromList(decompressed);
     }
 
+    return (sqliteBytes: sqliteBytes, metadata: metadata);
+  }
+
+  static Future<bool> _restoreMediaFromMetadata(Map<String, dynamic>? metadata) async {
+    if (metadata == null) return false;
+    bool changed = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('custom_lumi_mascot_path');
+      if (metadata['custom_lumi_mascot_base64'] != null) {
+        await prefs.setString('custom_lumi_mascot_base64', metadata['custom_lumi_mascot_base64'] as String);
+        changed = true;
+      }
+      if (metadata['custom_lumi_card_bg_base64'] != null) {
+        await prefs.setString('custom_lumi_card_bg_base64', metadata['custom_lumi_card_bg_base64'] as String);
+        changed = true;
+      }
+    } catch (e) {
+      debugPrint('[CloudSnapshot] Error restoring metadata/images: $e');
+    }
+    return changed;
+  }
+
+  /// ถอดรหัส Base64 แตกไฟล์ GZip และกู้คืนฐานข้อมูล SQLite รวมถึงรูปภาพที่บันทึกไว้เข้าสู่เครื่อง
+  static Future<bool> unpackCompressedBase64ToDatabase(String base64Payload, AppDatabase db) async {
+    final extracted = _extractSnapshotPayload(base64Payload);
+    await _restoreMediaFromMetadata(extracted.metadata);
+
     final service = BackupRestoreService(db: db);
-    final ok = await service.restoreDatabase(bytes: sqliteBytes);
+    final ok = await service.restoreDatabase(bytes: extracted.sqliteBytes);
     return ok;
+  }
+
+  /// กู้คืนเฉพาะตารางที่ขาดหายจาก Master Snapshot (และรูปตกแต่ง Lumi หากต้องการ) โดยไม่ทับตารางอื่น
+  static Future<int> unpackSelectedTablesFromCompressedBase64(
+    String base64Payload,
+    AppDatabase db,
+    Set<String> targetTables, {
+    bool restoreMedia = false,
+  }) async {
+    if (targetTables.isEmpty && !restoreMedia) return 0;
+
+    final extracted = _extractSnapshotPayload(base64Payload);
+    int restoredCount = 0;
+
+    if (targetTables.isNotEmpty) {
+      final backupData = await readSqliteBackupData(extracted.sqliteBytes);
+      final service = BackupRestoreService(db: db);
+      restoredCount += await service.restoreSelectedTables(backupData, targetTables);
+    }
+
+    if (restoreMedia && await _restoreMediaFromMetadata(extracted.metadata)) {
+      restoredCount += 1;
+    }
+
+    return restoredCount;
   }
 }

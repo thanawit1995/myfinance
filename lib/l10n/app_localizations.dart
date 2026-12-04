@@ -2431,6 +2431,18 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'แจ้งเตือนรอยืนยัน'**
   String get recurringPreviewManual;
+
+  /// No description provided for @syncForcePushPartialTablesNotice.
+  ///
+  /// In th, this message translates to:
+  /// **'เขียนทับคลาวด์และสำรองครบ 25 ตารางลง Master Snapshot สำเร็จ (ยังเหลือ {count} ตารางบน Supabase ที่ต้องรัน SQL Migration เพื่อให้ Auto-Sync ทำงานอัตโนมัติ)'**
+  String syncForcePushPartialTablesNotice(int count);
+
+  /// No description provided for @syncForcePullSnapshotFallbackNotice.
+  ///
+  /// In th, this message translates to:
+  /// **'ดึงข้อมูลทับเครื่องนี้สำเร็จ! กู้คืนตารางที่ยังไม่มีบนคลาวด์ {count} ตาราง (รวมสินทรัพย์ที่ถือครอง) จาก Master Snapshot ให้ครบแล้ว'**
+  String syncForcePullSnapshotFallbackNotice(int count);
 }
 
 class _AppLocalizationsDelegate

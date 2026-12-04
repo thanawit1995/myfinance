@@ -1278,4 +1278,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recurringPreviewManual => 'Manual confirm';
+
+  @override
+  String syncForcePushPartialTablesNotice(int count) {
+    return 'Cloud overwrite complete & all 25 tables saved to Master Snapshot ($count cloud tables still need SQL migration for real-time Auto-Sync).';
+  }
+
+  @override
+  String syncForcePullSnapshotFallbackNotice(int count) {
+    return 'Force Pull complete! Restored $count missing cloud tables (including investment holdings) from Master Snapshot.';
+  }
 }

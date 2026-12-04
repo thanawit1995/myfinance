@@ -26,6 +26,7 @@ class SyncState {
   final String? errorMessage;
   final String? masterDeviceName;
   final int totalSynced;
+  final List<String> missingCloudTables;
 
   const SyncState({
     this.status = SyncStatus.idle,
@@ -34,6 +35,7 @@ class SyncState {
     this.errorMessage,
     this.masterDeviceName,
     this.totalSynced = 0,
+    this.missingCloudTables = const [],
   });
 
   SyncState copyWith({
@@ -43,6 +45,7 @@ class SyncState {
     String? errorMessage,
     String? masterDeviceName,
     int? totalSynced,
+    List<String>? missingCloudTables,
   }) =>
       SyncState(
         status: status ?? this.status,
@@ -51,6 +54,7 @@ class SyncState {
         errorMessage: errorMessage ?? this.errorMessage,
         masterDeviceName: masterDeviceName ?? this.masterDeviceName,
         totalSynced: totalSynced ?? this.totalSynced,
+        missingCloudTables: missingCloudTables ?? this.missingCloudTables,
       );
 }
 
@@ -147,6 +151,40 @@ class SyncService extends StateNotifier<SyncState> {
     required int postedRecurring,
   }) =>
       (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
+
+  /// ตรวจสอบว่า error จาก Supabase เป็นกรณี "ยังไม่มีตารางนี้บนคลาวด์" (PostgREST PGRST205 / Postgres 42P01) หรือไม่
+  @visibleForTesting
+  static bool isMissingCloudTableError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('pgrst205') ||
+        msg.contains('42p01') ||
+        msg.contains('could not find the table') ||
+        msg.contains('does not exist') ||
+        msg.contains('relation "public.');
+  }
+
+  /// เลือกธุรกรรมสำหรับ Force Push โดยรวมธุรกรรมปกติ (ยังไม่ลบ) และธุรกรรมที่ยังถูกอ้างอิงจากล็อต/รายการลงทุนที่ใช้งานอยู่
+  @visibleForTesting
+  static List<Transaction> selectForcePushTransactions(
+    List<Transaction> allLocalTransactions,
+    Set<String> requiredTransactionIds,
+  ) {
+    final seenIds = <String>{};
+    final result = <Transaction>[];
+    for (final tx in allLocalTransactions) {
+      if (!seenIds.contains(tx.id) && (tx.deletedAt == null || requiredTransactionIds.contains(tx.id))) {
+        seenIds.add(tx.id);
+        result.add(tx);
+      }
+    }
+    return result;
+  }
+
+  static void _recordIfMissingTable(Object error, String tableName, Set<String>? missingCloudTables) {
+    if (missingCloudTables != null && isMissingCloudTableError(error)) {
+      missingCloudTables.add(tableName);
+    }
+  }
 
   /// ตั้งค่าสถานะเปิด-ปิด Quick Startup Sync
   static Future<void> setQuickStartupSyncEnabled(bool enabled) async {
@@ -645,7 +683,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _isPerformingSync = true;
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
 
     try {
       // Purge any legacy historical settle transactions before push
@@ -654,7 +692,7 @@ class SyncService extends StateNotifier<SyncState> {
         await _supabase.from('transactions').delete().eq('user_id', userId).eq('tag', 'historical_settle');
       } catch (_) {}
 
-      // 0. Push Cloud Master Snapshot (backward compatibility)
+      // 0. Push Cloud Master Snapshot (all 25 SQLite tables + Lumi media)
       await _pushMasterSnapshot(userId);
 
       // 1. Wipe old transactional/derived/recurring cloud rows safely (child-to-parent) before clean upload
@@ -664,17 +702,19 @@ class SyncService extends StateNotifier<SyncState> {
         } catch (_) {}
       }
 
+      final missingTables = <String>{};
+
       // 2. Push Tiers 1 & 2 (master & settings tables, Push-Only)
       await Future.wait([
         _syncAccounts(userId, null, pushOnly: true),
         _syncCategories(userId, null, pushOnly: true),
-        _syncInvestmentPortfolios(userId, null, pushOnly: true),
-        _syncFxRates(userId, null, pushOnly: true),
+        _syncInvestmentPortfolios(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncFxRates(userId, null, pushOnly: true, missingCloudTables: missingTables),
         _syncInsurance(userId, null, pushOnly: true),
         _syncProjects(userId, null, pushOnly: true),
-        _syncTaxResidencyRecords(userId, null, pushOnly: true),
-        _syncFinancialHealthSettings(userId, null, pushOnly: true),
-        _syncUserPreferences(userId, pushOnly: true),
+        _syncTaxResidencyRecords(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncFinancialHealthSettings(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncUserPreferences(userId, pushOnly: true, missingCloudTables: missingTables),
       ]);
       await Future.wait([
         _syncLiabilities(userId, null, pushOnly: true),
@@ -688,28 +728,52 @@ class SyncService extends StateNotifier<SyncState> {
           pruneStaleCloudRows: true,
           throwOnPushError: true,
         ),
-        _syncBalanceSnapshots(userId, null, pushOnly: true),
+        _syncBalanceSnapshots(userId, null, pushOnly: true, missingCloudTables: missingTables),
       ]);
 
-      // 3. Push clean active transactions in 200-row chunks + asset prices
-      final localTx = await (_db.select(_db.transactions)..where((t) => t.deletedAt.isNull())).get();
+      // 3. Push clean transactions (including any soft-deleted buy/sell tx still referenced by active holdings) + asset prices
+      final requiredTxIds = <String>{};
+      final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
+      for (final l in activeLots) {
+        requiredTxIds.add(l.buyTransactionId);
+      }
+      final activeSales = await (_db.select(_db.investmentSales)..where((s) => s.deletedAt.isNull())).get();
+      for (final s in activeSales) {
+        requiredTxIds.add(s.sellTransactionId);
+      }
+      final activeIncomes = await (_db.select(_db.investmentIncomes)..where((i) => i.deletedAt.isNull())).get();
+      for (final inc in activeIncomes) {
+        requiredTxIds.add(inc.transactionId);
+      }
+      final activeRemittances = await (_db.select(_db.foreignRemittances)..where((f) => f.deletedAt.isNull())).get();
+      for (final r in activeRemittances) {
+        requiredTxIds.add(r.remittanceTransactionId);
+      }
+      final activeInstallments =
+          await (_db.select(_db.creditCardInstallments)..where((c) => c.deletedAt.isNull())).get();
+      for (final inst in activeInstallments) {
+        requiredTxIds.add(inst.transactionId);
+      }
+
+      final allLocalTx = await _db.select(_db.transactions).get();
+      final localTx = selectForcePushTransactions(allLocalTx, requiredTxIds);
       const chunkSize = 200;
       for (var i = 0; i < localTx.length; i += chunkSize) {
         final chunk = localTx.sublist(i, math.min(i + chunkSize, localTx.length));
         final payload = chunk.map((tx) => _txToJson(tx, userId)).toList();
-        await _supabase.from('transactions').insert(payload);
+        await _supabase.from('transactions').upsert(payload, onConflict: 'id');
       }
-      await _syncAssetPrices(userId, null, pushOnly: true);
+      await _syncAssetPrices(userId, null, pushOnly: true, missingCloudTables: missingTables);
 
       // 4. Push Tiers 4 & 5 (transaction-dependent records)
       await Future.wait([
-        _syncCreditCardInstallments(userId, null, pushOnly: true),
-        _syncInvestmentLots(userId, null, pushOnly: true),
-        _syncInvestmentIncomes(userId, null, pushOnly: true),
-        _syncTaxDeductions(userId, null, pushOnly: true),
-        _syncForeignRemittances(userId, null, pushOnly: true),
+        _syncCreditCardInstallments(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncInvestmentLots(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncInvestmentIncomes(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncTaxDeductions(userId, null, pushOnly: true, missingCloudTables: missingTables),
+        _syncForeignRemittances(userId, null, pushOnly: true, missingCloudTables: missingTables),
       ]);
-      await _syncInvestmentSales(userId, null, pushOnly: true);
+      await _syncInvestmentSales(userId, null, pushOnly: true, missingCloudTables: missingTables);
 
       // 5. Record active device & force_push_at timestamp on Supabase
       final deviceId = await _getOrCreateDeviceId();
@@ -744,13 +808,22 @@ class SyncService extends StateNotifier<SyncState> {
       await prefs.setString(_prefLastAppliedForcePushAt, forcePushIso);
       await prefs.remove(_prefForcePushNext);
 
+      final sortedMissing = missingTables.toList()..sort();
       state = state.copyWith(
         status: SyncStatus.idle,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: localTx.length,
+        missingCloudTables: sortedMissing,
       );
-      debugPrint('[Sync] Force Push complete: ${localTx.length} transactions uploaded across 22 sources.');
+      if (sortedMissing.isNotEmpty) {
+        debugPrint(
+          '[Sync] Force Push completed with ${sortedMissing.length} missing cloud tables '
+          '(protected in Master Snapshot): ${sortedMissing.join(', ')}',
+        );
+      } else {
+        debugPrint('[Sync] Force Push complete: ${localTx.length} transactions uploaded across 22 sources.');
+      }
       return true;
     } catch (e) {
       debugPrint('[Sync] Error force pushing to cloud: $e');
@@ -771,7 +844,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _isPerformingSync = true;
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
 
     try {
       return await _performForcePullCloudToLocal(userId, createSafetyBackup: createSafetyBackup);
@@ -866,7 +939,36 @@ class SyncService extends StateNotifier<SyncState> {
     });
 
     // Pull 100% of cloud data across all 5 parallel tiers
-    await _runTieredSync(userId, null, pullOnly: true);
+    final missingTables = <String>{};
+    await _runTieredSync(userId, null, pullOnly: true, missingCloudTables: missingTables);
+
+    // Fallback: if any Supabase Phase 2 / optional tables do not exist yet (e.g., investment_lots),
+    // restore those missing tables from the compressed Cloud Master Snapshot so nothing is lost.
+    if (missingTables.isNotEmpty) {
+      debugPrint(
+        '[Sync] Missing cloud tables detected on Force Pull (${missingTables.join(', ')}). '
+        'Falling back to Master Snapshot...',
+      );
+      try {
+        final snapshotB64 = await _fetchMasterSnapshotBase64(userId);
+        if (snapshotB64 != null && snapshotB64.isNotEmpty) {
+          final sqlTables = missingTables.where((t) => t != 'user_preferences').toSet();
+          final restoreMedia = missingTables.contains('user_preferences');
+          final restored = await CloudVaultSnapshotHelper.unpackSelectedTablesFromCompressedBase64(
+            snapshotB64,
+            _db,
+            sqlTables,
+            restoreMedia: restoreMedia,
+          );
+          debugPrint('[Sync] Restored $restored items from Master Snapshot for missing cloud tables.');
+          if (restoreMedia) {
+            onPreferencesSynced?.call();
+          }
+        }
+      } catch (e) {
+        debugPrint('[Sync] Master Snapshot fallback on Force Pull note: $e');
+      }
+    }
 
     try {
       await _db.transactionsDao.deduplicateTransactions();
@@ -886,18 +988,20 @@ class SyncService extends StateNotifier<SyncState> {
         .map((row) => row.read(_db.transactions.id.count()))
         .getSingle();
 
+    final sortedMissing = missingTables.toList()..sort();
     state = state.copyWith(
       status: SyncStatus.idle,
       isBackgroundSyncing: false,
       lastSyncAt: now,
       masterDeviceName: _getDeviceDisplayName(),
       totalSynced: txCount ?? 0,
+      missingCloudTables: sortedMissing,
     );
     return true;
   }
 
   /// อัปโหลดฐานข้อมูล SQLite ทั้ง 25 ตาราง (บีบอัด GZip Base64) ขึ้นเป็น Master Snapshot
-  Future<void> _pushMasterSnapshot(String userId) async {
+  Future<bool> _pushMasterSnapshot(String userId) async {
     try {
       final packResult = await CloudVaultSnapshotHelper.packDatabaseToCompressedBase64(_db);
       final devName = _getDeviceDisplayName();
@@ -926,7 +1030,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       // 2. หากยังไม่มีตาราง cloud_vault_backup บน Supabase ให้บันทึกสำรองลง projects (fallback)
       if (!saved) {
-        await _supabase.from('projects').upsert({
+        final baseRow = {
           'id': '__cloud_vault_master_backup__',
           'user_id': userId,
           'name': '__cloud_vault_master_backup__ | $devName | $txCount tx',
@@ -935,12 +1039,69 @@ class SyncService extends StateNotifier<SyncState> {
           'end_date': now.toUtc().toIso8601String(),
           'created_at': now.toUtc().toIso8601String(),
           'updated_at': now.toUtc().toIso8601String(),
-        }, onConflict: 'id');
-        debugPrint('[Sync] Master snapshot saved to projects fallback (${packResult.compressedSizeBytes} bytes).');
+        };
+        try {
+          await _supabase.from('projects').upsert(baseRow, onConflict: 'id');
+          saved = true;
+          debugPrint('[Sync] Master snapshot saved to projects fallback (${packResult.compressedSizeBytes} bytes).');
+        } catch (e) {
+          final minimalRow = {
+            'id': '__cloud_vault_master_backup__',
+            'user_id': userId,
+            'name': '__cloud_vault_master_backup__ | $devName | $txCount tx',
+            'description': packResult.base64Payload,
+            'updated_at': now.toUtc().toIso8601String(),
+          };
+          await _supabase.from('projects').upsert(minimalRow, onConflict: 'id');
+          saved = true;
+          debugPrint(
+            '[Sync] Master snapshot saved to minimal projects fallback (${packResult.compressedSizeBytes} bytes) after $e',
+          );
+        }
       }
+      return saved;
     } catch (e) {
       debugPrint('[Sync] Error in _pushMasterSnapshot: $e');
+      return false;
     }
+  }
+
+  /// ดึง Base64 ของ Master Snapshot จากคลาวด์ (ลองจาก cloud_vault_backup ก่อน แล้วค่อย fallback ไปที่ projects)
+  Future<String?> _fetchMasterSnapshotBase64(String userId) async {
+    String? base64Payload;
+
+    // 1. ลองดึงจาก cloud_vault_backup ก่อน
+    try {
+      final res = await _supabase
+          .from('cloud_vault_backup')
+          .select('backup_data')
+          .eq('user_id', userId)
+          .maybeSingle();
+      if (res != null && res['backup_data'] != null) {
+        base64Payload = res['backup_data'] as String;
+      }
+    } catch (e) {
+      debugPrint('[Sync] cloud_vault_backup select note: $e');
+    }
+
+    // 2. ถ้าไม่พบ ลองดึงจาก projects fallback (__cloud_vault_master_backup__)
+    if (base64Payload == null || base64Payload.isEmpty) {
+      try {
+        final res = await _supabase
+            .from('projects')
+            .select('description')
+            .eq('user_id', userId)
+            .eq('id', '__cloud_vault_master_backup__')
+            .maybeSingle();
+        if (res != null && res['description'] != null) {
+          base64Payload = res['description'] as String;
+        }
+      } catch (e) {
+        debugPrint('[Sync] projects fallback select note: $e');
+      }
+    }
+
+    return base64Payload;
   }
 
   /// ดึงฐานข้อมูล Master Snapshot 25 ตารางจากคลาวด์มาเขียนทับเครื่องนี้ 100%
@@ -953,38 +1114,7 @@ class SyncService extends StateNotifier<SyncState> {
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
 
     try {
-      String? base64Payload;
-
-      // 1. ลองดึงจาก cloud_vault_backup ก่อน
-      try {
-        final res = await _supabase
-            .from('cloud_vault_backup')
-            .select('backup_data')
-            .eq('user_id', userId)
-            .maybeSingle();
-        if (res != null && res['backup_data'] != null) {
-          base64Payload = res['backup_data'] as String;
-        }
-      } catch (e) {
-        debugPrint('[Sync] cloud_vault_backup select note: $e');
-      }
-
-      // 2. ถ้าไม่พบ ลองดึงจาก projects fallback (__cloud_vault_master_backup__)
-      if (base64Payload == null || base64Payload.isEmpty) {
-        try {
-          final res = await _supabase
-              .from('projects')
-              .select('description')
-              .eq('user_id', userId)
-              .eq('id', '__cloud_vault_master_backup__')
-              .maybeSingle();
-          if (res != null && res['description'] != null) {
-            base64Payload = res['description'] as String;
-          }
-        } catch (e) {
-          debugPrint('[Sync] projects fallback select note: $e');
-        }
-      }
+      final base64Payload = await _fetchMasterSnapshotBase64(userId);
 
       if (base64Payload != null && base64Payload.isNotEmpty) {
         // 3. ปลดล็อกและเขียนทับฐานข้อมูลในเครื่องด้วย snapshot 100%
@@ -1241,6 +1371,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    Set<String>? missingCloudTables,
   }) async {
     int totalPulled = 0;
 
@@ -1248,13 +1379,13 @@ class SyncService extends StateNotifier<SyncState> {
     final tier1Counts = await Future.wait([
       _syncAccounts(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncCategories(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncInvestmentPortfolios(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncFxRates(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncInvestmentPortfolios(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncFxRates(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
       _syncInsurance(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncProjects(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncTaxResidencyRecords(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncFinancialHealthSettings(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncUserPreferences(userId, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncTaxResidencyRecords(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncFinancialHealthSettings(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncUserPreferences(userId, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
     ]);
     for (final c in tier1Counts) {
       totalPulled += c;
@@ -1266,7 +1397,7 @@ class SyncService extends StateNotifier<SyncState> {
       _syncAssets(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncBudgets(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncRecurring(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncBalanceSnapshots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncBalanceSnapshots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
     ]);
     for (final c in tier2Counts) {
       totalPulled += c;
@@ -1275,7 +1406,7 @@ class SyncService extends StateNotifier<SyncState> {
     // Tier 3: Transactions and market asset prices
     final tier3Counts = await Future.wait([
       _syncTransactions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncAssetPrices(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncAssetPrices(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
     ]);
     for (final c in tier3Counts) {
       totalPulled += c;
@@ -1283,18 +1414,24 @@ class SyncService extends StateNotifier<SyncState> {
 
     // Tier 4: Records referencing transactions / assets / accounts
     final tier4Counts = await Future.wait([
-      _syncCreditCardInstallments(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncInvestmentLots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncInvestmentIncomes(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncTaxDeductions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncForeignRemittances(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncCreditCardInstallments(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncInvestmentLots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncInvestmentIncomes(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncTaxDeductions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncForeignRemittances(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
     ]);
     for (final c in tier4Counts) {
       totalPulled += c;
     }
 
     // Tier 5: Investment sales (references both investment_lots and transactions)
-    totalPulled += await _syncInvestmentSales(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly);
+    totalPulled += await _syncInvestmentSales(
+      userId,
+      lastSync,
+      pushOnly: pushOnly,
+      pullOnly: pullOnly,
+      missingCloudTables: missingCloudTables,
+    );
 
     return totalPulled;
   }
@@ -1464,7 +1601,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 2.5 Investment Portfolios ──────────────────────────────────────────────
 
-  Future<int> _syncInvestmentPortfolios(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInvestmentPortfolios(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -1489,6 +1632,7 @@ class SyncService extends StateNotifier<SyncState> {
           try {
             await _supabase.from('investment_portfolios').upsert(payload, onConflict: 'id');
           } catch (e) {
+            _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
             debugPrint('[Sync] investment_portfolios push note: $e');
           }
         }
@@ -1525,9 +1669,11 @@ class SyncService extends StateNotifier<SyncState> {
           });
         }
       } catch (e) {
+        _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
         debugPrint('[Sync] investment_portfolios pull note: $e');
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentPortfolios error: $e');
     }
     return pulled;
@@ -1652,6 +1798,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
     try {
@@ -1681,6 +1828,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('fx_rates').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
               debugPrint('[Sync] fx_rates push note: $e');
             }
           }
@@ -1734,9 +1882,11 @@ class SyncService extends StateNotifier<SyncState> {
           });
         }
       } catch (e) {
+        _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
         debugPrint('[Sync] fx_rates pull note: $e');
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
       debugPrint('[Sync] _syncFxRates error: $e');
     }
     return pulled;
@@ -1747,6 +1897,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
     try {
@@ -1778,6 +1929,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('asset_prices').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
               debugPrint('[Sync] asset_prices push note: $e');
             }
           }
@@ -1833,9 +1985,11 @@ class SyncService extends StateNotifier<SyncState> {
           await _db.investmentsDao.deduplicateAssetPrices();
         }
       } catch (e) {
+        _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
         debugPrint('[Sync] asset_prices pull note: $e');
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
       debugPrint('[Sync] _syncAssetPrices error: $e');
     }
     return pulled;
@@ -2495,7 +2649,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 9. Credit Card Installments ────────────────────────────────────────────
 
-  Future<int> _syncCreditCardInstallments(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncCreditCardInstallments(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2554,6 +2714,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'credit_card_installments', missingCloudTables);
       debugPrint('[Sync] _syncCreditCardInstallments info (cloud table may not be provisioned): $e');
     }
     return pulled;
@@ -2680,7 +2841,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 11. Investment Lots (FIFO) ─────────────────────────────────────────────
 
-  Future<int> _syncInvestmentLots(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInvestmentLots(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2716,6 +2883,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('investment_lots').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
               debugPrint('[Sync] investment_lots push note: $e');
             }
           }
@@ -2777,6 +2945,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentLots info: $e');
     }
     return pulled;
@@ -2784,7 +2953,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 12. Investment Sales (Realized P/L) ────────────────────────────────────
 
-  Future<int> _syncInvestmentSales(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInvestmentSales(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2818,6 +2993,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('investment_sales').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
               debugPrint('[Sync] investment_sales push note: $e');
             }
           }
@@ -2877,6 +3053,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentSales info: $e');
     }
     return pulled;
@@ -2884,7 +3061,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 13. Investment Incomes (Dividends / Interest) ─────────────────────────
 
-  Future<int> _syncInvestmentIncomes(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInvestmentIncomes(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2918,6 +3101,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('investment_incomes').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'investment_incomes', missingCloudTables);
               debugPrint('[Sync] investment_incomes push note: $e');
             }
           }
@@ -2981,6 +3165,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'investment_incomes', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentIncomes info: $e');
     }
     return pulled;
@@ -2988,7 +3173,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 14. Tax Deductions ─────────────────────────────────────────────────────
 
-  Future<int> _syncTaxDeductions(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncTaxDeductions(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3016,6 +3207,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('tax_deductions').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'tax_deductions', missingCloudTables);
               debugPrint('[Sync] tax_deductions push note: $e');
             }
           }
@@ -3067,6 +3259,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'tax_deductions', missingCloudTables);
       debugPrint('[Sync] _syncTaxDeductions info: $e');
     }
     return pulled;
@@ -3074,7 +3267,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 15. Foreign Remittances ────────────────────────────────────────────────
 
-  Future<int> _syncForeignRemittances(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncForeignRemittances(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3111,6 +3310,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('foreign_remittances').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'foreign_remittances', missingCloudTables);
               debugPrint('[Sync] foreign_remittances push note: $e');
             }
           }
@@ -3181,6 +3381,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'foreign_remittances', missingCloudTables);
       debugPrint('[Sync] _syncForeignRemittances info: $e');
     }
     return pulled;
@@ -3188,7 +3389,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 16. Tax Residency Records ──────────────────────────────────────────────
 
-  Future<int> _syncTaxResidencyRecords(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncTaxResidencyRecords(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3211,6 +3418,7 @@ class SyncService extends StateNotifier<SyncState> {
           try {
             await _supabase.from('tax_residency_records').upsert(payload, onConflict: 'id');
           } catch (e) {
+            _recordIfMissingTable(e, 'tax_residency_records', missingCloudTables);
             debugPrint('[Sync] tax_residency_records push note: $e');
           }
         }
@@ -3253,6 +3461,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'tax_residency_records', missingCloudTables);
       debugPrint('[Sync] _syncTaxResidencyRecords info: $e');
     }
     return pulled;
@@ -3260,7 +3469,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 17. Financial Health Settings ──────────────────────────────────────────
 
-  Future<int> _syncFinancialHealthSettings(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncFinancialHealthSettings(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3288,6 +3503,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('financial_health_settings').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'financial_health_settings', missingCloudTables);
               debugPrint('[Sync] financial_health_settings push note: $e');
             }
           }
@@ -3335,6 +3551,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'financial_health_settings', missingCloudTables);
       debugPrint('[Sync] _syncFinancialHealthSettings info: $e');
     }
     return pulled;
@@ -3342,7 +3559,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 18. Balance Snapshots ──────────────────────────────────────────────────
 
-  Future<int> _syncBalanceSnapshots(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncBalanceSnapshots(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3367,6 +3590,7 @@ class SyncService extends StateNotifier<SyncState> {
             try {
               await _supabase.from('balance_snapshots').upsert(payload, onConflict: 'id');
             } catch (e) {
+              _recordIfMissingTable(e, 'balance_snapshots', missingCloudTables);
               debugPrint('[Sync] balance_snapshots push note: $e');
             }
           }
@@ -3415,6 +3639,7 @@ class SyncService extends StateNotifier<SyncState> {
         });
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'balance_snapshots', missingCloudTables);
       debugPrint('[Sync] _syncBalanceSnapshots info: $e');
     }
     return pulled;
@@ -3422,7 +3647,12 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 19. User Preferences (Custom Lumi Mascot & Card Background) ─────────────
 
-  Future<int> _syncUserPreferences(String userId, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncUserPreferences(
+    String userId, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudTables,
+  }) async {
     int pulled = 0;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -3440,6 +3670,7 @@ class SyncService extends StateNotifier<SyncState> {
               .eq('user_id', userId)
               .maybeSingle();
         } catch (e) {
+          _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
           debugPrint('[Sync] user_preferences select info: $e');
         }
       }
@@ -3497,11 +3728,13 @@ class SyncService extends StateNotifier<SyncState> {
               await prefs.setString(prefUserPrefsUpdatedAt, stamp.toIso8601String());
             }
           } catch (e) {
+            _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
             debugPrint('[Sync] user_preferences push info: $e');
           }
         }
       }
     } catch (e) {
+      _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
       debugPrint('[Sync] _syncUserPreferences info: $e');
     }
     return pulled;

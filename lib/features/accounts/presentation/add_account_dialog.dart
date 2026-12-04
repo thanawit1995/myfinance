@@ -5,16 +5,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 
 class AddAccountDialog extends ConsumerStatefulWidget {
-  const AddAccountDialog({super.key});
+  final bool isBottomSheet;
+
+  const AddAccountDialog({super.key, this.isBottomSheet = false});
 
   static Future<bool?> show(BuildContext context) {
-    return showDialog<bool>(
+    return showAdaptiveFormModal<bool>(
       context: context,
-      builder: (context) => const AddAccountDialog(),
+      builder: (context, isBottomSheet) => AddAccountDialog(isBottomSheet: isBottomSheet),
     );
   }
 
@@ -81,9 +86,9 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
     if (_accountType == 'credit_card') {
       closingDay = int.tryParse(_closingDayController.text.trim()) ?? 23;
       dueDay = int.tryParse(_dueDayController.text.trim()) ?? 10;
-      final limitDouble = double.tryParse(_creditLimitController.text.trim());
-      if (limitDouble != null && limitDouble > 0) {
-        creditLimitSatang = (limitDouble * 100).round();
+      final limitMoney = Money.tryParse(_creditLimitController.text.trim().replaceAll(',', ''));
+      if (limitMoney != null && limitMoney.satang > 0) {
+        creditLimitSatang = limitMoney.satang;
       }
     }
 
@@ -106,10 +111,10 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
     await accDao.createAccount(newAccount);
 
     // Initial Balance (if any)
-    final initialBalance = double.tryParse(_initialBalanceController.text.trim()) ?? 0.0;
-    if (initialBalance > 0 && _accountType != 'credit_card') {
+    final initialMoney = Money.tryParse(_initialBalanceController.text.trim().replaceAll(',', ''));
+    if (initialMoney != null && initialMoney.satang > 0 && _accountType != 'credit_card') {
       final txDao = ref.read(transactionsDaoProvider);
-      final satang = (initialBalance * 100).round();
+      final satang = initialMoney.satang;
 
       // Find an income category
       final categories = await ref.read(categoriesDaoProvider).getActiveCategories('income');
@@ -145,220 +150,243 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
   Widget build(BuildContext context) {
     final isCreditCard = _accountType == 'credit_card';
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final accent = VaultTheme.accent(context);
+    final isDark = VaultTheme.isDark(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final surface = VaultTheme.surface(context);
 
-    return AlertDialog(
-      title: Text(isThai ? 'เพิ่มบัญชีใหม่' : 'Add New Account'),
-      content: SizedBox(
-        width: 420,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isThai ? 'เพิ่มบัญชีใหม่' : 'Add New Account',
+      leadingIcon: Icons.account_balance_wallet_rounded,
+      maxDialogWidth: 500,
+      body: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Icon selector
+            Row(
               children: [
-                // Icon selector
-                Row(
-                children: [
-                  InkWell(
-                    onTap: () async {
-                      final chosen = await AppIconSelector.show(context, currentIcon: _selectedIcon);
-                      if (chosen != null) {
-                        setState(() => _selectedIcon = chosen);
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Theme.of(context).colorScheme.primary),
-                      ),
-                      child: Center(
-                        child: _selectedIcon != null
-                            ? CategoryIconHelper.buildIconWidget(
-                                _selectedIcon,
-                                size: 26,
-                                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                              )
-                            : Icon(
-                                _accountType == 'credit_card' ? Icons.credit_card : Icons.account_balance_wallet,
-                                size: 26,
-                                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                              ),
-                      ),
+                InkWell(
+                  onTap: () async {
+                    final chosen = await AppIconSelector.show(context, currentIcon: _selectedIcon);
+                    if (chosen != null) {
+                      setState(() => _selectedIcon = chosen);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: accent.withValues(alpha: 0.7)),
+                    ),
+                    child: Center(
+                      child: _selectedIcon != null
+                          ? CategoryIconHelper.buildIconWidget(
+                              _selectedIcon,
+                              size: 24,
+                              color: accent,
+                            )
+                          : Icon(
+                              isCreditCard ? Icons.credit_card_rounded : Icons.account_balance_wallet_rounded,
+                              size: 24,
+                              color: accent,
+                            ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isThai ? 'ไอคอนประจำบัญชี' : 'Account Icon',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: primaryText,
+                        ),
+                      ),
+                      Text(
+                        isThai ? 'แตะที่กล่องเพื่อเลือกไอคอนที่ต้องการ' : 'Tap to change icon',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 11.5,
+                          color: secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Account Name
+            TextFormField(
+              controller: _nameController,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ชื่อบัญชี *' : 'Account Name *',
+                hintText: isThai ? 'เช่น กสิกรไทย, K-eSavings, บัตร KTC' : 'e.g. Chase Checking, KBank, KTC Card',
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return isThai ? 'กรุณากรอกชื่อบัญชี' : 'Please enter an account name';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // Account Type Dropdown
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              dropdownColor: surface,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ประเภทบัญชี *' : 'Account Type *',
+              ),
+              initialValue: _accountType,
+              items: [
+                DropdownMenuItem(value: 'bank', child: Text(isThai ? 'บัญชีเงินฝากธนาคาร (Bank)' : 'Bank Account', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'fcd', child: Text(isThai ? 'บัญชีเงินตราต่างประเทศ (FCD)' : 'Foreign Currency Deposit (FCD)', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'offshore', child: Text(isThai ? 'บัญชีต่างประเทศ (Offshore)' : 'Offshore Account', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'credit_card', child: Text(isThai ? 'บัตรเครดิต (Credit Card)' : 'Credit Card', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'cash', child: Text(isThai ? 'เงินสด (Cash)' : 'Cash', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: _onTypeChanged,
+            ),
+            const SizedBox(height: 12),
+
+            // Currency Dropdown
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              dropdownColor: surface,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'สกุลเงิน *' : 'Currency *',
+              ),
+              initialValue: _currencyCode,
+              items: [
+                DropdownMenuItem(value: 'THB', child: Text(isThai ? 'THB - บาทไทย (฿)' : 'THB - Thai Baht (฿)', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(value: 'USD', child: Text(isThai ? 'USD - ดอลลาร์สหรัฐ (\$)' : 'USD - US Dollar (\$)', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => _currencyCode = val);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+
+            // Initial Balance (if not credit card)
+            if (!isCreditCard)
+              TextFormField(
+                controller: _initialBalanceController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                style: VaultTheme.tabular(fontSize: 14.5, fontWeight: FontWeight.w700, color: primaryText),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: isThai ? 'ยอดยกมาเริ่มต้น' : 'Initial Balance',
+                  hintText: '0.00',
+                  prefixText: _currencyCode == 'USD' ? r'$ ' : '฿ ',
+                  helperText: isThai ? 'ระบบจะลงบันทึกเป็นยอดยกมาเริ่มต้นให้ทันที' : 'Initial balance will be recorded automatically',
+                ),
+              ),
+
+            // Credit Card specific fields
+            if (isCreditCard) ...[
+              Row(
+                children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isThai ? 'ไอคอนประจำบัญชี' : 'Account Icon',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          isThai ? 'แตะที่กล่องเพื่อเลือกไอคอนที่ต้องการ' : 'Tap to change icon',
-                          style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-                        ),
+                    child: TextFormField(
+                      controller: _closingDayController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(2),
                       ],
+                      style: VaultTheme.tabular(fontSize: 14, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: isThai ? 'วันตัดรอบบิล (1-31)' : 'Closing Day (1-31)',
+                        hintText: '23',
+                      ),
+                      validator: (val) {
+                        final day = int.tryParse(val ?? '');
+                        if (day == null || day < 1 || day > 31) {
+                          return isThai ? 'ใส่วันที่ 1-31' : 'Enter day 1-31';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _dueDayController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(2),
+                      ],
+                      style: VaultTheme.tabular(fontSize: 14, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: isThai ? 'วันครบกำหนดชำระ' : 'Payment Due Day',
+                        hintText: '10',
+                      ),
+                      validator: (val) {
+                        final day = int.tryParse(val ?? '');
+                        if (day == null || day < 1 || day > 31) {
+                          return isThai ? 'ใส่วันที่ 1-31' : 'Enter day 1-31';
+                        }
+                        return null;
+                      },
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-
-              // Account Name
-                TextFormField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ชื่อบัญชี *' : 'Account Name *',
-                    hintText: isThai ? 'เช่น กสิกรไทย, K-eSavings, บัตร KTC' : 'e.g. Chase Checking, KBank, KTC Card',
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return isThai ? 'กรุณากรอกชื่อบัญชี' : 'Please enter an account name';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-
-                // Account Type Dropdown
-                DropdownButtonFormField<String>(
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ประเภทบัญชี *' : 'Account Type *',
-                    border: const OutlineInputBorder(),
-                  ),
-                  initialValue: _accountType,
-                  items: [
-                    DropdownMenuItem(value: 'bank', child: Text(isThai ? 'บัญชีเงินฝากธนาคาร (Bank)' : 'Bank Account')),
-                    DropdownMenuItem(value: 'fcd', child: Text(isThai ? 'บัญชีเงินตราต่างประเทศ (FCD)' : 'Foreign Currency Deposit (FCD)')),
-                    DropdownMenuItem(value: 'offshore', child: Text(isThai ? 'บัญชีต่างประเทศ (Offshore)' : 'Offshore Account')),
-                    DropdownMenuItem(value: 'credit_card', child: Text(isThai ? 'บัตรเครดิต (Credit Card)' : 'Credit Card')),
-                    DropdownMenuItem(value: 'cash', child: Text(isThai ? 'เงินสด (Cash)' : 'Cash')),
-                  ],
-                  onChanged: _onTypeChanged,
-                ),
-                const SizedBox(height: 14),
-
-                // Currency Dropdown
-                DropdownButtonFormField<String>(
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'สกุลเงิน *' : 'Currency *',
-                    border: const OutlineInputBorder(),
-                  ),
-                  initialValue: _currencyCode,
-                  items: [
-                    DropdownMenuItem(value: 'THB', child: Text(isThai ? 'THB - บาทไทย (฿)' : 'THB - Thai Baht (฿)')),
-                    DropdownMenuItem(value: 'USD', child: Text(isThai ? 'USD - ดอลลาร์สหรัฐ (\$)' : 'USD - US Dollar (\$)')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _currencyCode = val);
-                    }
-                  },
-                ),
-                const SizedBox(height: 14),
-
-                // Initial Balance (if not credit card)
-                if (!isCreditCard) ...[
-                  TextFormField(
-                    controller: _initialBalanceController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: isThai ? 'ยอดยกมาเริ่มต้น' : 'Initial Balance',
-                      hintText: '0.00',
-                      prefixText: _currencyCode == 'USD' ? r'$ ' : '฿ ',
-                      border: const OutlineInputBorder(),
-                      helperText: isThai ? 'ระบบจะลงบันทึกเป็นยอดยกมาเริ่มต้นให้ทันที' : 'Initial balance will be recorded automatically',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _creditLimitController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
                 ],
-
-                // Credit Card specific fields
-                if (isCreditCard) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _closingDayController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(2),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: isThai ? 'วันตัดรอบบิล (1-31)' : 'Closing Day (1-31)',
-                            hintText: '23',
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (val) {
-                            final day = int.tryParse(val ?? '');
-                            if (day == null || day < 1 || day > 31) {
-                              return isThai ? 'ใส่วันที่ 1-31' : 'Enter day 1-31';
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _dueDayController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(2),
-                          ],
-                          decoration: InputDecoration(
-                            labelText: isThai ? 'วันครบกำหนดชำระ' : 'Payment Due Day',
-                            hintText: '10',
-                            border: const OutlineInputBorder(),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _creditLimitController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: isThai ? 'วงเงินบัตรเครดิต (บาท)' : 'Credit Limit (THB)',
-                      hintText: isThai ? 'เช่น 50000' : 'e.g. 50000',
-                      prefixText: '฿ ',
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-              ],
-            ),
-          ),
+                style: VaultTheme.tabular(fontSize: 14.5, fontWeight: FontWeight.w600, color: primaryText),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: isThai ? 'วงเงินบัตรเครดิต (บาท)' : 'Credit Limit (THB)',
+                  hintText: isThai ? 'เช่น 50000' : 'e.g. 50000',
+                  prefixText: '฿ ',
+                ),
+              ),
+            ],
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(isThai ? 'สร้างบัญชี' : 'Create Account'),
-        ),
-      ],
+      footer: AdaptiveFormFooter(
+        cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+        submitLabel: isThai ? 'สร้างบัญชี' : 'Create Account',
+        onCancel: () => Navigator.of(context).pop(false),
+        onSubmit: _submit,
+      ),
     );
   }
 }

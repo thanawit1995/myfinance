@@ -9,6 +9,7 @@ import '../../../../core/database/daos/projects_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/budget_progress_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
@@ -855,35 +856,50 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     );
   }
 
-  Future<void> _showAddBudgetDialog(BuildContext context) async {
-    var categories = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
-    String? selectedCatId = categories.isNotEmpty ? categories.first.id : null;
+  Future<void> _showAddBudgetDialog(BuildContext context, {String? preselectedCategoryId}) async {
+    final categories = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
+    String? selectedCatId = (preselectedCategoryId != null && categories.any((c) => c.id == preselectedCategoryId))
+        ? preselectedCategoryId
+        : (categories.isNotEmpty ? categories.first.id : null);
     final amountController = TextEditingController();
 
     if (!context.mounted) return;
 
-    await showDialog(
+    final result = await showAdaptiveFormModal<String>(
       context: context,
-      builder: (ctx) {
-        final isThai = Localizations.localeOf(context).languageCode == 'th';
+      builder: (ctx, isBottomSheet) {
+        final isThai = Localizations.localeOf(ctx).languageCode == 'th';
+        final primaryText = VaultTheme.primaryText(ctx);
+        final surface = VaultTheme.surface(ctx);
+        final accent = VaultTheme.accent(ctx);
+
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
-            return AlertDialog(
-              title: Text(isThai ? 'ตั้งงบประมาณรายเดือน' : 'Set Monthly Budget'),
-              content: Column(
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai ? 'ตั้งงบประมาณรายเดือน' : 'Set Monthly Budget',
+              leadingIcon: Icons.pie_chart_outline_rounded,
+              maxDialogWidth: 480,
+              body: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          decoration: InputDecoration(
+                          decoration: AdaptiveFormModalShell.inputDecoration(
+                            dialogCtx,
                             labelText: isThai ? 'เลือกหมวดหมู่' : 'Select Category',
-                            border: const OutlineInputBorder(),
                           ),
                           isExpanded: true,
+                          dropdownColor: surface,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13.5,
+                            color: primaryText,
+                          ),
                           initialValue: selectedCatId,
                           items: categories
                               .map((c) => DropdownMenuItem(
@@ -891,17 +907,25 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                                     child: Row(
                                       children: [
                                         CategoryColorHelper.buildCategorySquircleBadge(
-                                          context,
+                                          dialogCtx,
                                           icon: c.icon,
-                                          color: CategoryColorHelper.getColor(c.color, categoryName: c.nameTh, iconName: c.icon),
-                                          size: 26,
-                                          iconSize: 15,
+                                          color: CategoryColorHelper.getColor(
+                                            c.color,
+                                            categoryName: c.nameTh,
+                                            iconName: c.icon,
+                                          ),
+                                          size: 24,
+                                          iconSize: 14,
                                         ),
                                         const SizedBox(width: 10),
                                         Expanded(
                                           child: Text(
-                                            c.localizedName(context),
+                                            c.localizedName(dialogCtx),
                                             overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: VaultTheme.fontFamily,
+                                              color: primaryText,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -915,238 +939,174 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                       Tooltip(
                         message: isThai ? 'สร้างหมวดหมู่ใหม่' : 'New Category',
                         child: IconButton.filled(
+                          style: IconButton.styleFrom(
+                            backgroundColor: accent.withValues(alpha: 0.16),
+                            foregroundColor: accent,
+                          ),
                           icon: const Icon(Icons.add, size: 20),
-                          onPressed: () async {
-                            Navigator.of(ctx).pop('_create_new_category_');
-                          },
+                          onPressed: () => Navigator.of(ctx).pop('_create_new_category_'),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: amountController,
-                    keyboardType: TextInputType.number,
+                    autofocus: preselectedCategoryId != null,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
                     ],
-                    decoration: InputDecoration(
+                    style: VaultTheme.tabular(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: primaryText,
+                    ),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      dialogCtx,
                       labelText: isThai ? 'จำนวนเงินงบประมาณ (บาท)' : 'Budget Amount (THB)',
+                      hintText: '0.00',
                       prefixText: '฿ ',
-                      border: const OutlineInputBorder(),
                     ),
                   ),
                 ],
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
-                FilledButton(
-                  onPressed: () async {
-                    final amount = double.tryParse(amountController.text.trim()) ?? 0.0;
-                    if (amount > 0 && selectedCatId != null) {
-                      final satang = (amount * 100).round();
-                      await ref.read(budgetsDaoProvider).setBudget(categoryId: selectedCatId!, limitSatang: satang);
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                      if (mounted) setState(() {});
-                    }
-                  },
-                  child: Text(isThai ? 'บันทึก' : 'Save'),
-                ),
-              ],
+              footer: AdaptiveFormFooter(
+                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+                submitLabel: isThai ? 'บันทึก' : 'Save',
+                onCancel: () => Navigator.of(ctx).pop(),
+                onSubmit: () async {
+                  final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+                  if (money != null && money.satang > 0 && selectedCatId != null) {
+                    await ref.read(budgetsDaoProvider).setBudget(
+                          categoryId: selectedCatId!,
+                          limitSatang: money.satang,
+                        );
+                    if (ctx.mounted) Navigator.of(ctx).pop('saved');
+                    if (mounted) setState(() {});
+                  }
+                },
+              ),
             );
           },
         );
       },
-    ).then((result) async {
-      if (result == '_create_new_category_' && context.mounted) {
-        final newCat = await CategoryFormDialog.show(context, initialType: 'expense');
-        if (newCat != null && context.mounted) {
-          final updatedCategories = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
-          if (context.mounted) {
-            String? preselect = newCat.id;
-            await _showAddBudgetDialogWithPreselect(context, updatedCategories, preselect);
-          }
-        }
+    );
+
+    if (result == '_create_new_category_' && context.mounted) {
+      final newCat = await CategoryFormDialog.show(context, initialType: 'expense');
+      if (newCat != null && context.mounted) {
+        await _showAddBudgetDialog(context, preselectedCategoryId: newCat.id);
       }
-    });
+    }
   }
 
-  Future<void> _showAddBudgetDialogWithPreselect(
-    BuildContext context,
-    List<Category> categories,
-    String? preselectedId,
-  ) async {
-    String? selectedCatId = preselectedId ?? (categories.isNotEmpty ? categories.first.id : null);
-    final amountController = TextEditingController();
+  Future<void> _showEditBudgetDialog(BuildContext context, CategoryBudgetStatus b) async {
+    final initialAmount = b.limitSatang % 100 == 0
+        ? '${b.limitSatang ~/ 100}'
+        : Money(b.limitSatang).toDecimal.toString();
+    final amountController = TextEditingController(text: initialAmount);
+    final catName = b.localizedName(context);
 
-    await showDialog(
+    await showAdaptiveFormModal<void>(
       context: context,
-      builder: (ctx) {
+      builder: (ctx, isBottomSheet) {
         final isThai = Localizations.localeOf(ctx).languageCode == 'th';
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            return AlertDialog(
-              insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              title: Text(isThai ? 'ตั้งงบประมาณรายเดือน' : 'Set Monthly Budget'),
-              content: SizedBox(
-                width: 440,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        final primaryText = VaultTheme.primaryText(ctx);
+        final secondaryText = VaultTheme.secondaryText(ctx);
+        final isDark = VaultTheme.isDark(ctx);
+
+        return AdaptiveFormModalShell(
+          isBottomSheet: isBottomSheet,
+          title: isThai ? 'แก้ไขงบประมาณ: $catName' : 'Edit Budget: $catName',
+          leadingIcon: Icons.tune_rounded,
+          maxDialogWidth: 460,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: VaultTheme.surfaceSubtle(ctx).withValues(alpha: isDark ? 0.45 : 0.6),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            decoration: InputDecoration(
-                              labelText: isThai ? 'เลือกหมวดหมู่' : 'Select Category',
-                              border: const OutlineInputBorder(),
-                            ),
-                            isExpanded: true,
-                            initialValue: selectedCatId,
-                            items: categories
-                                .map((c) => DropdownMenuItem(
-                                      value: c.id,
-                                      child: Row(
-                                        children: [
-                                          CategoryColorHelper.buildCategorySquircleBadge(
-                                            context,
-                                            icon: c.icon,
-                                            color: CategoryColorHelper.getColor(c.color, categoryName: c.nameTh, iconName: c.icon),
-                                            size: 26,
-                                            iconSize: 15,
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Text(
-                                              c.localizedName(context),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ))
-                                .toList(),
-                            onChanged: (val) => setDialogState(() => selectedCatId = val),
-                          ),
+                    Expanded(
+                      child: Text(
+                        isThai ? 'ใช้ไปแล้วในเดือนนี้' : 'Spent this month',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 12.5,
+                          color: secondaryText,
                         ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: isThai ? 'สร้างหมวดหมู่ใหม่' : 'Create New Category',
-                          child: IconButton.filled(
-                            icon: const Icon(Icons.add, size: 20),
-                            onPressed: () async {
-                              Navigator.of(ctx).pop('_create_new_category_');
-                            },
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: amountController,
-                      autofocus: true,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                      ],
-                      decoration: InputDecoration(
-                        labelText: isThai ? 'จำนวนเงินงบประมาณ (บาท)' : 'Budget Amount (THB)',
-                        prefixText: '฿ ',
-                        border: const OutlineInputBorder(),
+                    Text(
+                      Money(b.spentSatang).format(symbol: '฿'),
+                      style: VaultTheme.tabular(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: primaryText,
                       ),
                     ),
                   ],
                 ),
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
-                FilledButton(
-                  onPressed: () async {
-                    final amount = double.tryParse(amountController.text.trim()) ?? 0.0;
-                    if (amount > 0 && selectedCatId != null) {
-                      final satang = (amount * 100).round();
-                      await ref.read(budgetsDaoProvider).setBudget(categoryId: selectedCatId!, limitSatang: satang);
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                      if (mounted) setState(() {});
-                    }
-                  },
-                  child: Text(isThai ? 'บันทึก' : 'Save'),
+              const SizedBox(height: 14),
+              TextField(
+                controller: amountController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                autofocus: true,
+                style: VaultTheme.tabular(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: primaryText,
                 ),
-              ],
-            );
-          },
-        );
-      },
-    ).then((result) async {
-      if (result == '_create_new_category_' && context.mounted) {
-        final newCat = await CategoryFormDialog.show(context, initialType: 'expense');
-        if (newCat != null && context.mounted) {
-          final updatedCategories = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
-          if (context.mounted) {
-            String? preselect = newCat.id;
-            await _showAddBudgetDialogWithPreselect(context, updatedCategories, preselect);
-          }
-        }
-      }
-    });
-  }
-
-  Future<void> _showEditBudgetDialog(BuildContext context, CategoryBudgetStatus b) async {
-    final amountController = TextEditingController(text: (b.limitSatang / 100).toStringAsFixed(0));
-    final catName = b.localizedName(context);
-
-    await showDialog(
-      context: context,
-      builder: (ctx) {
-        final isThai = Localizations.localeOf(ctx).languageCode == 'th';
-        return AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          title: Text(isThai ? 'แก้ไขงบประมาณ: $catName' : 'Edit Budget: $catName'),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${isThai ? "ใช้ไปแล้วในเดือนนี้" : "Spent this month"}: ${Money(b.spentSatang).format(symbol: "฿")}',
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  ctx,
+                  labelText: isThai ? 'งบประมาณใหม่ (บาท)' : 'New Budget (THB)',
+                  prefixText: '฿ ',
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: amountController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                  ],
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'งบประมาณใหม่ (บาท)' : 'New Budget (THB)',
-                    prefixText: '฿ ',
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
+          footer: AdaptiveFormFooter(
+            cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+            submitLabel: isThai ? 'บันทึก' : 'Save',
+            leadingAction: TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: VaultTheme.negative(ctx),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 44),
+              ),
+              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+              label: Text(
+                isThai ? 'ลบงบ' : 'Delete',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               onPressed: () async {
                 final confirm = await showDialog<bool>(
                   context: ctx,
                   builder: (confirmCtx) => AlertDialog(
                     title: Text(isThai ? 'ยืนยันลบงบประมาณ' : 'Delete Budget'),
                     content: Text(
-                        isThai
-                            ? 'คุณต้องการลบงบประมาณของหมวดหมู่ "$catName" ใช่หรือไม่? (ไม่กระทบกับบันทึกค่าใช้จ่ายที่มีอยู่)'
-                            : 'Do you want to delete budget for "$catName"? (Does not affect existing transactions)'),
+                      isThai
+                          ? 'คุณต้องการลบงบประมาณของหมวดหมู่ "$catName" ใช่หรือไม่? (ไม่กระทบกับบันทึกค่าใช้จ่ายที่มีอยู่)'
+                          : 'Do you want to delete budget for "$catName"? (Does not affect existing transactions)',
+                    ),
                     actions: [
-                      TextButton(onPressed: () => Navigator.of(confirmCtx).pop(false), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.of(confirmCtx).pop(false),
+                        child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
+                      ),
                       FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                        style: FilledButton.styleFrom(backgroundColor: VaultTheme.negative(confirmCtx)),
                         onPressed: () => Navigator.of(confirmCtx).pop(true),
                         child: Text(isThai ? 'ลบงบประมาณ' : 'Delete Budget'),
                       ),
@@ -1159,25 +1119,20 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                   if (mounted) setState(() {});
                 }
               },
-              child: Text(isThai ? 'ลบงบประมาณ' : 'Delete Budget'),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final amount = double.tryParse(amountController.text.trim()) ?? 0.0;
-                if (amount > 0) {
-                  final satang = (amount * 100).round();
-                  await ref.read(budgetsDaoProvider).setBudget(categoryId: b.categoryId, limitSatang: satang);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) setState(() {});
-                }
-              },
-              child: Text(isThai ? 'บันทึก' : 'Save'),
-            ),
-          ],
+            onCancel: () => Navigator.of(ctx).pop(),
+            onSubmit: () async {
+              final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+              if (money != null && money.satang > 0) {
+                await ref.read(budgetsDaoProvider).setBudget(
+                      categoryId: b.categoryId,
+                      limitSatang: money.satang,
+                    );
+                if (ctx.mounted) Navigator.of(ctx).pop();
+                if (mounted) setState(() {});
+              }
+            },
+          ),
         );
       },
     );
@@ -1186,234 +1141,224 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
   Future<void> _showProjectFormDialog(BuildContext context, [Project? existing]) async {
     final nameController = TextEditingController(text: existing?.name ?? '');
     final descController = TextEditingController(text: existing?.description ?? '');
-    final budgetController = TextEditingController(
-      text: existing != null ? (existing.targetBudgetSatang / 100).toStringAsFixed(0) : '',
-    );
+    final initialBudgetStr = existing != null
+        ? (existing.targetBudgetSatang % 100 == 0
+            ? '${existing.targetBudgetSatang ~/ 100}'
+            : Money(existing.targetBudgetSatang).toDecimal.toString())
+        : '';
+    final budgetController = TextEditingController(text: initialBudgetStr);
     DateTime startDate = existing?.startDate ?? DateTime.now();
     DateTime endDate = existing?.endDate ?? DateTime.now().add(const Duration(days: 30));
 
-    await showDialog(
+    await showAdaptiveFormModal<void>(
       context: context,
-      builder: (ctx) {
+      builder: (ctx, isBottomSheet) {
         final isThai = Localizations.localeOf(ctx).languageCode == 'th';
+        final primaryText = VaultTheme.primaryText(ctx);
+        final secondaryText = VaultTheme.secondaryText(ctx);
+        final border = VaultTheme.border(ctx);
+        final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+        final accent = VaultTheme.accent(ctx);
+        final isDark = VaultTheme.isDark(ctx);
+
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
-            return AlertDialog(
-              insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-              title: Text(existing == null
-                  ? (isThai ? 'สร้างโครงการพิเศษใหม่' : 'New Special Project')
-                  : (isThai ? 'แก้ไขโครงการ' : 'Edit Project')),
-              content: SizedBox(
-                width: 440,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(
-                        controller: nameController,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ชื่อโครงการ *' : 'Project Name *',
-                          hintText: isThai ? 'เช่น เที่ยวญี่ปุ่น, รีโนเวทบ้าน, จัดงานแต่ง' : 'e.g. Japan Trip, Home Renovation, Wedding',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
+            Widget buildDateTile({
+              required String label,
+              required DateTime date,
+              required IconData icon,
+              required ValueChanged<DateTime> onPicked,
+            }) {
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: dialogCtx,
+                      initialDate: date,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2050),
+                    );
+                    if (picked != null) {
+                      onPicked(picked);
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: surfaceSubtle.withValues(alpha: isDark ? 0.50 : 0.60),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: border.withValues(alpha: 0.6), width: 0.7),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 11,
+                            color: secondaryText,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: budgetController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                        ],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'งบประมาณเป้าหมาย (บาท) *' : 'Target Budget (THB) *',
-                          prefixText: '฿ ',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: descController,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'คำอธิบาย / รายละเอียด (ไม่บังคับ)' : 'Description (Optional)',
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                        ),
-                        maxLines: 2,
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Theme.of(dialogCtx).dividerColor),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        const SizedBox(height: 4),
+                        Row(
                           children: [
-                            Text(
-                              isThai ? 'ระยะเวลาโครงการ' : 'Project Period',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(dialogCtx).hintColor,
+                            Icon(icon, size: 15, color: accent),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: VaultTheme.tabular(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryText,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () async {
-                                      final picked = await showDatePicker(
-                                        context: dialogCtx,
-                                        initialDate: startDate,
-                                        firstDate: DateTime(2020),
-                                        lastDate: DateTime(2050),
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(() => startDate = picked);
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(dialogCtx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            isThai ? 'วันเริ่มต้น' : 'Start Date',
-                                            style: TextStyle(fontSize: 11, color: Theme.of(dialogCtx).hintColor),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(Icons.calendar_today, size: 15, color: VaultTheme.accent(dialogCtx)),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                '${startDate.day.toString().padLeft(2, '0')}/${startDate.month.toString().padLeft(2, '0')}/${startDate.year}',
-                                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () async {
-                                      final picked = await showDatePicker(
-                                        context: dialogCtx,
-                                        initialDate: endDate,
-                                        firstDate: DateTime(2020),
-                                        lastDate: DateTime(2050),
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(() => endDate = picked);
-                                      }
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(dialogCtx).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            isThai ? 'วันสิ้นสุด' : 'End Date',
-                                            style: TextStyle(fontSize: 11, color: Theme.of(dialogCtx).hintColor),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(Icons.event, size: 15, color: VaultTheme.accent(dialogCtx)),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                '${endDate.day.toString().padLeft(2, '0')}/${endDate.month.toString().padLeft(2, '0')}/${endDate.year}',
-                                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ),
                           ],
                         ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: existing == null
+                  ? (isThai ? 'สร้างโครงการพิเศษใหม่' : 'New Special Project')
+                  : (isThai ? 'แก้ไขโครงการ' : 'Edit Project'),
+              leadingIcon: Icons.flag_rounded,
+              maxDialogWidth: 500,
+              body: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      dialogCtx,
+                      labelText: isThai ? 'ชื่อโครงการ *' : 'Project Name *',
+                      hintText: isThai ? 'เช่น เที่ยวญี่ปุ่น, รีโนเวทบ้าน' : 'e.g. Japan Trip, Renovation',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: budgetController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                    ],
+                    style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      dialogCtx,
+                      labelText: isThai ? 'งบประมาณเป้าหมาย (บาท) *' : 'Target Budget (THB) *',
+                      hintText: '0.00',
+                      prefixText: '฿ ',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descController,
+                    maxLines: 2,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      dialogCtx,
+                      labelText: isThai ? 'คำอธิบาย / รายละเอียด (ไม่บังคับ)' : 'Description (Optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    isThai ? 'ระยะเวลาโครงการ' : 'Project Period',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      buildDateTile(
+                        label: isThai ? 'วันเริ่มต้น' : 'Start Date',
+                        date: startDate,
+                        icon: Icons.calendar_today_rounded,
+                        onPicked: (d) => setDialogState(() => startDate = d),
+                      ),
+                      const SizedBox(width: 8),
+                      buildDateTile(
+                        label: isThai ? 'วันสิ้นสุด' : 'End Date',
+                        date: endDate,
+                        icon: Icons.event_rounded,
+                        onPicked: (d) => setDialogState(() => endDate = d),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
-              actions: [
-                TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
-                FilledButton(
-                  onPressed: () async {
-                    final name = nameController.text.trim();
-                    final budget = double.tryParse(budgetController.text.trim()) ?? 0.0;
-                    if (name.isEmpty || budget <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(isThai
+              footer: AdaptiveFormFooter(
+                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+                submitLabel: isThai ? 'บันทึก' : 'Save',
+                onCancel: () => Navigator.of(ctx).pop(),
+                onSubmit: () async {
+                  final name = nameController.text.trim();
+                  final budgetMoney = Money.tryParse(budgetController.text.trim().replaceAll(',', ''));
+                  if (name.isEmpty || budgetMoney == null || budgetMoney.satang <= 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isThai
                               ? 'กรุณาระบุชื่อโครงการและงบประมาณให้ถูกต้อง'
-                              : 'Please enter a valid project name and budget'),
+                              : 'Please enter a valid project name and budget',
                         ),
-                      );
-                      return;
-                    }
+                      ),
+                    );
+                    return;
+                  }
 
-                    final satang = (budget * 100).round();
-                    final projectsDao = ref.read(projectsDaoProvider);
-                    final now = DateTime.now();
+                  final projectsDao = ref.read(projectsDaoProvider);
+                  final now = DateTime.now();
 
-                    if (existing == null) {
-                      await projectsDao.createProject(
-                        ProjectsCompanion.insert(
-                          id: const Uuid().v4(),
-                          name: name,
-                          description: Value(descController.text.trim().isEmpty ? null : descController.text.trim()),
-                          targetBudgetSatang: satang,
-                          startDate: startDate,
-                          endDate: endDate,
-                          isActive: const Value(true),
-                          createdAt: now,
-                          updatedAt: now,
-                        ),
-                      );
-                    } else {
-                      await projectsDao.updateProject(
-                        ProjectsCompanion(
-                          id: Value(existing.id),
-                          name: Value(name),
-                          description: Value(descController.text.trim().isEmpty ? null : descController.text.trim()),
-                          targetBudgetSatang: Value(satang),
-                          startDate: Value(startDate),
-                          endDate: Value(endDate),
-                          updatedAt: Value(now),
-                        ),
-                      );
-                    }
+                  if (existing == null) {
+                    await projectsDao.createProject(
+                      ProjectsCompanion.insert(
+                        id: const Uuid().v4(),
+                        name: name,
+                        description: Value(descController.text.trim().isEmpty ? null : descController.text.trim()),
+                        targetBudgetSatang: budgetMoney.satang,
+                        startDate: startDate,
+                        endDate: endDate,
+                        isActive: const Value(true),
+                        createdAt: now,
+                        updatedAt: now,
+                      ),
+                    );
+                  } else {
+                    await projectsDao.updateProject(
+                      ProjectsCompanion(
+                        id: Value(existing.id),
+                        name: Value(name),
+                        description: Value(descController.text.trim().isEmpty ? null : descController.text.trim()),
+                        targetBudgetSatang: Value(budgetMoney.satang),
+                        startDate: Value(startDate),
+                        endDate: Value(endDate),
+                        updatedAt: Value(now),
+                      ),
+                    );
+                  }
 
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    if (mounted) setState(() {});
-                  },
-                  child: Text(isThai ? 'บันทึก' : 'Save'),
-                ),
-              ],
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (mounted) setState(() {});
+                },
+              ),
             );
           },
         );

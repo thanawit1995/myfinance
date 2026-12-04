@@ -9,19 +9,28 @@ import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
 
 class EditTransactionDialog extends ConsumerStatefulWidget {
   final Transaction transaction;
+  final bool isBottomSheet;
 
-  const EditTransactionDialog({super.key, required this.transaction});
+  const EditTransactionDialog({
+    super.key,
+    required this.transaction,
+    this.isBottomSheet = false,
+  });
 
   static Future<bool?> show(BuildContext context, Transaction transaction) {
-    return showDialog<bool>(
+    return showAdaptiveFormModal<bool>(
       context: context,
-      builder: (context) => EditTransactionDialog(transaction: transaction),
+      builder: (context, isBottomSheet) => EditTransactionDialog(
+        transaction: transaction,
+        isBottomSheet: isBottomSheet,
+      ),
     );
   }
 
@@ -494,41 +503,43 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   }
 
   Widget _buildTypeBadge(BuildContext context) {
-    Color color;
-    String label;
-    IconData icon;
+    final isDark = VaultTheme.isDark(context);
+    final Color color;
+    final String label;
+    final IconData icon;
 
     if (_transactionType == 'expense') {
-      color = Colors.red;
+      color = VaultTheme.negative(context);
       label = 'รายจ่าย';
-      icon = Icons.arrow_upward;
+      icon = Icons.arrow_upward_rounded;
     } else if (_transactionType == 'income') {
-      color = Colors.green;
+      color = VaultTheme.positive(context);
       label = 'รายรับ';
-      icon = Icons.arrow_downward;
+      icon = Icons.arrow_downward_rounded;
     } else {
-      color = Colors.blue;
+      color = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
       label = 'โอนเงิน';
-      icon = Icons.swap_horiz;
+      icon = Icons.swap_horiz_rounded;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 3),
           Text(
             label,
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
               color: color,
             ),
           ),
@@ -540,22 +551,28 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   Widget _buildDatePicker(ThemeData theme) {
     return InkWell(
       onTap: _pickDate,
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(12),
       child: InputDecorator(
-        decoration: const InputDecoration(
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: AdaptiveFormModalShell.inputDecoration(
+          context,
           labelText: 'วันที่และเวลา',
-          border: OutlineInputBorder(),
-          suffixIcon: Icon(Icons.edit_calendar, size: 18),
+          suffixIcon: Icon(Icons.edit_calendar_rounded, size: 18, color: VaultTheme.secondaryText(context)),
         ),
         child: Row(
           children: [
-            Icon(Icons.calendar_today, size: 16, color: theme.colorScheme.onSurfaceVariant),
+            Icon(Icons.calendar_today_rounded, size: 15, color: VaultTheme.secondaryText(context)),
             const SizedBox(width: 8),
-            Text(
-              DateFormat('d MMMM yyyy, HH:mm', 'th').format(_transactionDate.toLocal()),
-              style: const TextStyle(fontSize: 14),
+            Flexible(
+              child: Text(
+                DateFormat('d MMMM yyyy, HH:mm', 'th').format(_transactionDate.toLocal()),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 13.5,
+                  color: VaultTheme.primaryText(context),
+                ),
+              ),
             ),
           ],
         ),
@@ -689,573 +706,588 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
         dstAcc != null &&
         srcAcc.currencyCode != dstAcc.currencyCode;
 
-    return AlertDialog(
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final isDark = VaultTheme.isDark(context);
+    final accent = VaultTheme.accent(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final border = VaultTheme.border(context);
+    final surface = VaultTheme.surface(context);
+    final accruedColor = isDark ? Colors.amber.shade300 : Colors.amber.shade900;
+
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: 'แก้ไขรายการ',
+      maxDialogWidth: 540,
+      titleTrailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('แก้ไขรายการ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(width: 8),
-              _buildTypeBadge(context),
-            ],
+          _buildTypeBadge(context),
+          const SizedBox(width: 2),
+          IconButton(
+            icon: Icon(Icons.copy_rounded, color: accent, size: 19),
+            tooltip: 'ทำซ้ำรายการนี้ (Duplicate)',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: _duplicate,
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.copy_rounded, color: Colors.blue),
-                tooltip: 'ทำซ้ำรายการนี้ (Duplicate)',
-                visualDensity: VisualDensity.compact,
-                onPressed: _duplicate,
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
-                tooltip: 'ลบรายการนี้',
-                visualDensity: VisualDensity.compact,
-                onPressed: _delete,
-              ),
-            ],
+          IconButton(
+            icon: Icon(Icons.delete_outline_rounded, color: VaultTheme.negative(context), size: 20),
+            tooltip: 'ลบรายการนี้',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            onPressed: _delete,
           ),
         ],
       ),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Transaction Title / Note
-                TextFormField(
-                  controller: _noteController,
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    labelText: 'ชื่อ transaction / บันทึก',
-                    hintText: 'เช่น ข้าวเที่ยง, เงินเดือน, เติมน้ำมัน',
-                    border: OutlineInputBorder(),
+      body: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Transaction Title / Note
+            TextFormField(
+              controller: _noteController,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: 'ชื่อ transaction / บันทึก',
+                hintText: 'เช่น ข้าวเที่ยง, เงินเดือน, เติมน้ำมัน',
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // 2. Transfer Accounts Dropdowns (Placed above Amount for transfers so dual-currency reacts)
+            if (_transactionType == 'transfer') ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _showAccountPickerSheet(context, isDestination: false),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InputDecorator(
+                        decoration: AdaptiveFormModalShell.inputDecoration(
+                          context,
+                          labelText: 'จากบัญชีต้นทาง',
+                          suffixIcon: Icon(Icons.expand_more_rounded, size: 20, color: secondaryText),
+                        ),
+                        child: Text(
+                          srcAcc != null ? '${srcAcc.name} (${srcAcc.currencyCode})' : 'เลือกบัญชี',
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: primaryText,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(Icons.arrow_forward_rounded, size: 16, color: secondaryText),
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => _showAccountPickerSheet(context, isDestination: true),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InputDecorator(
+                        decoration: AdaptiveFormModalShell.inputDecoration(
+                          context,
+                          labelText: 'ไปยังบัญชีปลายทาง',
+                          suffixIcon: Icon(Icons.expand_more_rounded, size: 20, color: secondaryText),
+                        ),
+                        child: Text(
+                          dstAcc != null ? '${dstAcc.name} (${dstAcc.currencyCode})' : 'เลือกบัญชี',
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: primaryText,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            // 3. Amount Field(s)
+            if (isCrossCurrencyTransfer) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _sourceAmountController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      ],
+                      style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w700, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: 'เงินต้นทาง (${srcAcc.currencyCode}) *',
+                        prefixText: srcAcc.currencyCode == 'USD' ? r'$ ' : '฿ ',
+                      ),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
+                        final d = double.tryParse(val.trim());
+                        if (d == null || d <= 0) return '> 0';
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _destinationAmountController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      ],
+                      style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w700, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: 'เงินปลายทาง (${dstAcc.currencyCode}) *',
+                        prefixText: dstAcc.currencyCode == 'USD' ? r'$ ' : '฿ ',
+                      ),
+                      validator: (val) {
+                        if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
+                        final d = double.tryParse(val.trim());
+                        if (d == null || d <= 0) return '> 0';
+                        return null;
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (_getCalculatedFxRateText(srcAcc.currencyCode, dstAcc.currencyCode).isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    '💱 เรตคำนวณ: ${_getCalculatedFxRateText(srcAcc.currencyCode, dstAcc.currencyCode)}',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
-
-                // 2. Transfer Accounts Dropdowns (Placed above Amount for transfers so dual-currency reacts)
-                if (_transactionType == 'transfer') ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => _showAccountPickerSheet(context, isDestination: false),
-                          borderRadius: BorderRadius.circular(4),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                              labelText: 'จากบัญชีต้นทาง',
-                              suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
-                              border: OutlineInputBorder(),
-                            ),
-                            child: Text(
-                              srcAcc != null ? '${srcAcc.name} (${srcAcc.currencyCode})' : 'เลือกบัญชี',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4),
-                        child: Icon(Icons.arrow_forward, size: 16),
-                      ),
-                      Expanded(
-                        child: InkWell(
-                          onTap: () => _showAccountPickerSheet(context, isDestination: true),
-                          borderRadius: BorderRadius.circular(4),
-                          child: InputDecorator(
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                              labelText: 'ไปยังบัญชีปลายทาง',
-                              suffixIcon: Icon(Icons.expand_more_rounded, size: 20),
-                              border: OutlineInputBorder(),
-                            ),
-                            child: Text(
-                              dstAcc != null ? '${dstAcc.name} (${dstAcc.currencyCode})' : 'เลือกบัญชี',
-                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
+              ],
+              const SizedBox(height: 10),
+            ] else ...[
+              TextFormField(
+                controller: _sourceAmountController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
                 ],
+                style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: 'จำนวนเงิน *',
+                  prefixText: (srcAcc?.currencyCode ?? widget.transaction.currencyCode) == 'USD' ? r'$ ' : '฿ ',
+                ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) return 'กรุณากรอกจำนวนเงิน';
+                  final d = double.tryParse(val.trim());
+                  if (d == null || d <= 0) return 'จำนวนเงินต้องมากกว่า 0';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+            ],
 
-                // 3. Amount Field(s)
-                if (isCrossCurrencyTransfer) ...[
-                  // Dual currency amount inputs
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _sourceAmountController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                          ],
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            labelText: 'เงินต้นทาง (${srcAcc.currencyCode}) *',
-                            prefixText: srcAcc.currencyCode == 'USD' ? r'$ ' : '฿ ',
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
-                            final d = double.tryParse(val.trim());
-                            if (d == null || d <= 0) return '> 0';
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextFormField(
-                          controller: _destinationAmountController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                          ],
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            labelText: 'เงินปลายทาง (${dstAcc.currencyCode}) *',
-                            prefixText: dstAcc.currencyCode == 'USD' ? r'$ ' : '฿ ',
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
-                            final d = double.tryParse(val.trim());
-                            if (d == null || d <= 0) return '> 0';
-                            return null;
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_getCalculatedFxRateText(srcAcc.currencyCode, dstAcc.currencyCode).isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Text(
-                        '💱 เรตคำนวณ: ${_getCalculatedFxRateText(srcAcc.currencyCode, dstAcc.currencyCode)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                ] else ...[
-                  // Single Amount field
-                  TextFormField(
-                    controller: _sourceAmountController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      labelText: 'จำนวนเงิน *',
-                      prefixText: (srcAcc?.currencyCode ?? widget.transaction.currencyCode) == 'USD' ? r'$ ' : '฿ ',
-                      border: const OutlineInputBorder(),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) return 'กรุณากรอกจำนวนเงิน';
-                      final d = double.tryParse(val.trim());
-                      if (d == null || d <= 0) return 'จำนวนเงินต้องมากกว่า 0';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                ],
+            // 4. Category (Non-transfer)
+            if (_transactionType != 'transfer') ...[
+              FutureBuilder<List<Category>>(
+                future: ref.read(categoriesDaoProvider).getActiveCategories(_transactionType),
+                builder: (context, snapshot) {
+                  final categories = snapshot.data ?? [];
+                  final selectedCat = categories.where((c) => c.id == _selectedCategoryId).firstOrNull;
+                  final name = selectedCat?.nameTh ?? 'เลือกหมวดหมู่';
 
-                // 4. Category (Non-transfer)
-                if (_transactionType != 'transfer') ...[
-                  FutureBuilder<List<Category>>(
-                    future: ref.read(categoriesDaoProvider).getActiveCategories(_transactionType),
-                    builder: (context, snapshot) {
-                      final categories = snapshot.data ?? [];
-                      final selectedCat = categories.where((c) => c.id == _selectedCategoryId).firstOrNull;
-                      final name = selectedCat?.nameTh ?? 'เลือกหมวดหมู่';
-
-                      return InkWell(
-                        onTap: () async {
-                          final chosen = await CategoryPickerSheet.show(
-                            context,
-                            categoryType: _transactionType,
-                            selectedCategoryId: _selectedCategoryId,
-                          );
-                          if (chosen != null && mounted) {
-                            setState(() {
-                              _selectedCategoryId = chosen.id;
-                              if (_transactionType == 'income') {
-                                if (chosen.taxIncomeType != null && chosen.taxIncomeType!.isNotEmpty) {
-                                  if (chosen.taxIncomeType == '40_4') {
-                                    _selectedTaxCategory = '40_4_interest';
-                                  } else {
-                                    _selectedTaxCategory = chosen.taxIncomeType;
-                                  }
-                                } else {
-                                  final catName = '${chosen.nameTh} ${chosen.nameEn}'.toLowerCase();
-                                  if (catName.contains('รับจ้าง') || catName.contains('เวร') || catName.contains('เงินเดือน')) {
-                                    _selectedTaxCategory = '40_1';
-                                  } else if (catName.contains('ดอกเบี้ย') || catName.contains('ปันผล')) {
-                                    _selectedTaxCategory = '40_4_interest';
-                                  } else if (catName.contains('รายรับอื่นๆ')) {
-                                    _selectedTaxCategory = 'non_taxable';
-                                  }
-                                }
-                              }
-                            });
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(4),
-                        child: InputDecorator(
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            prefixIcon: selectedCat != null
-                                ? Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                    child: CategoryColorHelper.buildCategorySquircleBadge(
-                                      context,
-                                      icon: selectedCat.icon,
-                                      color: CategoryColorHelper.getColor(
-                                        selectedCat.color,
-                                        categoryName: selectedCat.nameTh,
-                                        iconName: selectedCat.icon,
-                                      ),
-                                      size: 26,
-                                      iconSize: 15,
-                                    ),
-                                  )
-                                : const Icon(Icons.category_outlined, size: 18),
-                            prefixIconConstraints: const BoxConstraints(minWidth: 36),
-                            suffixIcon: const Icon(Icons.chevron_right_rounded, size: 18),
-                            border: const OutlineInputBorder(),
-                          ),
-                          child: Text(
-                            name,
-                            style: const TextStyle(fontSize: 14),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                  return InkWell(
+                    onTap: () async {
+                      final chosen = await CategoryPickerSheet.show(
+                        context,
+                        categoryType: _transactionType,
+                        selectedCategoryId: _selectedCategoryId,
                       );
+                      if (chosen != null && mounted) {
+                        setState(() {
+                          _selectedCategoryId = chosen.id;
+                          if (_transactionType == 'income') {
+                            if (chosen.taxIncomeType != null && chosen.taxIncomeType!.isNotEmpty) {
+                              if (chosen.taxIncomeType == '40_4') {
+                                _selectedTaxCategory = '40_4_interest';
+                              } else {
+                                _selectedTaxCategory = chosen.taxIncomeType;
+                              }
+                            } else {
+                              final catName = '${chosen.nameTh} ${chosen.nameEn}'.toLowerCase();
+                              if (catName.contains('รับจ้าง') || catName.contains('เวร') || catName.contains('เงินเดือน')) {
+                                _selectedTaxCategory = '40_1';
+                              } else if (catName.contains('ดอกเบี้ย') || catName.contains('ปันผล')) {
+                                _selectedTaxCategory = '40_4_interest';
+                              } else if (catName.contains('รายรับอื่นๆ')) {
+                                _selectedTaxCategory = 'non_taxable';
+                              }
+                            }
+                          }
+                        });
+                      }
                     },
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Account Selector for Non-transfer
-                  InkWell(
-                    onTap: () => _showAccountPickerSheet(context, isDestination: false),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(12),
                     child: InputDecorator(
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        labelText: 'บัญชี',
-                        prefixIcon: Padding(
-                          padding: const EdgeInsets.only(left: 8, right: 6),
-                          child: Builder(
-                            builder: (context) {
-                              final iconStr = srcAcc?.icon ?? (srcAcc?.accountType == 'credit_card' ? 'credit_card' : 'account_balance_wallet');
-                              return SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: Center(
-                                  child: CategoryIconHelper.buildIconWidget(
-                                    iconStr,
-                                    size: 18,
-                                    color: Theme.of(context).colorScheme.primary,
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: 'หมวดหมู่',
+                        prefixIcon: selectedCat != null
+                            ? Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                child: CategoryColorHelper.buildCategorySquircleBadge(
+                                  context,
+                                  icon: selectedCat.icon,
+                                  color: CategoryColorHelper.getColor(
+                                    selectedCat.color,
+                                    categoryName: selectedCat.nameTh,
+                                    iconName: selectedCat.icon,
                                   ),
+                                  size: 24,
+                                  iconSize: 14,
                                 ),
-                              );
-                            },
-                          ),
-                        ),
-                        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 24),
-                        suffixIcon: const Icon(Icons.expand_more_rounded, size: 20),
-                        border: const OutlineInputBorder(),
+                              )
+                            : Icon(Icons.category_outlined, size: 18, color: secondaryText),
+                        suffixIcon: Icon(Icons.chevron_right_rounded, size: 19, color: secondaryText),
+                      ).copyWith(
+                        prefixIconConstraints: const BoxConstraints(minWidth: 36),
                       ),
                       child: Text(
-                        srcAcc != null ? '${srcAcc.name} (${srcAcc.currencyCode})' : 'เลือกบัญชี',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                        name,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13.5,
+                          color: primaryText,
+                        ),
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
 
-                // 5. Date & Time Picker
-                _buildDatePicker(theme),
-                const SizedBox(height: 8),
-
-                // 6. Income-specific Section: Accrued status, Work Period, Tax & WHT
-                if (_transactionType == 'income') ...[
-                  // Accrued Received / Pending Status Card
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _isCleared
-                          ? VaultTheme.positive(context).withValues(alpha: 0.08)
-                          : Colors.amber.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: _isCleared
-                            ? VaultTheme.positive(context).withValues(alpha: 0.3)
-                            : Colors.amber.shade700,
+              // Account Selector for Non-transfer
+              InkWell(
+                onTap: () => _showAccountPickerSheet(context, isDestination: false),
+                borderRadius: BorderRadius.circular(12),
+                child: InputDecorator(
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    context,
+                    labelText: 'บัญชี',
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.only(left: 10, right: 6),
+                      child: Builder(
+                        builder: (context) {
+                          final iconStr = srcAcc?.icon ??
+                              (srcAcc?.accountType == 'credit_card' ? 'credit_card' : 'account_balance_wallet');
+                          return SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: Center(
+                              child: CategoryIconHelper.buildIconWidget(
+                                iconStr,
+                                size: 18,
+                                color: accent,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _isCleared ? Icons.check_circle : Icons.pending_actions,
-                          size: 20,
-                          color: _isCleared ? VaultTheme.positive(context) : Colors.amber.shade800,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _isCleared ? 'สถานะ: ได้รับเงินแล้ว (Cleared)' : 'สถานะ: ค้างรับ (ยังไม่ได้รับเงินจริง)',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: _isCleared ? VaultTheme.positive(context) : Colors.amber.shade900,
-                                ),
-                              ),
-                              if (!_isCleared)
-                                const Text(
-                                  'เงินยังไม่เข้าบัญชีจริงจนกว่าจะกดรับเงิน',
-                                  style: TextStyle(fontSize: 11, color: Colors.black54),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (!_isCleared)
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: VaultTheme.positive(context),
-                              foregroundColor: Colors.white,
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                _isCleared = true;
-                              });
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('เปลี่ยนสถานะเป็น "รับเงินแล้ว" (กดบันทึกการแก้ไขเพื่อยืนยัน)')),
-                              );
-                            },
-                            icon: const Icon(Icons.check, size: 16),
-                            label: const Text('รับแล้ว', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                          )
-                        else
-                          TextButton(
-                            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                            onPressed: () {
-                              setState(() {
-                                _isCleared = false;
-                              });
-                            },
-                            child: const Text('เปลี่ยนเป็นค้างรับ', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                          ),
-                      ],
-                    ),
+                    suffixIcon: Icon(Icons.expand_more_rounded, size: 20, color: secondaryText),
+                  ).copyWith(
+                    prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 24),
                   ),
-                  const SizedBox(height: 8),
-
-                  // Accrued Work Period Selector
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: theme.dividerColor),
-                      borderRadius: BorderRadius.circular(6),
+                  child: Text(
+                    srcAcc != null ? '${srcAcc.name} (${srcAcc.currencyCode})' : 'เลือกบัญชี',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: primaryText,
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.calendar_month_outlined, size: 20, color: Colors.blueGrey),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('รอบเดือนของรายได้ (Work Period)', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                              const SizedBox(height: 2),
-                              Text(
-                                _workPeriod != null && _workPeriod!.trim().isNotEmpty
-                                    ? TransactionsDao.formatPeriodToTag(_workPeriod!)
-                                    : 'ไม่ได้ระบุรอบเดือน (นับตามวันทำรายการ)',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: _workPeriod != null && _workPeriod!.trim().isNotEmpty
-                                      ? theme.colorScheme.primary
-                                      : Colors.grey,
-                                ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+
+            // 5. Date & Time Picker
+            _buildDatePicker(theme),
+            const SizedBox(height: 10),
+
+            // 6. Income-specific Section: Accrued status, Work Period, Tax & WHT
+            if (_transactionType == 'income') ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: _isCleared
+                      ? VaultTheme.positive(context).withValues(alpha: isDark ? 0.14 : 0.08)
+                      : accruedColor.withValues(alpha: isDark ? 0.16 : 0.11),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _isCleared
+                        ? VaultTheme.positive(context).withValues(alpha: 0.35)
+                        : accruedColor.withValues(alpha: 0.45),
+                    width: 0.8,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _isCleared ? Icons.check_circle_rounded : Icons.pending_actions_rounded,
+                      size: 20,
+                      color: _isCleared ? VaultTheme.positive(context) : accruedColor,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isCleared ? 'สถานะ: ได้รับเงินแล้ว (Cleared)' : 'สถานะ: ค้างรับ (ยังไม่ได้รับเงินจริง)',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: _isCleared ? VaultTheme.positive(context) : accruedColor,
+                            ),
+                          ),
+                          if (!_isCleared)
+                            Text(
+                              'เงินยังไม่เข้าบัญชีจริงจนกว่าจะกดรับเงิน',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 11,
+                                color: secondaryText,
                               ),
-                            ],
-                          ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (!_isCleared)
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: VaultTheme.positive(context),
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         ),
-                        if (_workPeriod != null && _workPeriod!.trim().isNotEmpty) ...[
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 16, color: Colors.red),
-                            tooltip: 'ล้างรอบเดือน',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => setState(() => _workPeriod = null),
+                        onPressed: () {
+                          setState(() => _isCleared = true);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('เปลี่ยนสถานะเป็น "รับเงินแล้ว" (กดบันทึกการแก้ไขเพื่อยืนยัน)')),
+                          );
+                        },
+                        icon: const Icon(Icons.check, size: 15),
+                        label: const Text('รับแล้ว', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      )
+                    else
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor: secondaryText,
+                        ),
+                        onPressed: () => setState(() => _isCleared = false),
+                        child: const Text('เปลี่ยนเป็นค้างรับ', style: TextStyle(fontSize: 11)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Accrued Work Period Selector
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.35 : 0.45),
+                  border: Border.all(color: border.withValues(alpha: 0.7), width: 0.8),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.calendar_month_outlined, size: 19, color: secondaryText),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'รอบเดือนของรายได้ (Work Period)',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11,
+                              color: secondaryText,
+                            ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.edit_calendar, size: 18),
-                            tooltip: 'เปลี่ยนรอบเดือน',
-                            visualDensity: VisualDensity.compact,
-                            onPressed: _pickWorkPeriod,
-                          ),
-                        ] else ...[
-                          FilledButton.tonal(
-                            style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-                            onPressed: _pickWorkPeriod,
-                            child: const Text('ระบุรอบเดือน', style: TextStyle(fontSize: 12)),
+                          const SizedBox(height: 2),
+                          Text(
+                            _workPeriod != null && _workPeriod!.trim().isNotEmpty
+                                ? TransactionsDao.formatPeriodToTag(_workPeriod!)
+                                : 'ไม่ได้ระบุรอบเดือน (นับตามวันทำรายการ)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: _workPeriod != null && _workPeriod!.trim().isNotEmpty
+                                  ? accent
+                                  : secondaryText,
+                            ),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
+                    if (_workPeriod != null && _workPeriod!.trim().isNotEmpty) ...[
+                      IconButton(
+                        icon: Icon(Icons.close, size: 16, color: VaultTheme.negative(context)),
+                        tooltip: 'ล้างรอบเดือน',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _workPeriod = null),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.edit_calendar, size: 18, color: secondaryText),
+                        tooltip: 'เปลี่ยนรอบเดือน',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _pickWorkPeriod,
+                      ),
+                    ] else
+                      FilledButton.tonal(
+                        style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                        onPressed: _pickWorkPeriod,
+                        child: const Text('ระบุรอบเดือน', style: TextStyle(fontSize: 12)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
 
-                  DropdownButtonFormField<String>(
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      labelText: 'ประเภทภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด.)',
-                      border: OutlineInputBorder(),
-                    ),
-                    initialValue: _selectedTaxCategory,
-                    items: const [
-                      DropdownMenuItem(value: '40_1', child: Text('40(1) เงินเดือน / โบนัส')),
-                      DropdownMenuItem(value: '40_2', child: Text('40(2) ค่าจ้าง / ฟรีแลนซ์')),
-                      DropdownMenuItem(value: '40_4_interest', child: Text('40(4)(ก) ดอกเบี้ยเงินฝาก')),
-                      DropdownMenuItem(value: '40_4_dividend_th', child: Text('40(4)(ข) เงินปันผลหุ้นไทย')),
-                      DropdownMenuItem(value: '40_4_dividend_foreign', child: Text('40(4) เงินปันผลต่างประเทศ')),
-                      DropdownMenuItem(value: '40_4_crypto', child: Text('40(4) กำไรคริปโตเคอร์เรนซี')),
-                      DropdownMenuItem(value: '40_6_medical', child: Text('40(6) วิชาชีพแพทย์/การประกอบโรคศิลปะ')),
-                      DropdownMenuItem(value: '40_8', child: Text('40(8) ธุรกิจ / การพาณิชย์ / อื่นๆ')),
-                      DropdownMenuItem(value: 'non_taxable', child: Text('ไม่เข้าข่ายเสียภาษี (ยกเว้น)')),
-                    ],
-                    onChanged: (val) => setState(() => _selectedTaxCategory = val),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _whtController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      labelText: 'ภาษีหัก ณ ที่จ่าย (WHT)',
-                      prefixText: '฿ ',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextFormField(
-                    controller: _tagController,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      labelText: 'ป้ายกำกับ (Tag)',
-                      hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ] else if (_transactionType == 'expense') ...[
-                  // Expense: Tag only (Fee removed)
-                  TextFormField(
-                    controller: _tagController,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      labelText: 'ป้ายกำกับ (Tag)',
-                      hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ] else ...[
-                  // Transfer: Tag & Fee in a compact row
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: TextFormField(
-                          controller: _tagController,
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            labelText: 'ป้ายกำกับ (Tag)',
-                            hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                dropdownColor: surface,
+                style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: 'ประเภทภาษีเงินได้บุคคลธรรมดา (ภ.ง.ด.)',
+                ),
+                initialValue: _selectedTaxCategory,
+                items: const [
+                  DropdownMenuItem(value: '40_1', child: Text('40(1) เงินเดือน / โบนัส', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_2', child: Text('40(2) ค่าจ้าง / ฟรีแลนซ์', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_4_interest', child: Text('40(4)(ก) ดอกเบี้ยเงินฝาก', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_4_dividend_th', child: Text('40(4)(ข) เงินปันผลหุ้นไทย', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_4_dividend_foreign', child: Text('40(4) เงินปันผลต่างประเทศ', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_4_crypto', child: Text('40(4) กำไรคริปโตเคอร์เรนซี', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_6_medical', child: Text('40(6) วิชาชีพแพทย์/การประกอบโรคศิลปะ', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: '40_8', child: Text('40(8) ธุรกิจ / การพาณิชย์ / อื่นๆ', overflow: TextOverflow.ellipsis)),
+                  DropdownMenuItem(value: 'non_taxable', child: Text('ไม่เข้าข่ายเสียภาษี (ยกเว้น)', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (val) => setState(() => _selectedTaxCategory = val),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _whtController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                ],
+                style: VaultTheme.tabular(fontSize: 13.5, color: primaryText),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: 'ภาษีหัก ณ ที่จ่าย (WHT)',
+                  prefixText: '฿ ',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _tagController,
+                style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: 'ป้ายกำกับ (Tag)',
+                  hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
+                ),
+              ),
+            ] else if (_transactionType == 'expense') ...[
+              TextFormField(
+                controller: _tagController,
+                style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  context,
+                  labelText: 'ป้ายกำกับ (Tag)',
+                  hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
+                ),
+              ),
+            ] else ...[
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextFormField(
+                      controller: _tagController,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: 'ป้ายกำกับ (Tag)',
+                        hintText: 'เช่น เที่ยวญี่ปุ่น, เบิกได้',
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextFormField(
-                          controller: _feeController,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                          ],
-                          decoration: const InputDecoration(
-                            isDense: true,
-                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            labelText: 'ค่าธรรมเนียม',
-                            prefixText: '฿ ',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: TextFormField(
+                      controller: _feeController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      ],
+                      style: VaultTheme.tabular(fontSize: 13.5, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: 'ค่าธรรมเนียม',
+                        prefixText: '฿ ',
                       ),
-                    ],
+                    ),
                   ),
                 ],
-              ],
-            ),
-          ),
+              ),
+            ],
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('ยกเลิก'),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('บันทึกการแก้ไข'),
-        ),
-      ],
+      footer: AdaptiveFormFooter(
+        cancelLabel: 'ยกเลิก',
+        submitLabel: 'บันทึกการแก้ไข',
+        onCancel: () => Navigator.of(context).pop(false),
+        onSubmit: _submit,
+      ),
     );
   }
 }

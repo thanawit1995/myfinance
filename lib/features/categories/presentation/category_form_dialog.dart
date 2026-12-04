@@ -4,17 +4,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 
 class CategoryFormDialog extends ConsumerStatefulWidget {
   final Category? categoryToEdit;
   final String? initialType; // 'expense' or 'income'
+  final bool isBottomSheet;
 
   const CategoryFormDialog({
     super.key,
     this.categoryToEdit,
     this.initialType,
+    this.isBottomSheet = false,
   });
 
   static Future<Category?> show(
@@ -22,13 +26,12 @@ class CategoryFormDialog extends ConsumerStatefulWidget {
     Category? category,
     String? initialType,
   }) {
-    return Navigator.push<Category?>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => CategoryFormDialog(
-          categoryToEdit: category,
-          initialType: initialType,
-        ),
+    return showAdaptiveFormModal<Category?>(
+      context: context,
+      builder: (ctx, isBottomSheet) => CategoryFormDialog(
+        categoryToEdit: category,
+        initialType: initialType,
+        isBottomSheet: isBottomSheet,
       ),
     );
   }
@@ -222,253 +225,265 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
     final isEditing = widget.categoryToEdit != null;
     final isSystem = widget.categoryToEdit?.isSystem ?? false;
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final border = VaultTheme.border(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final accent = VaultTheme.accent(context);
+    final warnColor = isDark ? Colors.orange.shade300 : Colors.orange.shade800;
+    final dangerColor = VaultTheme.negative(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing
-            ? (isThai ? 'แก้ไขหมวดหมู่' : 'Edit Category')
-            : (isThai ? 'สร้างหมวดหมู่ใหม่' : 'New Category')),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _categoryType,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ประเภทหมวดหมู่' : 'Category Type',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isEditing
+          ? (isThai ? 'แก้ไขหมวดหมู่' : 'Edit Category')
+          : (isThai ? 'สร้างหมวดหมู่ใหม่' : 'New Category'),
+      leadingIcon: Icons.category_rounded,
+      maxDialogWidth: 560,
+      body: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _categoryType,
+              isExpanded: true,
+              dropdownColor: surface,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ประเภทหมวดหมู่' : 'Category Type',
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'expense',
+                  child: Text(isThai ? 'รายจ่าย (Expense)' : 'Expense'),
+                ),
+                DropdownMenuItem(
+                  value: 'income',
+                  child: Text(isThai ? 'รายรับ (Income)' : 'Income'),
+                ),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _categoryType = val);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _nameThController,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ชื่อหมวดหมู่ (ภาษาไทย) *' : 'Thai Name *',
+                hintText: isThai ? 'เช่น ค่าอาหาร, กาแฟ, เงินเดือน' : 'e.g. ค่าอาหาร, กาแฟ',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? (isThai ? 'กรุณาระบุชื่อ' : 'Please enter name') : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _nameEnController,
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ชื่อภาษาอังกฤษ (English Name)' : 'English Name',
+                hintText: isThai ? 'เช่น Food, Coffee, Salary' : 'e.g. Food, Coffee, Salary',
+              ),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: Column(
+                children: [
+                  CategoryColorHelper.buildCategorySquircleBadge(
+                    context,
+                    icon: _selectedIcon,
+                    color: _selectedColor,
+                    size: 56,
+                    iconSize: 27,
                   ),
-                  items: [
-                    DropdownMenuItem(
-                      value: 'expense',
-                      child: Text(isThai ? 'รายจ่าย (Expense)' : 'Expense'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'income',
-                      child: Text(isThai ? 'รายรับ (Income)' : 'Income'),
-                    ),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setState(() => _categoryType = val);
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _nameThController,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ชื่อหมวดหมู่ (ภาษาไทย) *' : 'Thai Name *',
-                    hintText: isThai ? 'เช่น ค่าอาหาร, กาแฟ, เงินเดือน' : 'e.g. ค่าอาหาร, กาแฟ',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? (isThai ? 'กรุณาระบุชื่อ' : 'Please enter name') : null,
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _nameEnController,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ชื่อภาษาอังกฤษ (English Name)' : 'English Name',
-                    hintText: isThai ? 'เช่น Food, Coffee, Salary' : 'e.g. Food, Coffee, Salary',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: Column(
-                    children: [
-                      CategoryColorHelper.buildCategorySquircleBadge(
-                        context,
-                        icon: _selectedIcon,
-                        color: _selectedColor,
-                        size: 58,
-                        iconSize: 28,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        isThai ? 'ตัวอย่างการแสดงผลไอคอน' : 'Icon Preview',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade600,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  isThai ? 'เลือกสีประจำหมวดหมู่:' : 'Choose Category Color:',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: CategoryColorHelper.palette.map((c) {
-                    final isSelected = c.toARGB32() == _selectedColor.toARGB32();
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => setState(() => _selectedColor = c),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: c,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSelected ? Colors.black : Colors.white.withValues(alpha: 0.6),
-                            width: isSelected ? 2.5 : 1.2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: c.withValues(alpha: 0.35),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: isSelected
-                            ? const Icon(Icons.check, size: 18, color: Colors.white)
-                            : null,
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  isThai ? 'เลือกไอคอนสัญลักษณ์:' : 'Choose an icon:',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  height: 240,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade300),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: ListView(
-                    padding: const EdgeInsets.all(8),
-                    children: CategoryIconHelper.categorizedIcons.entries.map((entry) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                            child: Text(
-                              entry.key,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: entry.value.map((iconName) {
-                              final isSelected = iconName == _selectedIcon;
-                              return InkWell(
-                                onTap: () => setState(() => _selectedIcon = iconName),
-                                borderRadius: BorderRadius.circular(8),
-                                child: Container(
-                                  padding: const EdgeInsets.all(7),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? _selectedColor.withValues(alpha: 0.18)
-                                        : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? _selectedColor
-                                          : Colors.grey.shade300,
-                                      width: isSelected ? 2 : 1,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    CategoryIconHelper.getIcon(iconName),
-                                    size: 22,
-                                    color: isSelected
-                                        ? _selectedColor
-                                        : Colors.grey.shade700,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-                if (isEditing) ...[
-                  const SizedBox(height: 24),
-                  const Divider(),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Text(
-                    isThai ? 'การจัดการหมวดหมู่' : 'Category Actions',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.orange,
-                          side: const BorderSide(color: Colors.orange),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        ),
-                        icon: const Icon(Icons.visibility_off_outlined, size: 18),
-                        label: Text(isThai ? 'ซ่อนหมวดหมู่นี้' : 'Hide Category'),
-                        onPressed: _hideCategory,
-                      ),
-                      if (!isSystem)
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.red,
-                            side: const BorderSide(color: Colors.red),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          ),
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          label: Text(isThai ? 'ลบหมวดหมู่นี้' : 'Delete Category'),
-                          onPressed: _deleteCategory,
-                        ),
-                    ],
+                    isThai ? 'ตัวอย่างการแสดงผลไอคอน' : 'Icon Preview',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 11.5,
+                      color: secondaryText,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
-                const SizedBox(height: 24),
-              ],
+              ),
             ),
-          ),
+            const SizedBox(height: 14),
+            Text(
+              isThai ? 'เลือกสีประจำหมวดหมู่' : 'Choose Category Color',
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: primaryText,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: CategoryColorHelper.palette.map((c) {
+                final isSelected = c.toARGB32() == _selectedColor.toARGB32();
+                return InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _selectedColor = c),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: c,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected ? primaryText : border.withValues(alpha: 0.6),
+                        width: isSelected ? 2.2 : 1.0,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: c.withValues(alpha: 0.30),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: isSelected
+                        ? const Icon(Icons.check, size: 18, color: Colors.white)
+                        : null,
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              isThai ? 'เลือกไอคอนสัญลักษณ์' : 'Choose an icon',
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: primaryText,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              height: 220,
+              decoration: BoxDecoration(
+                color: surfaceSubtle.withValues(alpha: isDark ? 0.35 : 0.30),
+                border: Border.all(color: border.withValues(alpha: 0.7), width: 0.8),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ListView(
+                padding: const EdgeInsets.all(10),
+                children: CategoryIconHelper.categorizedIcons.entries.map((entry) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                        child: Text(
+                          entry.key,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: entry.value.map((iconName) {
+                          final isSelected = iconName == _selectedIcon;
+                          return InkWell(
+                            onTap: () => setState(() => _selectedIcon = iconName),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? _selectedColor.withValues(alpha: isDark ? 0.25 : 0.16)
+                                    : surface,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected ? _selectedColor : border.withValues(alpha: 0.65),
+                                  width: isSelected ? 1.8 : 0.8,
+                                ),
+                              ),
+                              child: Icon(
+                                CategoryIconHelper.getIcon(iconName),
+                                size: 21,
+                                color: isSelected ? _selectedColor : secondaryText,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+            if (isEditing) ...[
+              const SizedBox(height: 16),
+              Divider(height: 1, color: border.withValues(alpha: 0.7)),
+              const SizedBox(height: 12),
+              Text(
+                isThai ? 'การจัดการหมวดหมู่' : 'Category Actions',
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: secondaryText,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: warnColor,
+                      side: BorderSide(color: warnColor.withValues(alpha: 0.65)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    ),
+                    icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                    label: Text(isThai ? 'ซ่อนหมวดหมู่นี้' : 'Hide Category'),
+                    onPressed: _hideCategory,
+                  ),
+                  if (!isSystem)
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: dangerColor,
+                        side: BorderSide(color: dangerColor.withValues(alpha: 0.65)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                      label: Text(isThai ? 'ลบหมวดหมู่นี้' : 'Delete Category'),
+                      onPressed: _deleteCategory,
+                    ),
+                ],
+              ),
+            ],
+          ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-            onPressed: _save,
-            child: Text(
-              isEditing
-                  ? (isThai ? 'บันทึกการแก้ไข' : 'Save Changes')
-                  : (isThai ? 'สร้างหมวดหมู่' : 'Create Category'),
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
+      footer: AdaptiveFormFooter(
+        cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+        submitLabel: isEditing
+            ? (isThai ? 'บันทึกการแก้ไข' : 'Save Changes')
+            : (isThai ? 'สร้างหมวดหมู่' : 'Create Category'),
+        onCancel: () => Navigator.of(context).pop(),
+        onSubmit: _save,
       ),
     );
   }

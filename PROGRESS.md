@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (ลดขนาด TabBar หน้าพอร์ตการลงทุน และปรับโฉมแท็บกำไรที่รับรู้แล้ว + ประวัติซื้อขายแบบจัดกลุ่มตามเวลา/สินทรัพย์)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (Phase 1: สร้าง AdaptiveFormModal กลาง และอัปเกรดหน้าต่าง Add/Edit บัญชี-บัตรเครดิต-งบประมาณ-โครงการ-หมวดหมู่-ธุรกรรม)
+
+- [x] **Phase 1 Adaptive Form Modals Unification (`adaptive_form_modal.dart`, `add_account_dialog.dart`, `edit_credit_card_dialog.dart`, `accounts_screen.dart`, `budget_screen.dart`, `category_form_dialog.dart`, `edit_transaction_dialog.dart`, `phase1_adaptive_modals_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. สร้างชิ้นส่วนกลาง `AdaptiveFormModal` (`lib/core/widgets/adaptive_form_modal.dart`)**:
+    - เพิ่ม `showAdaptiveFormModal`, `AdaptiveFormModalShell` (Bottom Sheet เต็มความกว้างหลบคีย์บอร์ด + `SafeArea` บนมือถือ `< 600px` และ Dialog คุม `maxWidth` กึ่งกลางบน PC/Tablet `>= 600px`), `AdaptiveFormModalShell.inputDecoration` รองรับครบ 4 โหมดสี (VAULT/Lumi × Light/Dark), และ `AdaptiveFormFooter`
+  - **2. อัปเกรดหน้าต่าง Add/Edit บัญชีและบัตรเครดิต (`add_account_dialog.dart`, `edit_credit_card_dialog.dart`, `accounts_screen.dart`)**:
+    - เปลี่ยนเป็น Adaptive Modal ทั้ง 3 จุด, จัดระยะหัวข้อกับปุ่มไอคอนใหม่, และเปลี่ยนการคำนวณเงินเริ่มต้น/วงเงินบัตรเครดิตเป็น `Money.tryParse` (หน่วย `int` สตางค์) แทน `double`
+  - **3. อัปเกรดหน้าต่างงบประมาณรายเดือน & โครงการพิเศษ (`budget_screen.dart`)**:
+    - รวม `_showAddBudgetDialog` + preselect เป็นเมธอดเดียว ปรับ `_showAddBudgetDialog`, `_showEditBudgetDialog` (ปุ่มลบด้านซ้าย + ยืนยันลบ), และ `_showProjectFormDialog` เป็น Adaptive Modal พร้อมเปลี่ยนการแปลงยอดงบเป็น `Money.tryParse`
+  - **4. อัปเกรดหน้าต่างเพิ่ม/แก้ไขหมวดหมู่ (`category_form_dialog.dart`) และแก้ไขธุรกรรม (`edit_transaction_dialog.dart`)**:
+    - แปลง `CategoryFormDialog` จากหน้าจอเต็มจอเป็น Adaptive Modal พร้อมล้างสี `Colors.grey`/`black`/`white` ที่จมในโหมดมืดออกทั้งหมด
+    - แปลง `EditTransactionDialog` เป็น Adaptive Modal, ปรับป้ายสถานะ/ปุ่ม Duplicate & Delete ให้ใช้สีคอนทราสต์สูงตามธีม (`VaultTheme`) ทั้งโหมดกลางวัน/กลางคืน
+  - **5. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Widget Test ใน `test/features/phase1_adaptive_modals_test.dart` ทดสอบครบทุกหน้าต่าง Add/Edit ทั้ง 4 โหมดสีบนทั้งจอมือถือ (`390×844`) และพีซี (`1280×900`)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **339/339 tests passed (100%)**
 
 - [x] **Portfolio Compact TabBar & Realized P&L / Trade History Minimal Flat Redesign (`portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_tabs_ui_test.dart`) (4 ธ.ค. 2026)**:
   - **1. ลดขนาดแถบ Tab ด้านบน (`portfolio_screen.dart`)**:

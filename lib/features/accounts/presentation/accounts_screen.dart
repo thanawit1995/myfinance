@@ -5,6 +5,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/credit_card_dao.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -845,147 +846,197 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
 
     final controller = TextEditingController(text: account.name);
     String? editedIcon = account.icon;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showAdaptiveFormModal<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: Text(isThai ? 'แก้ไขบัญชี' : 'Edit Account'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  InkWell(
-                    onTap: () async {
-                      final chosen = await AppIconSelector.show(context, currentIcon: editedIcon);
-                      if (chosen != null) {
-                        setDlgState(() => editedIcon = chosen);
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Theme.of(context).colorScheme.primary),
-                      ),
-                      child: Center(
-                        child: editedIcon != null
-                            ? CategoryIconHelper.buildIconWidget(
-                                editedIcon,
-                                size: 26,
-                                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                              )
-                            : Icon(
-                                Icons.account_balance,
-                                size: 26,
-                                color: Theme.of(context).colorScheme.onPrimaryContainer,
-                              ),
+      builder: (ctx, isBottomSheet) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final isDark = VaultTheme.isDark(ctx);
+          final accent = VaultTheme.accent(ctx);
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final starColor = isDark ? Colors.amber.shade300 : Colors.amber.shade800;
+
+          return AdaptiveFormModalShell(
+            isBottomSheet: isBottomSheet,
+            title: isThai ? 'แก้ไขบัญชี' : 'Edit Account',
+            leadingIcon: Icons.account_balance_rounded,
+            maxDialogWidth: 480,
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final chosen = await AppIconSelector.show(ctx, currentIcon: editedIcon);
+                        if (chosen != null) {
+                          setDlgState(() => editedIcon = chosen);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 50,
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: accent.withValues(alpha: 0.7)),
+                        ),
+                        child: Center(
+                          child: editedIcon != null
+                              ? CategoryIconHelper.buildIconWidget(
+                                  editedIcon,
+                                  size: 24,
+                                  color: accent,
+                                )
+                              : Icon(
+                                  Icons.account_balance_rounded,
+                                  size: 24,
+                                  color: accent,
+                                ),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isThai ? 'ไอคอนประจำบัญชี' : 'Account Icon',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: primaryText,
+                            ),
+                          ),
+                          Text(
+                            isThai ? 'แตะที่กล่องเพื่อเปลี่ยนไอคอน' : 'Tap to change icon',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11.5,
+                              color: secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'ชื่อบัญชี' : 'Account Name',
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                const SizedBox(height: 12),
+                if (!account.isDefault)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: VaultTheme.surfaceSubtle(ctx).withValues(alpha: isDark ? 0.45 : 0.6),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: VaultTheme.border(ctx).withValues(alpha: 0.6), width: 0.7),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          isThai ? 'ไอคอนประจำบัญชี' : 'Account Icon',
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        Icon(Icons.star_outline_rounded, color: starColor, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isThai ? 'ตั้งเป็นบัญชีหลัก' : 'Set as Default Account',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: primaryText,
+                                ),
+                              ),
+                              Text(
+                                isThai
+                                    ? 'จะแสดงเป็นตัวเลือกแรกเสมอเมื่อบันทึกรายการด่วน'
+                                    : 'Will appear first in Quick Add by default',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 11.5,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        Text(
-                          isThai ? 'แตะที่กล่องเพื่อเปลี่ยนไอคอน' : 'Tap to change icon',
-                          style: const TextStyle(fontSize: 11.5, color: Colors.grey),
+                        TextButton(
+                          onPressed: () async {
+                            await ref.read(accountsDaoProvider).setDefaultAccount(account.id);
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop(false);
+                            }
+                            if (mounted) {
+                              _reloadData();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(isThai
+                                      ? 'ตั้ง "${account.name}" เป็นบัญชีหลักแล้ว'
+                                      : 'Set "${account.name}" as default account'),
+                                ),
+                              );
+                            }
+                          },
+                          child: Text(isThai ? 'ตั้งค่าทันที' : 'Set now'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: starColor.withValues(alpha: isDark ? 0.16 : 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: starColor.withValues(alpha: 0.35), width: 0.8),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.star_rounded, color: starColor, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            isThai ? 'บัญชีนี้เป็นบัญชีหลักอยู่ในปัจจุบัน' : 'This is currently the default account',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: primaryText,
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: isThai ? 'ชื่อบัญชี' : 'Account Name',
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (!account.isDefault)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.star_outline, color: Colors.amber),
-                  title: Text(
-                    isThai ? 'ตั้งเป็นบัญชีหลัก' : 'Set as Default Account',
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    isThai
-                        ? 'จะแสดงเป็นตัวเลือกแรกเสมอเมื่อบันทึกรายการด่วน'
-                        : 'Will appear first in Quick Add by default',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () async {
-                      await ref.read(accountsDaoProvider).setDefaultAccount(account.id);
-                      if (ctx.mounted) {
-                        Navigator.of(ctx).pop(false);
-                      }
-                      if (mounted) {
-                        _reloadData();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(isThai
-                                ? 'ตั้ง "${account.name}" เป็นบัญชีหลักแล้ว'
-                                : 'Set "${account.name}" as default account'),
-                          ),
-                        );
-                      }
-                    },
-                    child: Text(isThai ? 'ตั้งค่าทันที' : 'Set now'),
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.star, color: Colors.amber, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          isThai ? 'บัญชีนี้เป็นบัญชีหลักอยู่ในปัจจุบัน' : 'This is currently the default account',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
+              ],
             ),
-            FilledButton(
-              onPressed: () {
+            footer: AdaptiveFormFooter(
+              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+              submitLabel: isThai ? 'บันทึก' : 'Save',
+              onCancel: () => Navigator.of(ctx).pop(false),
+              onSubmit: () {
                 final trimmed = controller.text.trim();
                 if (trimmed.isNotEmpty) {
                   Navigator.of(ctx).pop(true);
                 }
               },
-              child: Text(isThai ? 'บันทึก' : 'Save'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
 

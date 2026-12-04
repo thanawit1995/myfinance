@@ -980,4 +980,302 @@ class AppLocalizationsEn extends AppLocalizations {
   String summaryQuickSavingsDelta(String delta) {
     return 'Save $delta%';
   }
+
+  @override
+  String get recurringTitle => 'Recurring Rules';
+
+  @override
+  String get recurringProcessTooltip => 'Process due rules';
+
+  @override
+  String get recurringTabSaved => 'Saved Rules';
+
+  @override
+  String get recurringTabForecast => '30-Day Forecast';
+
+  @override
+  String get recurringNewRule => 'New Rule';
+
+  @override
+  String recurringProcessedCount(int count) {
+    return 'Processed $count recurring transaction(s)';
+  }
+
+  @override
+  String get recurringNoneDue => 'No rules due for processing';
+
+  @override
+  String recurringPostedSingle(String title) {
+    return 'Recorded \"$title\"';
+  }
+
+  @override
+  String get recurringMonthlyIn => 'Monthly In';
+
+  @override
+  String get recurringMonthlyOut => 'Monthly Out';
+
+  @override
+  String get recurringFilterAll => 'All';
+
+  @override
+  String get recurringFilterExpense => 'Expenses';
+
+  @override
+  String get recurringFilterIncome => 'Income';
+
+  @override
+  String get recurringFilterTransfer => 'Transfers';
+
+  @override
+  String get recurringEmptyTitle => 'No Recurring Rules Yet';
+
+  @override
+  String get recurringEmptyDesc =>
+      'Create rules to automate recurring income, expenses, or transfers.';
+
+  @override
+  String get recurringEmptyCategory => 'No rules found in this category';
+
+  @override
+  String get recurringBadgeAuto => 'Auto';
+
+  @override
+  String get recurringBadgeManual => 'Manual';
+
+  @override
+  String get recurringBadgePaused => 'Paused';
+
+  @override
+  String get recurringPostNow => 'Post';
+
+  @override
+  String get recurringNextShort => 'Next';
+
+  @override
+  String get recurringOptions => 'Options';
+
+  @override
+  String get recurringEdit => 'Edit';
+
+  @override
+  String get recurringDelete => 'Delete';
+
+  @override
+  String get recurringDeleteTitle => 'Delete Rule';
+
+  @override
+  String recurringDeleteConfirm(String title) {
+    return 'Delete rule \"$title\"?';
+  }
+
+  @override
+  String get recurringFreqDaily => 'Daily';
+
+  @override
+  String get recurringFreqWeekly => 'Weekly';
+
+  @override
+  String get recurringFreqMonthly => 'Monthly';
+
+  @override
+  String get recurringFreqYearly => 'Yearly';
+
+  @override
+  String recurringEveryNDays(int n) {
+    return 'Every $n days';
+  }
+
+  @override
+  String recurringEveryNWeeks(int n) {
+    return 'Every $n weeks';
+  }
+
+  @override
+  String recurringEveryNMonths(int n) {
+    return 'Every $n months';
+  }
+
+  @override
+  String recurringEveryNYears(int n) {
+    return 'Every $n years';
+  }
+
+  @override
+  String recurringDayOfMonthShort(int day) {
+    return 'Day $day';
+  }
+
+  @override
+  String get recurringForecastCashFlow => '30-Day Cash Flow';
+
+  @override
+  String recurringForecastItemsCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get recurringExpectedIn => 'Expected In';
+
+  @override
+  String get recurringExpectedOut => 'Expected Out';
+
+  @override
+  String get recurringExpectedNet => 'Net';
+
+  @override
+  String get recurringForecastEmpty =>
+      'No upcoming transactions in the next 30 days';
+
+  @override
+  String get recurringDueToday => 'Today';
+
+  @override
+  String get recurringDueTomorrow => 'Tomorrow';
+
+  @override
+  String recurringDueInDays(int days) {
+    return 'In ${days}d';
+  }
+
+  @override
+  String get recurringFormCreateTitle => 'New Recurring Rule';
+
+  @override
+  String get recurringFormEditTitle => 'Edit Recurring Rule';
+
+  @override
+  String get recurringSectionBasic => 'Rule Details';
+
+  @override
+  String get recurringSectionAccount => 'Account & Category';
+
+  @override
+  String get recurringSectionSchedule => 'Schedule & Automation';
+
+  @override
+  String get recurringSectionExtra => 'Additional Settings';
+
+  @override
+  String get recurringFieldTitle => 'Rule Title *';
+
+  @override
+  String get recurringFieldTitleHint => 'e.g. Rent, Salary, Netflix';
+
+  @override
+  String get recurringFieldTitleRequired => 'Title is required';
+
+  @override
+  String get recurringFieldAmount => 'Amount (THB) *';
+
+  @override
+  String get recurringFieldAmountRequired => 'Amount required';
+
+  @override
+  String get recurringFieldAmountInvalid => 'Invalid amount';
+
+  @override
+  String get recurringFieldFromAccount => 'From Account';
+
+  @override
+  String get recurringFieldToAccount => 'To Account';
+
+  @override
+  String get recurringFieldDestAccount => 'Destination Account';
+
+  @override
+  String get recurringFieldSelectAccount => 'Please select an account';
+
+  @override
+  String get recurringFieldCategory => 'Category';
+
+  @override
+  String get recurringFieldNoCategory => '-- No Category --';
+
+  @override
+  String get recurringFieldInterval => 'Every (cycle)';
+
+  @override
+  String get recurringFieldIntervalInvalid => 'Must be ≥ 1';
+
+  @override
+  String get recurringFieldDayOfMonth => 'Day of month (1–31)';
+
+  @override
+  String get recurringFieldDayInvalid => 'Enter 1–31';
+
+  @override
+  String get recurringFieldNextRun => 'Next Run';
+
+  @override
+  String get recurringFieldEndDate => 'End Date';
+
+  @override
+  String get recurringFieldNoEndDate => 'No end date';
+
+  @override
+  String get recurringFieldClearEndDate => 'Clear end date';
+
+  @override
+  String get recurringAutoPostTitle => 'Auto-Post';
+
+  @override
+  String get recurringAutoPostOnDesc =>
+      'Automatically create transaction when due';
+
+  @override
+  String get recurringAutoPostOffDesc =>
+      'Ask for manual confirmation before posting';
+
+  @override
+  String get recurringIncomeSettingsTitle => 'Accrued Income & Tax Settings';
+
+  @override
+  String get recurringAccruedTitle => 'Record as Accrued Income';
+
+  @override
+  String get recurringAccruedDesc =>
+      'Stored as uncleared accrued income until received';
+
+  @override
+  String get recurringWorkPeriodLabel => 'Work Period';
+
+  @override
+  String get recurringWorkPeriodPrev => 'Previous Month (N-1)';
+
+  @override
+  String get recurringWorkPeriodSame => 'Same Month (N)';
+
+  @override
+  String get recurringTaxCategoryLabel => 'Tax Category';
+
+  @override
+  String get recurringTaxNone => '-- General / None --';
+
+  @override
+  String get recurringTax40_1 => '40(1) Salary / Bonus';
+
+  @override
+  String get recurringTax40_2 => '40(2) Freelance / Allowance';
+
+  @override
+  String get recurringTax40_4 => '40(4) Dividend / Interest';
+
+  @override
+  String get recurringTaxExempt => 'Tax Exempt';
+
+  @override
+  String get recurringFieldNote => 'Note (Optional)';
+
+  @override
+  String get recurringBtnSave => 'Save Changes';
+
+  @override
+  String get recurringBtnCreate => 'Create Rule';
+
+  @override
+  String get recurringPreviewAuto => 'Auto-post';
+
+  @override
+  String get recurringPreviewManual => 'Manual confirm';
 }

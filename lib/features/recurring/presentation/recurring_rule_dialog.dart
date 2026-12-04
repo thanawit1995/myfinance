@@ -6,17 +6,42 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../domain/recurring_engine.dart';
 
 class RecurringRuleDialog extends ConsumerStatefulWidget {
   final RecurringRule? ruleToEdit;
+  final bool isBottomSheet;
 
-  const RecurringRuleDialog({super.key, this.ruleToEdit});
+  const RecurringRuleDialog({
+    super.key,
+    this.ruleToEdit,
+    this.isBottomSheet = false,
+  });
 
   static Future<bool?> show(BuildContext context, {RecurringRule? rule}) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    if (screenWidth < 600) {
+      return showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => RecurringRuleDialog(
+          ruleToEdit: rule,
+          isBottomSheet: true,
+        ),
+      );
+    }
     return showDialog<bool>(
       context: context,
-      builder: (_) => RecurringRuleDialog(ruleToEdit: rule),
+      barrierDismissible: false,
+      builder: (_) => RecurringRuleDialog(
+        ruleToEdit: rule,
+        isBottomSheet: false,
+      ),
     );
   }
 
@@ -48,6 +73,14 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
   List<Account> _accounts = [];
   List<Category> _categories = [];
   bool _isLoading = true;
+  bool _isSaving = false;
+
+  String _formatSatangForInput(int satang) {
+    if (satang % 100 == 0) {
+      return (satang ~/ 100).toString();
+    }
+    return Money(satang).toDecimal.toString();
+  }
 
   @override
   void initState() {
@@ -70,12 +103,14 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
         .replaceAll('[accrued]', '')
         .replaceAll(RegExp(r'\[work_period:[^\]]+\]'), '')
         .replaceAll(RegExp(r'\[tax_cat:[^\]]+\]'), '')
+        .replaceAll(RegExp(r'\[(?:dom|day_of_month):\d+\]'), '')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
         .trim();
     _noteController = TextEditingController(text: cleanNote);
 
     _titleController = TextEditingController(text: item?.title ?? '');
     _amountController = TextEditingController(
-      text: item != null ? (item.amountSatang / 100).toStringAsFixed(2) : '',
+      text: item != null ? _formatSatangForInput(item.amountSatang) : '',
     );
     _intervalController = TextEditingController(
       text: item != null ? item.intervalUnits.toString() : '1',
@@ -115,14 +150,23 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
 
   Future<void> _loadDependencies() async {
     final accs = await ref.read(accountsDaoProvider).getActiveAccounts();
-    final cats = await ref.read(categoriesDaoProvider).getActiveCategories(_transactionType == 'transfer' ? null : _transactionType);
+    final cats = await ref
+        .read(categoriesDaoProvider)
+        .getActiveCategories(_transactionType == 'transfer' ? null : _transactionType);
 
     if (mounted) {
       setState(() {
         _accounts = accs;
         _categories = cats;
-        if (_sourceAccountId == null && accs.isNotEmpty) {
+        if ((_sourceAccountId == null || !accs.any((a) => a.id == _sourceAccountId)) &&
+            accs.isNotEmpty) {
           _sourceAccountId = accs.first.id;
+        }
+        if (_destinationAccountId != null && !accs.any((a) => a.id == _destinationAccountId)) {
+          _destinationAccountId = null;
+        }
+        if (_categoryId != null && !cats.any((c) => c.id == _categoryId)) {
+          _categoryId = null;
         }
         _isLoading = false;
       });
@@ -130,6 +174,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
   }
 
   Future<void> _onTransactionTypeChanged(String newType) async {
+    if (newType == _transactionType) return;
     setState(() {
       _transactionType = newType;
       _categoryId = null;
@@ -137,9 +182,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
     if (newType != 'transfer') {
       final cats = await ref.read(categoriesDaoProvider).getActiveCategories(newType);
       if (mounted) {
-        setState(() {
-          _categories = cats;
-        });
+        setState(() => _categories = cats);
       }
     }
   }
@@ -152,7 +195,12 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
       lastDate: DateTime(2050),
     );
     if (picked != null) {
-      setState(() => _nextRunDate = picked);
+      setState(() {
+        _nextRunDate = picked;
+        if (_frequency == 'monthly' || _frequency == 'yearly') {
+          _dayOfMonthController.text = picked.day.toString();
+        }
+      });
     }
   }
 
@@ -168,510 +216,1122 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
     }
   }
 
-  Future<void> _save(bool isThai) async {
+  Future<void> _save(AppLocalizations l10n) async {
+    if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_sourceAccountId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isThai ? 'กรุณาเลือกบัญชี' : 'Please select an account')),
+        SnackBar(content: Text(l10n.recurringFieldSelectAccount)),
       );
       return;
     }
 
-    final dao = ref.read(recurringTransactionsDaoProvider);
-    final amountBaht = double.tryParse(_amountController.text.trim()) ?? 0;
-    final amountSatang = (amountBaht * 100).round();
-    final intervalUnits = int.tryParse(_intervalController.text.trim()) ?? 1;
-    final dayOfMonth = int.tryParse(_dayOfMonthController.text.trim());
-    DateTime effectiveNextRun = _nextRunDate;
-    if (_frequency == 'monthly' || _frequency == 'yearly') {
-      if (dayOfMonth != null) {
+    final parsedMoney = Money.tryParse(_amountController.text.trim());
+    if (parsedMoney == null || parsedMoney.satang <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.recurringFieldAmountInvalid)),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final dao = ref.read(recurringTransactionsDaoProvider);
+      final amountSatang = parsedMoney.satang;
+      final intervalUnits = int.tryParse(_intervalController.text.trim()) ?? 1;
+      final dayOfMonth = (_frequency == 'monthly' || _frequency == 'yearly')
+          ? int.tryParse(_dayOfMonthController.text.trim())
+          : null;
+
+      DateTime effectiveNextRun = _nextRunDate;
+      if ((_frequency == 'monthly' || _frequency == 'yearly') && dayOfMonth != null) {
         effectiveNextRun = RecurringEngine.alignToScheduledDay(
           date: _nextRunDate,
           frequency: _frequency,
           dayOfMonth: dayOfMonth,
         );
       }
-    }
 
-    String noteText = _noteController.text.trim();
-    if (_transactionType == 'income') {
-      if (_isAccrued) {
-        noteText = '$noteText [accrued]'.trim();
+      String noteText = _noteController.text.trim();
+      if (dayOfMonth != null) {
+        noteText = '$noteText [dom:$dayOfMonth]'.trim();
       }
-      if (_workPeriodMode == 'prev_month') {
-        noteText = '$noteText [work_period:prev_month]'.trim();
-      } else if (_workPeriodMode == 'same_month') {
-        noteText = '$noteText [work_period:same_month]'.trim();
+      if (_transactionType == 'income') {
+        if (_isAccrued) {
+          noteText = '$noteText [accrued]'.trim();
+        }
+        if (_workPeriodMode == 'prev_month') {
+          noteText = '$noteText [work_period:prev_month]'.trim();
+        } else if (_workPeriodMode == 'same_month') {
+          noteText = '$noteText [work_period:same_month]'.trim();
+        }
+        if (_taxCategory != null && _taxCategory!.isNotEmpty) {
+          noteText = '$noteText [tax_cat:$_taxCategory]'.trim();
+        }
       }
-      if (_taxCategory != null && _taxCategory!.isNotEmpty) {
-        noteText = '$noteText [tax_cat:$_taxCategory]'.trim();
-      }
-    }
-    final finalNote = noteText.isEmpty ? null : noteText;
+      final finalNote = noteText.isEmpty ? null : noteText;
+      final now = DateTime.now();
 
-    if (widget.ruleToEdit == null) {
-      // Create new
-      await dao.createRule(
-        RecurringRulesCompanion.insert(
-          id: const Uuid().v4(),
-          title: _titleController.text.trim(),
-          transactionType: _transactionType,
-          amountSatang: amountSatang,
-          currencyCode: 'THB',
-          frequency: _frequency,
-          intervalUnits: drift.Value(intervalUnits),
-          dayOfMonth: drift.Value(dayOfMonth),
-          endDate: drift.Value(_endDate),
-          nextRunDate: effectiveNextRun,
-          autoPost: drift.Value(_autoPost),
-          sourceAccountId: _sourceAccountId!,
-          destinationAccountId: drift.Value(_transactionType == 'transfer' ? _destinationAccountId : null),
-          categoryId: drift.Value(_categoryId),
-          note: drift.Value(finalNote),
-          isActive: const drift.Value(true),
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        ),
-      );
-    } else {
-      // Update existing
-      await dao.updateRule(
-        RecurringRulesCompanion(
-          id: drift.Value(widget.ruleToEdit!.id),
-          title: drift.Value(_titleController.text.trim()),
-          transactionType: drift.Value(_transactionType),
-          amountSatang: drift.Value(amountSatang),
-          frequency: drift.Value(_frequency),
-          intervalUnits: drift.Value(intervalUnits),
-          dayOfMonth: drift.Value(dayOfMonth),
-          endDate: drift.Value(_endDate),
-          nextRunDate: drift.Value(effectiveNextRun),
-          autoPost: drift.Value(_autoPost),
-          sourceAccountId: drift.Value(_sourceAccountId!),
-          destinationAccountId: drift.Value(_transactionType == 'transfer' ? _destinationAccountId : null),
-          categoryId: drift.Value(_categoryId),
-          note: drift.Value(finalNote),
-          updatedAt: drift.Value(DateTime.now()),
-        ),
-      );
-    }
+      if (widget.ruleToEdit == null) {
+        await dao.createRule(
+          RecurringRulesCompanion.insert(
+            id: const Uuid().v4(),
+            title: _titleController.text.trim(),
+            transactionType: _transactionType,
+            amountSatang: amountSatang,
+            currencyCode: 'THB',
+            frequency: _frequency,
+            intervalUnits: drift.Value(intervalUnits),
+            dayOfMonth: drift.Value(dayOfMonth),
+            endDate: drift.Value(_endDate),
+            nextRunDate: effectiveNextRun,
+            autoPost: drift.Value(_autoPost),
+            sourceAccountId: _sourceAccountId!,
+            destinationAccountId:
+                drift.Value(_transactionType == 'transfer' ? _destinationAccountId : null),
+            categoryId: drift.Value(_transactionType == 'transfer' ? null : _categoryId),
+            note: drift.Value(finalNote),
+            isActive: const drift.Value(true),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      } else {
+        await dao.updateRule(
+          RecurringRulesCompanion(
+            id: drift.Value(widget.ruleToEdit!.id),
+            title: drift.Value(_titleController.text.trim()),
+            transactionType: drift.Value(_transactionType),
+            amountSatang: drift.Value(amountSatang),
+            frequency: drift.Value(_frequency),
+            intervalUnits: drift.Value(intervalUnits),
+            dayOfMonth: drift.Value(dayOfMonth),
+            endDate: drift.Value(_endDate),
+            nextRunDate: drift.Value(effectiveNextRun),
+            autoPost: drift.Value(_autoPost),
+            sourceAccountId: drift.Value(_sourceAccountId!),
+            destinationAccountId:
+                drift.Value(_transactionType == 'transfer' ? _destinationAccountId : null),
+            categoryId: drift.Value(_transactionType == 'transfer' ? null : _categoryId),
+            note: drift.Value(finalNote),
+            updatedAt: drift.Value(now),
+          ),
+        );
+      }
 
-    if (mounted) {
-      Navigator.of(context).pop(true);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isEditing = widget.ruleToEdit != null;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    required String labelText,
+    String? hintText,
+    String? suffixText,
+  }) {
+    final borderColor = VaultTheme.border(context);
+    final accentColor = VaultTheme.accent(context);
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      suffixText: suffixText,
+      filled: true,
+      fillColor: VaultTheme.background(context),
+      labelStyle: TextStyle(
+        fontFamily: VaultTheme.fontFamily,
+        fontSize: 13,
+        color: VaultTheme.secondaryText(context),
+      ),
+      hintStyle: TextStyle(
+        fontFamily: VaultTheme.fontFamily,
+        fontSize: 12.5,
+        color: VaultTheme.mutedText(context),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      isDense: true,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor, width: 0.9),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: borderColor, width: 0.9),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: accentColor, width: 1.5),
+      ),
+    );
+  }
 
-    final freqLabels = {
-      'daily': isThai ? 'รายวัน (Daily)' : 'Daily',
-      'weekly': isThai ? 'รายสัปดาห์ (Weekly)' : 'Weekly',
-      'monthly': isThai ? 'รายเดือน (Monthly)' : 'Monthly',
-      'yearly': isThai ? 'รายปี (Yearly)' : 'Yearly',
-    };
+  Widget _buildSectionHeader(BuildContext context, String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 15.5, color: VaultTheme.accent(context)),
+          const SizedBox(width: 6),
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: VaultTheme.secondaryText(context),
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-    return AlertDialog(
-      title: Text(isEditing
-          ? (isThai ? 'แก้ไขรายการอัตโนมัติ' : 'Edit Recurring Rule')
-          : (isThai ? 'สร้างรายการอัตโนมัติใหม่' : 'New Recurring Rule')),
-      content: _isLoading
-          ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
-          : SizedBox(
-              width: 500,
-              child: Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TextFormField(
-                        controller: _titleController,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ชื่อรายการ *' : 'Rule Title *',
-                          hintText: isThai
-                              ? 'เช่น ค่าเช่าห้อง, เงินเดือน, ค่าสมาชิก'
-                              : 'e.g. Rent, Salary, Netflix subscription',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? (isThai ? 'กรุณาระบุชื่อ' : 'Title is required')
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _transactionType,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ประเภทรายการ' : 'Type',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'expense',
-                            child: Text(isThai ? 'รายจ่าย (Expense)' : 'Expense'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'income',
-                            child: Text(isThai ? 'รายรับ (Income)' : 'Income'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'transfer',
-                            child: Text(isThai ? 'โอนเงิน (Transfer)' : 'Transfer'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) _onTransactionTypeChanged(val);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _amountController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'จำนวนเงิน (บาท) *' : 'Amount (THB) *',
-                          hintText: '0.00',
-                          suffixText: '฿',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return isThai ? 'กรุณาระบุจำนวนเงิน' : 'Amount required';
-                          }
-                          if (double.tryParse(v.trim()) == null) {
-                            return isThai ? 'ตัวเลขไม่ถูกต้อง' : 'Invalid number';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _frequency,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ความถี่รอบรายการ' : 'Frequency',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: freqLabels.entries
-                            .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                            .toList(),
-                        onChanged: (val) {
-                          if (val != null) setState(() => _frequency = val);
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _intervalController,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ความถี่ทุกๆ (จำนวนรอบ)' : 'Interval (Cycle)',
-                          hintText: '1',
-                          suffixText: isThai ? 'รอบ' : 'cycle(s)',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (v) => (v == null || int.tryParse(v.trim()) == null || int.parse(v.trim()) <= 0)
-                            ? (isThai ? 'ต้องมากกว่าหรือเท่ากับ 1' : '>= 1')
-                            : null,
-                      ),
-                      if (_frequency == 'monthly' || _frequency == 'yearly') ...[
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _dayOfMonthController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(2),
-                          ],
-                          onChanged: (val) {
-                            final d = int.tryParse(val.trim());
-                            if (d != null && d >= 1 && d <= 31) {
-                              final interval = int.tryParse(_intervalController.text.trim()) ?? 1;
-                              setState(() {
-                                _nextRunDate = RecurringEngine.getUpcomingRunDate(
-                                  fromDate: DateTime.now(),
-                                  frequency: _frequency,
-                                  intervalUnits: interval,
-                                  dayOfMonth: d,
-                                );
-                              });
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: isThai ? 'วันที่ทำรายการของเดือน (1-31)' : 'Day of Month (1-31)',
-                            hintText: isThai
-                                ? 'เช่น 1, 25, 31 (ระบบจะปัดวันสิ้นเดือนให้อัตโนมัติ)'
-                                : 'e.g. 1, 25, 31 (auto-adjusted for month-end)',
-                            isDense: true,
-                            border: const OutlineInputBorder(),
-                          ),
-                          validator: (v) {
-                            if (v != null && v.trim().isNotEmpty) {
-                              final d = int.tryParse(v.trim());
-                              if (d == null || d < 1 || d > 31) {
-                                return isThai ? 'วันที่ต้องอยู่ระหว่าง 1-31' : 'Must be between 1-31';
-                              }
-                            }
-                            return null;
-                          },
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String?>(
-                        initialValue: _sourceAccountId,
-                        decoration: InputDecoration(
-                          labelText: _transactionType == 'income'
-                              ? (isThai ? 'เข้าบัญชี' : 'To Account')
-                              : (isThai ? 'จากบัญชี' : 'From Account'),
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: _accounts
-                            .map((a) => DropdownMenuItem(value: a.id, child: Text(a.name)))
-                            .toList(),
-                        onChanged: (val) => setState(() => _sourceAccountId = val),
-                      ),
-                      if (_transactionType == 'transfer') ...[
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<String?>(
-                          initialValue: _destinationAccountId,
-                          decoration: InputDecoration(
-                            labelText: isThai ? 'ไปยังบัญชี' : 'To Account',
-                            isDense: true,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: _accounts
-                              .map((a) => DropdownMenuItem(value: a.id, child: Text(a.name)))
-                              .toList(),
-                          onChanged: (val) => setState(() => _destinationAccountId = val),
-                        ),
-                      ],
-                      if (_transactionType != 'transfer') ...[
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<String?>(
-                          initialValue: _categoryId,
-                          decoration: InputDecoration(
-                            labelText: isThai ? 'หมวดหมู่ (Category)' : 'Category',
-                            isDense: true,
-                            border: const OutlineInputBorder(),
-                          ),
-                          items: [
-                            DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text(isThai ? '-- ไม่ระบุหมวดหมู่ --' : '-- No Category --'),
-                            ),
-                            ..._categories.map((c) => DropdownMenuItem(
-                                  value: c.id,
-                                  child: Text(isThai ? c.nameTh : c.nameEn),
-                                )),
-                          ],
-                          onChanged: (val) => setState(() => _categoryId = val),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              onPressed: _pickNextRunDate,
-                              icon: const Icon(Icons.event, size: 16),
-                              label: Text(
-                                '${isThai ? "รอบถัดไป: " : "Next: "}${DateFormat('dd/MM/yyyy').format(_nextRunDate)}',
-                                style: const TextStyle(fontSize: 11.5),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              onPressed: _pickEndDate,
-                              icon: const Icon(Icons.stop_circle_outlined, size: 16),
-                              label: Text(
-                                _endDate != null
-                                    ? '${isThai ? "สิ้นสุด: " : "End: "}${DateFormat('dd/MM/yyyy').format(_endDate!)}'
-                                    : (isThai ? 'ไม่มีวันสิ้นสุด' : 'No End Date'),
-                                style: const TextStyle(fontSize: 11.5),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          if (_endDate != null)
-                            IconButton(
-                              icon: const Icon(Icons.clear, size: 18),
-                              onPressed: () => setState(() => _endDate = null),
-                              tooltip: isThai ? 'ล้างวันสิ้นสุด' : 'Clear end date',
-                            ),
-                        ],
-                      ),
-                      if (_transactionType == 'income') ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.amber.withValues(alpha: 0.12) : Colors.amber.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: isDark ? Colors.amber.shade700 : Colors.amber.withValues(alpha: 0.3)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(Icons.pending_actions_rounded, size: 18, color: isDark ? Colors.amber.shade300 : Colors.amber.shade800),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    isThai ? 'การตั้งค่ารายรับค้างรับ & ภาษี' : 'Accrued Income & Tax Settings',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                dense: true,
-                                title: Text(
-                                  isThai ? 'บันทึกเป็นรายรับค้างรับ (Accrued)' : 'Record as Accrued Income',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                                ),
-                                subtitle: Text(
-                                  isThai
-                                      ? 'ระบบจะตั้งเป็นเงินค้างรับไว้ก่อน (ยังไม่นับยอดเงินเข้าบัญชีจริง จนกว่าจะกดเคลียร์ยอดเงินเข้า)'
-                                      : 'Recorded as uncleared accrued income until cleared',
-                                  style: TextStyle(fontSize: 11, color: isDark ? Colors.white70 : Colors.black87),
-                                ),
-                                value: _isAccrued,
-                                onChanged: (val) => setState(() => _isAccrued = val),
-                              ),
-                              const SizedBox(height: 6),
-                              DropdownButtonFormField<String>(
-                                initialValue: _workPeriodMode,
-                                decoration: InputDecoration(
-                                  labelText: isThai ? 'รอบเดือนทำงาน (Work Period)' : 'Work Period',
-                                  isDense: true,
-                                  border: const OutlineInputBorder(),
-                                ),
-                                items: [
-                                  DropdownMenuItem(
-                                    value: 'prev_month',
-                                    child: Text(isThai ? 'เดือนก่อนหน้า (N-1) เช่น เงินเดือน/P4P' : 'Previous Month (N-1)'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'same_month',
-                                    child: Text(isThai ? 'เดือนเดียวกัน (N)' : 'Same Month (N)'),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val != null) setState(() => _workPeriodMode = val);
-                                },
-                              ),
-                              const SizedBox(height: 10),
-                              DropdownButtonFormField<String?>(
-                                initialValue: _taxCategory,
-                                decoration: InputDecoration(
-                                  labelText: isThai ? 'ประเภทเงินได้พึงประเมิน (ภาษี)' : 'Tax Category',
-                                  isDense: true,
-                                  border: const OutlineInputBorder(),
-                                ),
-                                items: [
-                                  DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text(isThai ? '-- ไม่ระบุภาษี / เงินได้ทั่วไป --' : '-- General / None --'),
-                                  ),
-                                  DropdownMenuItem<String?>(
-                                    value: '40_1',
-                                    child: Text(isThai ? '40(1) เงินเดือน / โบนัส / ค่าจ้างประจำ' : '40(1) Salary / Bonus'),
-                                  ),
-                                  DropdownMenuItem<String?>(
-                                    value: '40_2',
-                                    child: Text(isThai ? '40(2) ค่าจ้างทั่วไป / เบี้ยเลี้ยง / ฟรีแลนซ์' : '40(2) Freelance / Allowance'),
-                                  ),
-                                  DropdownMenuItem<String?>(
-                                    value: '40_4',
-                                    child: Text(isThai ? '40(4) ดอกเบี้ย / เงินปันผล' : '40(4) Dividend / Interest'),
-                                  ),
-                                  DropdownMenuItem<String?>(
-                                    value: 'exempt',
-                                    child: Text(isThai ? 'เงินได้ที่ได้รับยกเว้นภาษี' : 'Tax Exempt'),
-                                  ),
-                                ],
-                                onChanged: (val) => setState(() => _taxCategory = val),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          isThai ? 'บันทึกอัตโนมัติ (Auto-Post)' : 'Auto-Post',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          _autoPost
-                              ? (isThai
-                                  ? 'ระบบจะสร้างรายการลงบัญชีให้ทันทีเมื่อถึงกำหนดรอบ'
-                                  : 'Automatically create transaction on due date')
-                              : (isThai
-                                  ? 'ระบบจะรอให้คุณกดยืนยันการทำรายการด้วยตนเองก่อนบันทึก'
-                                  : 'Requires manual confirmation before posting'),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark ? Colors.white70 : Colors.black87,
-                          ),
-                        ),
-                        value: _autoPost,
-                        onChanged: (val) => setState(() => _autoPost = val),
-                      ),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _noteController,
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'บันทึกช่วยจำเพิ่มเติม' : 'Note (Optional)',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
+  Color _typeColor(String type, BuildContext context) {
+    final isDark = VaultTheme.isDark(context);
+    switch (type) {
+      case 'income':
+        return VaultTheme.positive(context);
+      case 'expense':
+        return VaultTheme.negative(context);
+      default:
+        return isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
+    }
+  }
+
+  Widget _buildTypeSelector(BuildContext context, AppLocalizations l10n) {
+    final border = VaultTheme.border(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final isDark = VaultTheme.isDark(context);
+
+    final types = [
+      ('expense', l10n.recurringFilterExpense, Icons.arrow_upward_rounded),
+      ('income', l10n.recurringFilterIncome, Icons.arrow_downward_rounded),
+      ('transfer', l10n.recurringFilterTransfer, Icons.swap_horiz_rounded),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: surfaceSubtle,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border.withValues(alpha: 0.65), width: 0.65),
+      ),
+      child: Row(
+        children: types.map((item) {
+          final selected = _transactionType == item.$1;
+          final color = _typeColor(item.$1, context);
+          return Expanded(
+            child: InkWell(
+              key: Key('recurring_form_type_${item.$1}'),
+              onTap: () => _onTransactionTypeChanged(item.$1),
+              borderRadius: BorderRadius.circular(11),
+              child: Container(
+                height: 36,
+                decoration: BoxDecoration(
+                  color: selected ? color.withValues(alpha: isDark ? 0.24 : 0.14) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(11),
+                  border: selected ? Border.all(color: color.withValues(alpha: 0.6), width: 0.9) : null,
+                ),
+                alignment: Alignment.center,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(item.$3, size: 15, color: selected ? color : secondaryText),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        item.$2,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 12.5,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? color : secondaryText,
+                          height: 1.25,
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildFrequencyPills(BuildContext context, AppLocalizations l10n) {
+    final border = VaultTheme.border(context);
+    final accent = VaultTheme.accent(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final isDark = VaultTheme.isDark(context);
+
+    final items = [
+      ('daily', l10n.recurringFreqDaily),
+      ('weekly', l10n.recurringFreqWeekly),
+      ('monthly', l10n.recurringFreqMonthly),
+      ('yearly', l10n.recurringFreqYearly),
+    ];
+
+    return Row(
+      children: items.map((item) {
+        final selected = _frequency == item.$1;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: item.$1 == 'yearly' ? 0 : 6),
+            child: Material(
+              color: selected
+                  ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
+                  : surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.7),
+              borderRadius: BorderRadius.circular(11),
+              child: InkWell(
+                key: Key('recurring_form_freq_${item.$1}'),
+                onTap: () {
+                  setState(() {
+                    _frequency = item.$1;
+                    final interval = int.tryParse(_intervalController.text.trim()) ?? 1;
+                    final dom = int.tryParse(_dayOfMonthController.text.trim());
+                    _nextRunDate = RecurringEngine.getUpcomingRunDate(
+                      fromDate: DateTime.now(),
+                      frequency: _frequency,
+                      intervalUnits: interval,
+                      dayOfMonth: (_frequency == 'monthly' || _frequency == 'yearly') ? dom : null,
+                    );
+                  });
+                },
+                borderRadius: BorderRadius.circular(11),
+                child: Container(
+                  height: 34,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: selected ? accent : border.withValues(alpha: 0.65),
+                      width: selected ? 1.0 : 0.65,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    item.$2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? accent : primaryText,
+                      height: 1.25,
+                    ),
                   ),
                 ),
               ),
             ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  String _buildPreviewText(AppLocalizations l10n, bool isThai) {
+    final modeText = _autoPost ? l10n.recurringPreviewAuto : l10n.recurringPreviewManual;
+    final n = int.tryParse(_intervalController.text.trim()) ?? 1;
+    final dom = int.tryParse(_dayOfMonthController.text.trim());
+
+    final String freqText;
+    switch (_frequency) {
+      case 'daily':
+        freqText = n > 1 ? l10n.recurringEveryNDays(n) : l10n.recurringFreqDaily;
+        break;
+      case 'weekly':
+        freqText = n > 1 ? l10n.recurringEveryNWeeks(n) : l10n.recurringFreqWeekly;
+        break;
+      case 'monthly':
+        final base = n > 1 ? l10n.recurringEveryNMonths(n) : l10n.recurringFreqMonthly;
+        freqText = (dom != null && dom >= 1 && dom <= 31)
+            ? '$base (${l10n.recurringDayOfMonthShort(dom)})'
+            : base;
+        break;
+      case 'yearly':
+        freqText = n > 1 ? l10n.recurringEveryNYears(n) : l10n.recurringFreqYearly;
+        break;
+      default:
+        freqText = _frequency;
+    }
+
+    final dateStr = DateFormat('d MMM yyyy', isThai ? 'th' : 'en_US').format(_nextRunDate);
+    return '$modeText • $freqText • ${l10n.recurringNextShort}: $dateStr';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isEditing = widget.ruleToEdit != null;
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final accent = VaultTheme.accent(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    final bodyContent = _isLoading
+        ? const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()))
+        : Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isWide = constraints.maxWidth >= 460;
+
+                  final titleField = TextFormField(
+                    key: const Key('recurring_form_title_field'),
+                    controller: _titleController,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                    decoration: _fieldDecoration(
+                      context,
+                      labelText: l10n.recurringFieldTitle,
+                      hintText: l10n.recurringFieldTitleHint,
+                    ),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? l10n.recurringFieldTitleRequired : null,
+                  );
+
+                  final amountField = TextFormField(
+                    key: const Key('recurring_form_amount_field'),
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                    style: VaultTheme.tabular(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: _typeColor(_transactionType, context),
+                    ),
+                    decoration: _fieldDecoration(
+                      context,
+                      labelText: l10n.recurringFieldAmount,
+                      hintText: '0.00',
+                      suffixText: '฿',
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) return l10n.recurringFieldAmountRequired;
+                      final m = Money.tryParse(v.trim());
+                      if (m == null || m.satang <= 0) return l10n.recurringFieldAmountInvalid;
+                      return null;
+                    },
+                  );
+
+                  final sourceAccDropdown = DropdownButtonFormField<String?>(
+                    initialValue: _sourceAccountId,
+                    isExpanded: true,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 13.5,
+                      color: primaryText,
+                    ),
+                    dropdownColor: surface,
+                    decoration: _fieldDecoration(
+                      context,
+                      labelText: _transactionType == 'income'
+                          ? l10n.recurringFieldToAccount
+                          : l10n.recurringFieldFromAccount,
+                    ),
+                    items: _accounts
+                        .map((a) => DropdownMenuItem(
+                              value: a.id,
+                              child: Text(a.name, overflow: TextOverflow.ellipsis),
+                            ))
+                        .toList(),
+                    onChanged: (val) => setState(() => _sourceAccountId = val),
+                  );
+
+                  final destOrCatField = _transactionType == 'transfer'
+                      ? DropdownButtonFormField<String?>(
+                          initialValue: _destinationAccountId,
+                          isExpanded: true,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13.5,
+                            color: primaryText,
+                          ),
+                          dropdownColor: surface,
+                          decoration: _fieldDecoration(
+                            context,
+                            labelText: l10n.recurringFieldDestAccount,
+                          ),
+                          items: _accounts
+                              .map((a) => DropdownMenuItem(
+                                    value: a.id,
+                                    child: Text(a.name, overflow: TextOverflow.ellipsis),
+                                  ))
+                              .toList(),
+                          onChanged: (val) => setState(() => _destinationAccountId = val),
+                        )
+                      : DropdownButtonFormField<String?>(
+                          initialValue: _categoryId,
+                          isExpanded: true,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13.5,
+                            color: primaryText,
+                          ),
+                          dropdownColor: surface,
+                          decoration: _fieldDecoration(
+                            context,
+                            labelText: l10n.recurringFieldCategory,
+                          ),
+                          items: [
+                            DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text(
+                                l10n.recurringFieldNoCategory,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            ..._categories.map((c) => DropdownMenuItem(
+                                  value: c.id,
+                                  child: Text(
+                                    isThai ? c.nameTh : c.nameEn,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                )),
+                          ],
+                          onChanged: (val) => setState(() => _categoryId = val),
+                        );
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Section 1: Basic Info
+                      _buildSectionHeader(context, l10n.recurringSectionBasic, Icons.receipt_long_outlined),
+                      _buildTypeSelector(context, l10n),
+                      const SizedBox(height: 10),
+                      if (isWide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: titleField),
+                            const SizedBox(width: 10),
+                            Expanded(flex: 2, child: amountField),
+                          ],
+                        )
+                      else ...[
+                        titleField,
+                        const SizedBox(height: 10),
+                        amountField,
+                      ],
+                      const SizedBox(height: 16),
+
+                      // Section 2: Account & Category
+                      _buildSectionHeader(
+                        context,
+                        l10n.recurringSectionAccount,
+                        Icons.account_balance_wallet_outlined,
+                      ),
+                      if (isWide)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: sourceAccDropdown),
+                            const SizedBox(width: 10),
+                            Expanded(child: destOrCatField),
+                          ],
+                        )
+                      else ...[
+                        sourceAccDropdown,
+                        const SizedBox(height: 10),
+                        destOrCatField,
+                      ],
+                      const SizedBox(height: 16),
+
+                      // Section 3: Schedule & Automation
+                      _buildSectionHeader(
+                        context,
+                        l10n.recurringSectionSchedule,
+                        Icons.event_repeat_rounded,
+                      ),
+                      _buildFrequencyPills(context, l10n),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _intervalController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              onChanged: (_) => setState(() {}),
+                              style: VaultTheme.tabular(fontSize: 14, color: primaryText),
+                              decoration: _fieldDecoration(
+                                context,
+                                labelText: l10n.recurringFieldInterval,
+                                hintText: '1',
+                              ),
+                              validator: (v) => (v == null ||
+                                      int.tryParse(v.trim()) == null ||
+                                      int.parse(v.trim()) <= 0)
+                                  ? l10n.recurringFieldIntervalInvalid
+                                  : null,
+                            ),
+                          ),
+                          if (_frequency == 'monthly' || _frequency == 'yearly') ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextFormField(
+                                key: const Key('recurring_form_dom_field'),
+                                controller: _dayOfMonthController,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(2),
+                                ],
+                                onChanged: (val) {
+                                  final d = int.tryParse(val.trim());
+                                  if (d != null && d >= 1 && d <= 31) {
+                                    final interval =
+                                        int.tryParse(_intervalController.text.trim()) ?? 1;
+                                    setState(() {
+                                      _nextRunDate = RecurringEngine.getUpcomingRunDate(
+                                        fromDate: DateTime.now(),
+                                        frequency: _frequency,
+                                        intervalUnits: interval,
+                                        dayOfMonth: d,
+                                      );
+                                    });
+                                  } else {
+                                    setState(() {});
+                                  }
+                                },
+                                style: VaultTheme.tabular(fontSize: 14, color: primaryText),
+                                decoration: _fieldDecoration(
+                                  context,
+                                  labelText: l10n.recurringFieldDayOfMonth,
+                                  hintText: '1–31',
+                                ),
+                                validator: (v) {
+                                  if (v != null && v.trim().isNotEmpty) {
+                                    final d = int.tryParse(v.trim());
+                                    if (d == null || d < 1 || d > 31) {
+                                      return l10n.recurringFieldDayInvalid;
+                                    }
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Date tiles row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildDateTile(
+                              context: context,
+                              icon: Icons.event_rounded,
+                              label: l10n.recurringFieldNextRun,
+                              value: DateFormat('d MMM yyyy', isThai ? 'th' : 'en_US')
+                                  .format(_nextRunDate),
+                              onTap: _pickNextRunDate,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildDateTile(
+                              context: context,
+                              icon: Icons.stop_circle_outlined,
+                              label: l10n.recurringFieldEndDate,
+                              value: _endDate != null
+                                  ? DateFormat('d MMM yyyy', isThai ? 'th' : 'en_US')
+                                      .format(_endDate!)
+                                  : l10n.recurringFieldNoEndDate,
+                              onTap: _pickEndDate,
+                              onClear: _endDate != null
+                                  ? () => setState(() => _endDate = null)
+                                  : null,
+                              clearTooltip: l10n.recurringFieldClearEndDate,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Auto-Post Switch Tile
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.75),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: border.withValues(alpha: 0.6), width: 0.65),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.recurringAutoPostTitle,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: primaryText,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _autoPost
+                                        ? l10n.recurringAutoPostOnDesc
+                                        : l10n.recurringAutoPostOffDesc,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 11.5,
+                                      color: secondaryText,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _autoPost,
+                              onChanged: (val) => setState(() => _autoPost = val),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+
+                      // Live Schedule Preview Banner
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: isDark ? 0.14 : 0.09),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: accent.withValues(alpha: 0.35), width: 0.65),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.auto_awesome_outlined, size: 15, color: accent),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                _buildPreviewText(l10n, isThai),
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryText,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Section 4: Extra Settings (Accrued/Tax for Income + Note)
+                      _buildSectionHeader(context, l10n.recurringSectionExtra, Icons.tune_rounded),
+                      if (_transactionType == 'income') ...[
+                        _buildIncomeExtraSettings(context, l10n),
+                        const SizedBox(height: 10),
+                      ],
+                      TextFormField(
+                        key: const Key('recurring_form_note_field'),
+                        controller: _noteController,
+                        maxLines: 2,
+                        minLines: 1,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13.5,
+                          color: primaryText,
+                        ),
+                        decoration: _fieldDecoration(
+                          context,
+                          labelText: l10n.recurringFieldNote,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          );
+
+    final modalCard = Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: widget.isBottomSheet
+            ? const BorderRadius.vertical(top: Radius.circular(24))
+            : BorderRadius.circular(VaultTheme.cardRadius(context)),
+        border: Border.all(color: border.withValues(alpha: 0.8), width: 0.75),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.isBottomSheet) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+          // Sticky Header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(Icons.repeat_rounded, size: 18, color: accent),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isEditing ? l10n.recurringFormEditTitle : l10n.recurringFormCreateTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: primaryText,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: Icon(Icons.close_rounded, size: 20, color: secondaryText),
+                  onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.75)),
+
+          // Scrollable Form Content
+          Flexible(child: bodyContent),
+
+          // Sticky Footer
+          Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.75)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      side: BorderSide(color: border, width: 0.8),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(false),
+                    child: Text(
+                      l10n.priceSyncCancel,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        color: primaryText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton(
+                    key: const Key('recurring_form_save_btn'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: (_isLoading || _isSaving) ? null : () => _save(l10n),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : Text(
+                            isEditing ? l10n.recurringBtnSave : l10n.recurringBtnCreate,
+                            style: const TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (widget.isBottomSheet) {
+      return AnimatedPadding(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: screenHeight * 0.92),
+          child: modalCard,
         ),
-        FilledButton(
-          onPressed: _isLoading ? null : () => _save(isThai),
-          child: Text(isEditing
-              ? (isThai ? 'บันทึกการแก้ไข' : 'Save Changes')
-              : (isThai ? 'สร้างรายการอัตโนมัติ' : 'Create Rule')),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 540,
+          maxHeight: screenHeight * 0.90,
         ),
-      ],
+        child: modalCard,
+      ),
+    );
+  }
+
+  Widget _buildDateTile({
+    required BuildContext context,
+    required IconData icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    VoidCallback? onClear,
+    String? clearTooltip,
+  }) {
+    final border = VaultTheme.border(context);
+    final bg = VaultTheme.background(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: border, width: 0.9),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: accent),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 10.5,
+                        color: secondaryText,
+                        height: 1.25,
+                      ),
+                    ),
+                    Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onClear != null)
+                InkWell(
+                  onTap: onClear,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Tooltip(
+                    message: clearTooltip ?? '',
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(Icons.close_rounded, size: 15, color: secondaryText),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIncomeExtraSettings(BuildContext context, AppLocalizations l10n) {
+    final isDark = VaultTheme.isDark(context);
+    final surface = VaultTheme.surface(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final amberColor = isDark ? const Color(0xFFFCD34D) : const Color(0xFFB45309);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.75),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: 0.35), width: 0.75),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.pending_actions_rounded, size: 16, color: amberColor),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l10n.recurringIncomeSettingsTitle,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: amberColor,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.recurringAccruedTitle,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: primaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.recurringAccruedDesc,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11,
+                        color: secondaryText,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: _isAccrued,
+                onChanged: (val) => setState(() => _isAccrued = val),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _workPeriodMode,
+            isExpanded: true,
+            style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
+            dropdownColor: surface,
+            decoration: _fieldDecoration(
+              context,
+              labelText: l10n.recurringWorkPeriodLabel,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: 'prev_month',
+                child: Text(l10n.recurringWorkPeriodPrev, overflow: TextOverflow.ellipsis),
+              ),
+              DropdownMenuItem(
+                value: 'same_month',
+                child: Text(l10n.recurringWorkPeriodSame, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+            onChanged: (val) {
+              if (val != null) setState(() => _workPeriodMode = val);
+            },
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String?>(
+            initialValue: _taxCategory,
+            isExpanded: true,
+            style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
+            dropdownColor: surface,
+            decoration: _fieldDecoration(
+              context,
+              labelText: l10n.recurringTaxCategoryLabel,
+            ),
+            items: [
+              DropdownMenuItem<String?>(
+                value: null,
+                child: Text(l10n.recurringTaxNone, overflow: TextOverflow.ellipsis),
+              ),
+              DropdownMenuItem<String?>(
+                value: '40_1',
+                child: Text(l10n.recurringTax40_1, overflow: TextOverflow.ellipsis),
+              ),
+              DropdownMenuItem<String?>(
+                value: '40_2',
+                child: Text(l10n.recurringTax40_2, overflow: TextOverflow.ellipsis),
+              ),
+              DropdownMenuItem<String?>(
+                value: '40_4',
+                child: Text(l10n.recurringTax40_4, overflow: TextOverflow.ellipsis),
+              ),
+              DropdownMenuItem<String?>(
+                value: 'exempt',
+                child: Text(l10n.recurringTaxExempt, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+            onChanged: (val) => setState(() => _taxCategory = val),
+          ),
+        ],
+      ),
     );
   }
 }

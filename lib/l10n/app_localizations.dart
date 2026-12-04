@@ -1885,6 +1885,552 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ออม {delta}%'**
   String summaryQuickSavingsDelta(String delta);
+
+  /// No description provided for @recurringTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการอัตโนมัติ (Recurring)'**
+  String get recurringTitle;
+
+  /// No description provided for @recurringProcessTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'ตรวจสอบและทำรายการที่ถึงกำหนด'**
+  String get recurringProcessTooltip;
+
+  /// No description provided for @recurringTabSaved.
+  ///
+  /// In th, this message translates to:
+  /// **'กฎที่บันทึกไว้'**
+  String get recurringTabSaved;
+
+  /// No description provided for @recurringTabForecast.
+  ///
+  /// In th, this message translates to:
+  /// **'พยากรณ์ 30 วัน'**
+  String get recurringTabForecast;
+
+  /// No description provided for @recurringNewRule.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างกฎใหม่'**
+  String get recurringNewRule;
+
+  /// No description provided for @recurringProcessedCount.
+  ///
+  /// In th, this message translates to:
+  /// **'ประมวลผลสำเร็จ: ทำรายการอัตโนมัติแล้ว {count} รายการ'**
+  String recurringProcessedCount(int count);
+
+  /// No description provided for @recurringNoneDue.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มีรายการที่ถึงกำหนดรอบในขณะนี้'**
+  String get recurringNoneDue;
+
+  /// No description provided for @recurringPostedSingle.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกรายการ \"{title}\" เรียบร้อยแล้ว'**
+  String recurringPostedSingle(String title);
+
+  /// No description provided for @recurringMonthlyIn.
+  ///
+  /// In th, this message translates to:
+  /// **'รับประจำ/เดือน'**
+  String get recurringMonthlyIn;
+
+  /// No description provided for @recurringMonthlyOut.
+  ///
+  /// In th, this message translates to:
+  /// **'จ่ายประจำ/เดือน'**
+  String get recurringMonthlyOut;
+
+  /// No description provided for @recurringFilterAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งหมด'**
+  String get recurringFilterAll;
+
+  /// No description provided for @recurringFilterExpense.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่าย'**
+  String get recurringFilterExpense;
+
+  /// No description provided for @recurringFilterIncome.
+  ///
+  /// In th, this message translates to:
+  /// **'รายรับ'**
+  String get recurringFilterIncome;
+
+  /// No description provided for @recurringFilterTransfer.
+  ///
+  /// In th, this message translates to:
+  /// **'โอนเงิน'**
+  String get recurringFilterTransfer;
+
+  /// No description provided for @recurringEmptyTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีกฎรายการอัตโนมัติ'**
+  String get recurringEmptyTitle;
+
+  /// No description provided for @recurringEmptyDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างกฎเพื่อช่วยบันทึกรายรับรายจ่ายประจำอัตโนมัติ เช่น เงินเดือน ค่าเช่า หรือค่าน้ำไฟ'**
+  String get recurringEmptyDesc;
+
+  /// No description provided for @recurringEmptyCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่พบรายการในหมวดนี้'**
+  String get recurringEmptyCategory;
+
+  /// No description provided for @recurringBadgeAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'Auto'**
+  String get recurringBadgeAuto;
+
+  /// No description provided for @recurringBadgeManual.
+  ///
+  /// In th, this message translates to:
+  /// **'รอยืนยัน'**
+  String get recurringBadgeManual;
+
+  /// No description provided for @recurringBadgePaused.
+  ///
+  /// In th, this message translates to:
+  /// **'ปิดอยู่'**
+  String get recurringBadgePaused;
+
+  /// No description provided for @recurringPostNow.
+  ///
+  /// In th, this message translates to:
+  /// **'ทำรายการ'**
+  String get recurringPostNow;
+
+  /// No description provided for @recurringNextShort.
+  ///
+  /// In th, this message translates to:
+  /// **'รอบถัดไป'**
+  String get recurringNextShort;
+
+  /// No description provided for @recurringOptions.
+  ///
+  /// In th, this message translates to:
+  /// **'ตัวเลือก'**
+  String get recurringOptions;
+
+  /// No description provided for @recurringEdit.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไข'**
+  String get recurringEdit;
+
+  /// No description provided for @recurringDelete.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบ'**
+  String get recurringDelete;
+
+  /// No description provided for @recurringDeleteTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ยืนยันลบกฎ'**
+  String get recurringDeleteTitle;
+
+  /// No description provided for @recurringDeleteConfirm.
+  ///
+  /// In th, this message translates to:
+  /// **'คุณต้องการลบ \"{title}\" หรือไม่?'**
+  String recurringDeleteConfirm(String title);
+
+  /// No description provided for @recurringFreqDaily.
+  ///
+  /// In th, this message translates to:
+  /// **'รายวัน'**
+  String get recurringFreqDaily;
+
+  /// No description provided for @recurringFreqWeekly.
+  ///
+  /// In th, this message translates to:
+  /// **'สัปดาห์'**
+  String get recurringFreqWeekly;
+
+  /// No description provided for @recurringFreqMonthly.
+  ///
+  /// In th, this message translates to:
+  /// **'รายเดือน'**
+  String get recurringFreqMonthly;
+
+  /// No description provided for @recurringFreqYearly.
+  ///
+  /// In th, this message translates to:
+  /// **'รายปี'**
+  String get recurringFreqYearly;
+
+  /// No description provided for @recurringEveryNDays.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุก {n} วัน'**
+  String recurringEveryNDays(int n);
+
+  /// No description provided for @recurringEveryNWeeks.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุก {n} สัปดาห์'**
+  String recurringEveryNWeeks(int n);
+
+  /// No description provided for @recurringEveryNMonths.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุก {n} เดือน'**
+  String recurringEveryNMonths(int n);
+
+  /// No description provided for @recurringEveryNYears.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุก {n} ปี'**
+  String recurringEveryNYears(int n);
+
+  /// No description provided for @recurringDayOfMonthShort.
+  ///
+  /// In th, this message translates to:
+  /// **'วันที่ {day}'**
+  String recurringDayOfMonthShort(int day);
+
+  /// No description provided for @recurringForecastCashFlow.
+  ///
+  /// In th, this message translates to:
+  /// **'กระแสเงินสด 30 วัน'**
+  String get recurringForecastCashFlow;
+
+  /// No description provided for @recurringForecastItemsCount.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} รายการ'**
+  String recurringForecastItemsCount(int count);
+
+  /// No description provided for @recurringExpectedIn.
+  ///
+  /// In th, this message translates to:
+  /// **'คาดว่าจะรับ'**
+  String get recurringExpectedIn;
+
+  /// No description provided for @recurringExpectedOut.
+  ///
+  /// In th, this message translates to:
+  /// **'คาดว่าจะจ่าย'**
+  String get recurringExpectedOut;
+
+  /// No description provided for @recurringExpectedNet.
+  ///
+  /// In th, this message translates to:
+  /// **'สุทธิ'**
+  String get recurringExpectedNet;
+
+  /// No description provided for @recurringForecastEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มีรายการที่คาดว่าจะเกิดขึ้นใน 30 วันข้างหน้า'**
+  String get recurringForecastEmpty;
+
+  /// No description provided for @recurringDueToday.
+  ///
+  /// In th, this message translates to:
+  /// **'วันนี้'**
+  String get recurringDueToday;
+
+  /// No description provided for @recurringDueTomorrow.
+  ///
+  /// In th, this message translates to:
+  /// **'พรุ่งนี้'**
+  String get recurringDueTomorrow;
+
+  /// No description provided for @recurringDueInDays.
+  ///
+  /// In th, this message translates to:
+  /// **'อีก {days} วัน'**
+  String recurringDueInDays(int days);
+
+  /// No description provided for @recurringFormCreateTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างรายการอัตโนมัติ'**
+  String get recurringFormCreateTitle;
+
+  /// No description provided for @recurringFormEditTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขรายการอัตโนมัติ'**
+  String get recurringFormEditTitle;
+
+  /// No description provided for @recurringSectionBasic.
+  ///
+  /// In th, this message translates to:
+  /// **'ข้อมูลรายการ'**
+  String get recurringSectionBasic;
+
+  /// No description provided for @recurringSectionAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีและหมวดหมู่'**
+  String get recurringSectionAccount;
+
+  /// No description provided for @recurringSectionSchedule.
+  ///
+  /// In th, this message translates to:
+  /// **'รอบเวลาและการทำงาน'**
+  String get recurringSectionSchedule;
+
+  /// No description provided for @recurringSectionExtra.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่าเพิ่มเติม'**
+  String get recurringSectionExtra;
+
+  /// No description provided for @recurringFieldTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ชื่อรายการ *'**
+  String get recurringFieldTitle;
+
+  /// No description provided for @recurringFieldTitleHint.
+  ///
+  /// In th, this message translates to:
+  /// **'เช่น ค่าเช่าห้อง, เงินเดือน, Coway'**
+  String get recurringFieldTitleHint;
+
+  /// No description provided for @recurringFieldTitleRequired.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาระบุชื่อรายการ'**
+  String get recurringFieldTitleRequired;
+
+  /// No description provided for @recurringFieldAmount.
+  ///
+  /// In th, this message translates to:
+  /// **'จำนวนเงิน (บาท) *'**
+  String get recurringFieldAmount;
+
+  /// No description provided for @recurringFieldAmountRequired.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาระบุจำนวนเงิน'**
+  String get recurringFieldAmountRequired;
+
+  /// No description provided for @recurringFieldAmountInvalid.
+  ///
+  /// In th, this message translates to:
+  /// **'จำนวนเงินไม่ถูกต้อง'**
+  String get recurringFieldAmountInvalid;
+
+  /// No description provided for @recurringFieldFromAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'จากบัญชี'**
+  String get recurringFieldFromAccount;
+
+  /// No description provided for @recurringFieldToAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'เข้าบัญชี'**
+  String get recurringFieldToAccount;
+
+  /// No description provided for @recurringFieldDestAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'ไปยังบัญชี'**
+  String get recurringFieldDestAccount;
+
+  /// No description provided for @recurringFieldSelectAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาเลือกบัญชี'**
+  String get recurringFieldSelectAccount;
+
+  /// No description provided for @recurringFieldCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'หมวดหมู่'**
+  String get recurringFieldCategory;
+
+  /// No description provided for @recurringFieldNoCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'-- ไม่ระบุหมวดหมู่ --'**
+  String get recurringFieldNoCategory;
+
+  /// No description provided for @recurringFieldInterval.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกๆ (รอบ)'**
+  String get recurringFieldInterval;
+
+  /// No description provided for @recurringFieldIntervalInvalid.
+  ///
+  /// In th, this message translates to:
+  /// **'ต้อง ≥ 1'**
+  String get recurringFieldIntervalInvalid;
+
+  /// No description provided for @recurringFieldDayOfMonth.
+  ///
+  /// In th, this message translates to:
+  /// **'วันที่ของเดือน (1–31)'**
+  String get recurringFieldDayOfMonth;
+
+  /// No description provided for @recurringFieldDayInvalid.
+  ///
+  /// In th, this message translates to:
+  /// **'ระบุ 1–31'**
+  String get recurringFieldDayInvalid;
+
+  /// No description provided for @recurringFieldNextRun.
+  ///
+  /// In th, this message translates to:
+  /// **'รอบถัดไป'**
+  String get recurringFieldNextRun;
+
+  /// No description provided for @recurringFieldEndDate.
+  ///
+  /// In th, this message translates to:
+  /// **'วันสิ้นสุด'**
+  String get recurringFieldEndDate;
+
+  /// No description provided for @recurringFieldNoEndDate.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มีวันสิ้นสุด'**
+  String get recurringFieldNoEndDate;
+
+  /// No description provided for @recurringFieldClearEndDate.
+  ///
+  /// In th, this message translates to:
+  /// **'ล้างวันสิ้นสุด'**
+  String get recurringFieldClearEndDate;
+
+  /// No description provided for @recurringAutoPostTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกอัตโนมัติ (Auto-Post)'**
+  String get recurringAutoPostTitle;
+
+  /// No description provided for @recurringAutoPostOnDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'ลงบัญชีให้อัตโนมัติเมื่อถึงกำหนดรอบ'**
+  String get recurringAutoPostOnDesc;
+
+  /// No description provided for @recurringAutoPostOffDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'แจ้งเตือนให้คุณกดยืนยันเองก่อนลงบัญชี'**
+  String get recurringAutoPostOffDesc;
+
+  /// No description provided for @recurringIncomeSettingsTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่ารายรับค้างรับ & ภาษี'**
+  String get recurringIncomeSettingsTitle;
+
+  /// No description provided for @recurringAccruedTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกเป็นรายรับค้างรับ (Accrued)'**
+  String get recurringAccruedTitle;
+
+  /// No description provided for @recurringAccruedDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งเป็นค้างรับไว้ก่อน ยังไม่เพิ่มยอดบัญชีจนกว่าจะกดรับเงิน'**
+  String get recurringAccruedDesc;
+
+  /// No description provided for @recurringWorkPeriodLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'รอบเดือนทำงาน (Work Period)'**
+  String get recurringWorkPeriodLabel;
+
+  /// No description provided for @recurringWorkPeriodPrev.
+  ///
+  /// In th, this message translates to:
+  /// **'เดือนก่อนหน้า (N-1) เช่น เงินเดือน/P4P'**
+  String get recurringWorkPeriodPrev;
+
+  /// No description provided for @recurringWorkPeriodSame.
+  ///
+  /// In th, this message translates to:
+  /// **'เดือนเดียวกัน (N)'**
+  String get recurringWorkPeriodSame;
+
+  /// No description provided for @recurringTaxCategoryLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ประเภทเงินได้พึงประเมิน (ภาษี)'**
+  String get recurringTaxCategoryLabel;
+
+  /// No description provided for @recurringTaxNone.
+  ///
+  /// In th, this message translates to:
+  /// **'-- ไม่ระบุภาษี / เงินได้ทั่วไป --'**
+  String get recurringTaxNone;
+
+  /// No description provided for @recurringTax40_1.
+  ///
+  /// In th, this message translates to:
+  /// **'40(1) เงินเดือน / โบนัส / ค่าจ้างประจำ'**
+  String get recurringTax40_1;
+
+  /// No description provided for @recurringTax40_2.
+  ///
+  /// In th, this message translates to:
+  /// **'40(2) ค่าจ้างทั่วไป / เบี้ยเลี้ยง / ฟรีแลนซ์'**
+  String get recurringTax40_2;
+
+  /// No description provided for @recurringTax40_4.
+  ///
+  /// In th, this message translates to:
+  /// **'40(4) ดอกเบี้ย / เงินปันผล'**
+  String get recurringTax40_4;
+
+  /// No description provided for @recurringTaxExempt.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินได้ที่ได้รับยกเว้นภาษี'**
+  String get recurringTaxExempt;
+
+  /// No description provided for @recurringFieldNote.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกช่วยจำ (ไม่บังคับ)'**
+  String get recurringFieldNote;
+
+  /// No description provided for @recurringBtnSave.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกการแก้ไข'**
+  String get recurringBtnSave;
+
+  /// No description provided for @recurringBtnCreate.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างรายการ'**
+  String get recurringBtnCreate;
+
+  /// No description provided for @recurringPreviewAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกอัตโนมัติ'**
+  String get recurringPreviewAuto;
+
+  /// No description provided for @recurringPreviewManual.
+  ///
+  /// In th, this message translates to:
+  /// **'แจ้งเตือนรอยืนยัน'**
+  String get recurringPreviewManual;
 }
 
 class _AppLocalizationsDelegate

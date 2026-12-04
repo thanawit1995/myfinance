@@ -982,4 +982,302 @@ class AppLocalizationsTh extends AppLocalizations {
   String summaryQuickSavingsDelta(String delta) {
     return 'ออม $delta%';
   }
+
+  @override
+  String get recurringTitle => 'รายการอัตโนมัติ (Recurring)';
+
+  @override
+  String get recurringProcessTooltip => 'ตรวจสอบและทำรายการที่ถึงกำหนด';
+
+  @override
+  String get recurringTabSaved => 'กฎที่บันทึกไว้';
+
+  @override
+  String get recurringTabForecast => 'พยากรณ์ 30 วัน';
+
+  @override
+  String get recurringNewRule => 'สร้างกฎใหม่';
+
+  @override
+  String recurringProcessedCount(int count) {
+    return 'ประมวลผลสำเร็จ: ทำรายการอัตโนมัติแล้ว $count รายการ';
+  }
+
+  @override
+  String get recurringNoneDue => 'ไม่มีรายการที่ถึงกำหนดรอบในขณะนี้';
+
+  @override
+  String recurringPostedSingle(String title) {
+    return 'บันทึกรายการ \"$title\" เรียบร้อยแล้ว';
+  }
+
+  @override
+  String get recurringMonthlyIn => 'รับประจำ/เดือน';
+
+  @override
+  String get recurringMonthlyOut => 'จ่ายประจำ/เดือน';
+
+  @override
+  String get recurringFilterAll => 'ทั้งหมด';
+
+  @override
+  String get recurringFilterExpense => 'รายจ่าย';
+
+  @override
+  String get recurringFilterIncome => 'รายรับ';
+
+  @override
+  String get recurringFilterTransfer => 'โอนเงิน';
+
+  @override
+  String get recurringEmptyTitle => 'ยังไม่มีกฎรายการอัตโนมัติ';
+
+  @override
+  String get recurringEmptyDesc =>
+      'สร้างกฎเพื่อช่วยบันทึกรายรับรายจ่ายประจำอัตโนมัติ เช่น เงินเดือน ค่าเช่า หรือค่าน้ำไฟ';
+
+  @override
+  String get recurringEmptyCategory => 'ไม่พบรายการในหมวดนี้';
+
+  @override
+  String get recurringBadgeAuto => 'Auto';
+
+  @override
+  String get recurringBadgeManual => 'รอยืนยัน';
+
+  @override
+  String get recurringBadgePaused => 'ปิดอยู่';
+
+  @override
+  String get recurringPostNow => 'ทำรายการ';
+
+  @override
+  String get recurringNextShort => 'รอบถัดไป';
+
+  @override
+  String get recurringOptions => 'ตัวเลือก';
+
+  @override
+  String get recurringEdit => 'แก้ไข';
+
+  @override
+  String get recurringDelete => 'ลบ';
+
+  @override
+  String get recurringDeleteTitle => 'ยืนยันลบกฎ';
+
+  @override
+  String recurringDeleteConfirm(String title) {
+    return 'คุณต้องการลบ \"$title\" หรือไม่?';
+  }
+
+  @override
+  String get recurringFreqDaily => 'รายวัน';
+
+  @override
+  String get recurringFreqWeekly => 'สัปดาห์';
+
+  @override
+  String get recurringFreqMonthly => 'รายเดือน';
+
+  @override
+  String get recurringFreqYearly => 'รายปี';
+
+  @override
+  String recurringEveryNDays(int n) {
+    return 'ทุก $n วัน';
+  }
+
+  @override
+  String recurringEveryNWeeks(int n) {
+    return 'ทุก $n สัปดาห์';
+  }
+
+  @override
+  String recurringEveryNMonths(int n) {
+    return 'ทุก $n เดือน';
+  }
+
+  @override
+  String recurringEveryNYears(int n) {
+    return 'ทุก $n ปี';
+  }
+
+  @override
+  String recurringDayOfMonthShort(int day) {
+    return 'วันที่ $day';
+  }
+
+  @override
+  String get recurringForecastCashFlow => 'กระแสเงินสด 30 วัน';
+
+  @override
+  String recurringForecastItemsCount(int count) {
+    return '$count รายการ';
+  }
+
+  @override
+  String get recurringExpectedIn => 'คาดว่าจะรับ';
+
+  @override
+  String get recurringExpectedOut => 'คาดว่าจะจ่าย';
+
+  @override
+  String get recurringExpectedNet => 'สุทธิ';
+
+  @override
+  String get recurringForecastEmpty =>
+      'ไม่มีรายการที่คาดว่าจะเกิดขึ้นใน 30 วันข้างหน้า';
+
+  @override
+  String get recurringDueToday => 'วันนี้';
+
+  @override
+  String get recurringDueTomorrow => 'พรุ่งนี้';
+
+  @override
+  String recurringDueInDays(int days) {
+    return 'อีก $days วัน';
+  }
+
+  @override
+  String get recurringFormCreateTitle => 'สร้างรายการอัตโนมัติ';
+
+  @override
+  String get recurringFormEditTitle => 'แก้ไขรายการอัตโนมัติ';
+
+  @override
+  String get recurringSectionBasic => 'ข้อมูลรายการ';
+
+  @override
+  String get recurringSectionAccount => 'บัญชีและหมวดหมู่';
+
+  @override
+  String get recurringSectionSchedule => 'รอบเวลาและการทำงาน';
+
+  @override
+  String get recurringSectionExtra => 'ตั้งค่าเพิ่มเติม';
+
+  @override
+  String get recurringFieldTitle => 'ชื่อรายการ *';
+
+  @override
+  String get recurringFieldTitleHint => 'เช่น ค่าเช่าห้อง, เงินเดือน, Coway';
+
+  @override
+  String get recurringFieldTitleRequired => 'กรุณาระบุชื่อรายการ';
+
+  @override
+  String get recurringFieldAmount => 'จำนวนเงิน (บาท) *';
+
+  @override
+  String get recurringFieldAmountRequired => 'กรุณาระบุจำนวนเงิน';
+
+  @override
+  String get recurringFieldAmountInvalid => 'จำนวนเงินไม่ถูกต้อง';
+
+  @override
+  String get recurringFieldFromAccount => 'จากบัญชี';
+
+  @override
+  String get recurringFieldToAccount => 'เข้าบัญชี';
+
+  @override
+  String get recurringFieldDestAccount => 'ไปยังบัญชี';
+
+  @override
+  String get recurringFieldSelectAccount => 'กรุณาเลือกบัญชี';
+
+  @override
+  String get recurringFieldCategory => 'หมวดหมู่';
+
+  @override
+  String get recurringFieldNoCategory => '-- ไม่ระบุหมวดหมู่ --';
+
+  @override
+  String get recurringFieldInterval => 'ทุกๆ (รอบ)';
+
+  @override
+  String get recurringFieldIntervalInvalid => 'ต้อง ≥ 1';
+
+  @override
+  String get recurringFieldDayOfMonth => 'วันที่ของเดือน (1–31)';
+
+  @override
+  String get recurringFieldDayInvalid => 'ระบุ 1–31';
+
+  @override
+  String get recurringFieldNextRun => 'รอบถัดไป';
+
+  @override
+  String get recurringFieldEndDate => 'วันสิ้นสุด';
+
+  @override
+  String get recurringFieldNoEndDate => 'ไม่มีวันสิ้นสุด';
+
+  @override
+  String get recurringFieldClearEndDate => 'ล้างวันสิ้นสุด';
+
+  @override
+  String get recurringAutoPostTitle => 'บันทึกอัตโนมัติ (Auto-Post)';
+
+  @override
+  String get recurringAutoPostOnDesc => 'ลงบัญชีให้อัตโนมัติเมื่อถึงกำหนดรอบ';
+
+  @override
+  String get recurringAutoPostOffDesc =>
+      'แจ้งเตือนให้คุณกดยืนยันเองก่อนลงบัญชี';
+
+  @override
+  String get recurringIncomeSettingsTitle => 'ตั้งค่ารายรับค้างรับ & ภาษี';
+
+  @override
+  String get recurringAccruedTitle => 'บันทึกเป็นรายรับค้างรับ (Accrued)';
+
+  @override
+  String get recurringAccruedDesc =>
+      'ตั้งเป็นค้างรับไว้ก่อน ยังไม่เพิ่มยอดบัญชีจนกว่าจะกดรับเงิน';
+
+  @override
+  String get recurringWorkPeriodLabel => 'รอบเดือนทำงาน (Work Period)';
+
+  @override
+  String get recurringWorkPeriodPrev =>
+      'เดือนก่อนหน้า (N-1) เช่น เงินเดือน/P4P';
+
+  @override
+  String get recurringWorkPeriodSame => 'เดือนเดียวกัน (N)';
+
+  @override
+  String get recurringTaxCategoryLabel => 'ประเภทเงินได้พึงประเมิน (ภาษี)';
+
+  @override
+  String get recurringTaxNone => '-- ไม่ระบุภาษี / เงินได้ทั่วไป --';
+
+  @override
+  String get recurringTax40_1 => '40(1) เงินเดือน / โบนัส / ค่าจ้างประจำ';
+
+  @override
+  String get recurringTax40_2 => '40(2) ค่าจ้างทั่วไป / เบี้ยเลี้ยง / ฟรีแลนซ์';
+
+  @override
+  String get recurringTax40_4 => '40(4) ดอกเบี้ย / เงินปันผล';
+
+  @override
+  String get recurringTaxExempt => 'เงินได้ที่ได้รับยกเว้นภาษี';
+
+  @override
+  String get recurringFieldNote => 'บันทึกช่วยจำ (ไม่บังคับ)';
+
+  @override
+  String get recurringBtnSave => 'บันทึกการแก้ไข';
+
+  @override
+  String get recurringBtnCreate => 'สร้างรายการ';
+
+  @override
+  String get recurringPreviewAuto => 'บันทึกอัตโนมัติ';
+
+  @override
+  String get recurringPreviewManual => 'แจ้งเตือนรอยืนยัน';
 }

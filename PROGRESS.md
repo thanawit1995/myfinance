@@ -1,6 +1,20 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (รองรับสคีมา `recurring_rules` รุ่น v1 บน Supabase และเปลี่ยน Force Push เป็น Upsert-Then-Prune เพื่อป้องกันข้อมูลหาย)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้ารายการอัตโนมัติ Recurring เป็น Minimal Flat List และฟอร์มสร้าง/แก้ไขแบบ Adaptive Modal)
+
+- [x] **Recurring Rules Minimal Flat List & Adaptive Create/Edit Modal Redesign (`recurring_rules_screen.dart`, `recurring_rule_dialog.dart`, `app_th.arb`, `app_en.arb`, `recurring_rules_ui_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. หน้ารายการอัตโนมัติแบบแถวบางไร้กรอบ (`recurring_rules_screen.dart`)**:
+    - เปลี่ยนจาก `Card` ทรงใหญ่ 3 แถว เป็นแถวบาง 2 บรรทัดไร้กรอบ (Minimal Flat List) คั่นด้วยเส้นแบ่งบาง `Divider` ทั้งแท็บ **กฎที่บันทึกไว้** และ **พยากรณ์ 30 วัน** ทำให้เห็นรายการบนมือถือได้เพิ่มขึ้นเกือบเท่าตัว
+    - เพิ่มแถบสรุปยอดรับ/จ่ายประจำรายเดือนด้านบน พร้อมปุ่มกรองประเภทแบบ Pill กะทัดรัด, `SafeArea`, และจำกัดความกว้าง `maxWidth: 920` บนจอ PC/Tablet
+  - **2. ยกเครื่องหน้าต่างสร้าง/แก้ไขกฎเป็น Adaptive Modal (`recurring_rule_dialog.dart`)**:
+    - ปรับเป็น Bottom Sheet เต็มความกว้างหลบคีย์บอร์ดอัตโนมัติบนมือถือ (`< 600px`) และ Dialog `540px` บน PC/Tablet (`>= 600px`)
+    - จัดกลุ่มฟอร์มเป็น 4 ส่วนชัดเจน พร้อมปุ่มเลือกประเภท 3 ช่อง (`รายจ่าย / รายรับ / โอนเงิน`), ปุ่มเลือกความถี่ 4 ช่อง, ปุ่มเลือกวันรอบถัดไป/วันสิ้นสุด, กล่องพรีวิวรอบแบบ Live, และการแปลงจำนวนเงินเป็น `int` สตางค์ผ่าน `Money.tryParse`
+    - ล้างแท็กภายใน (`[dom:X]`, `[work_period:...]`, `[accrued]`, `[tax_cat:...]`) ออกจากช่องบันทึกช่วยจำเมื่อแก้ไขและบันทึกกลับครบถ้วน
+  - **3. การแปลภาษาและการทดสอบ**:
+    - ย้ายข้อความทั้งหมดเข้าไฟล์ `app_th.arb` / `app_en.arb` (`flutter gen-l10n`)
+    - เพิ่ม Widget Test ใน `test/features/recurring_rules_ui_test.dart` ครบ 4 โหมดสี (VAULT/Lumi × Light/Dark) ทั้งจอมือถือและ PC
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **320/320 tests passed (100%)**
 
 - [x] **Support Supabase v1 `recurring_rules` Schema & Safe Upsert-Then-Prune on Force Push (`sync_service.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
   - **1. สาเหตุและแนวทางแก้**:

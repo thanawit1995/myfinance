@@ -428,5 +428,146 @@
     "placeholders": {
       "delta": { "type": "String" }
     }
-  }
+  },
+  "recurringTitle": "Recurring Rules",
+  "recurringProcessTooltip": "Process due rules",
+  "recurringTabSaved": "Saved Rules",
+  "recurringTabForecast": "30-Day Forecast",
+  "recurringNewRule": "New Rule",
+  "recurringProcessedCount": "Processed {count} recurring transaction(s)",
+  "@recurringProcessedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "recurringNoneDue": "No rules due for processing",
+  "recurringPostedSingle": "Recorded \"{title}\"",
+  "@recurringPostedSingle": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "recurringMonthlyIn": "Monthly In",
+  "recurringMonthlyOut": "Monthly Out",
+  "recurringFilterAll": "All",
+  "recurringFilterExpense": "Expenses",
+  "recurringFilterIncome": "Income",
+  "recurringFilterTransfer": "Transfers",
+  "recurringEmptyTitle": "No Recurring Rules Yet",
+  "recurringEmptyDesc": "Create rules to automate recurring income, expenses, or transfers.",
+  "recurringEmptyCategory": "No rules found in this category",
+  "recurringBadgeAuto": "Auto",
+  "recurringBadgeManual": "Manual",
+  "recurringBadgePaused": "Paused",
+  "recurringPostNow": "Post",
+  "recurringNextShort": "Next",
+  "recurringOptions": "Options",
+  "recurringEdit": "Edit",
+  "recurringDelete": "Delete",
+  "recurringDeleteTitle": "Delete Rule",
+  "recurringDeleteConfirm": "Delete rule \"{title}\"?",
+  "@recurringDeleteConfirm": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "recurringFreqDaily": "Daily",
+  "recurringFreqWeekly": "Weekly",
+  "recurringFreqMonthly": "Monthly",
+  "recurringFreqYearly": "Yearly",
+  "recurringEveryNDays": "Every {n} days",
+  "@recurringEveryNDays": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNWeeks": "Every {n} weeks",
+  "@recurringEveryNWeeks": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNMonths": "Every {n} months",
+  "@recurringEveryNMonths": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNYears": "Every {n} years",
+  "@recurringEveryNYears": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringDayOfMonthShort": "Day {day}",
+  "@recurringDayOfMonthShort": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "recurringForecastCashFlow": "30-Day Cash Flow",
+  "recurringForecastItemsCount": "{count} items",
+  "@recurringForecastItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "recurringExpectedIn": "Expected In",
+  "recurringExpectedOut": "Expected Out",
+  "recurringExpectedNet": "Net",
+  "recurringForecastEmpty": "No upcoming transactions in the next 30 days",
+  "recurringDueToday": "Today",
+  "recurringDueTomorrow": "Tomorrow",
+  "recurringDueInDays": "In {days}d",
+  "@recurringDueInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "recurringFormCreateTitle": "New Recurring Rule",
+  "recurringFormEditTitle": "Edit Recurring Rule",
+  "recurringSectionBasic": "Rule Details",
+  "recurringSectionAccount": "Account & Category",
+  "recurringSectionSchedule": "Schedule & Automation",
+  "recurringSectionExtra": "Additional Settings",
+  "recurringFieldTitle": "Rule Title *",
+  "recurringFieldTitleHint": "e.g. Rent, Salary, Netflix",
+  "recurringFieldTitleRequired": "Title is required",
+  "recurringFieldAmount": "Amount (THB) *",
+  "recurringFieldAmountRequired": "Amount required",
+  "recurringFieldAmountInvalid": "Invalid amount",
+  "recurringFieldFromAccount": "From Account",
+  "recurringFieldToAccount": "To Account",
+  "recurringFieldDestAccount": "Destination Account",
+  "recurringFieldSelectAccount": "Please select an account",
+  "recurringFieldCategory": "Category",
+  "recurringFieldNoCategory": "-- No Category --",
+  "recurringFieldInterval": "Every (cycle)",
+  "recurringFieldIntervalInvalid": "Must be ≥ 1",
+  "recurringFieldDayOfMonth": "Day of month (1–31)",
+  "recurringFieldDayInvalid": "Enter 1–31",
+  "recurringFieldNextRun": "Next Run",
+  "recurringFieldEndDate": "End Date",
+  "recurringFieldNoEndDate": "No end date",
+  "recurringFieldClearEndDate": "Clear end date",
+  "recurringAutoPostTitle": "Auto-Post",
+  "recurringAutoPostOnDesc": "Automatically create transaction when due",
+  "recurringAutoPostOffDesc": "Ask for manual confirmation before posting",
+  "recurringIncomeSettingsTitle": "Accrued Income & Tax Settings",
+  "recurringAccruedTitle": "Record as Accrued Income",
+  "recurringAccruedDesc": "Stored as uncleared accrued income until received",
+  "recurringWorkPeriodLabel": "Work Period",
+  "recurringWorkPeriodPrev": "Previous Month (N-1)",
+  "recurringWorkPeriodSame": "Same Month (N)",
+  "recurringTaxCategoryLabel": "Tax Category",
+  "recurringTaxNone": "-- General / None --",
+  "recurringTax40_1": "40(1) Salary / Bonus",
+  "recurringTax40_2": "40(2) Freelance / Allowance",
+  "recurringTax40_4": "40(4) Dividend / Interest",
+  "recurringTaxExempt": "Tax Exempt",
+  "recurringFieldNote": "Note (Optional)",
+  "recurringBtnSave": "Save Changes",
+  "recurringBtnCreate": "Create Rule",
+  "recurringPreviewAuto": "Auto-post",
+  "recurringPreviewManual": "Manual confirm"
 }

@@ -428,5 +428,146 @@
     "placeholders": {
       "delta": { "type": "String" }
     }
-  }
+  },
+  "recurringTitle": "รายการอัตโนมัติ (Recurring)",
+  "recurringProcessTooltip": "ตรวจสอบและทำรายการที่ถึงกำหนด",
+  "recurringTabSaved": "กฎที่บันทึกไว้",
+  "recurringTabForecast": "พยากรณ์ 30 วัน",
+  "recurringNewRule": "สร้างกฎใหม่",
+  "recurringProcessedCount": "ประมวลผลสำเร็จ: ทำรายการอัตโนมัติแล้ว {count} รายการ",
+  "@recurringProcessedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "recurringNoneDue": "ไม่มีรายการที่ถึงกำหนดรอบในขณะนี้",
+  "recurringPostedSingle": "บันทึกรายการ \"{title}\" เรียบร้อยแล้ว",
+  "@recurringPostedSingle": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "recurringMonthlyIn": "รับประจำ/เดือน",
+  "recurringMonthlyOut": "จ่ายประจำ/เดือน",
+  "recurringFilterAll": "ทั้งหมด",
+  "recurringFilterExpense": "รายจ่าย",
+  "recurringFilterIncome": "รายรับ",
+  "recurringFilterTransfer": "โอนเงิน",
+  "recurringEmptyTitle": "ยังไม่มีกฎรายการอัตโนมัติ",
+  "recurringEmptyDesc": "สร้างกฎเพื่อช่วยบันทึกรายรับรายจ่ายประจำอัตโนมัติ เช่น เงินเดือน ค่าเช่า หรือค่าน้ำไฟ",
+  "recurringEmptyCategory": "ไม่พบรายการในหมวดนี้",
+  "recurringBadgeAuto": "Auto",
+  "recurringBadgeManual": "รอยืนยัน",
+  "recurringBadgePaused": "ปิดอยู่",
+  "recurringPostNow": "ทำรายการ",
+  "recurringNextShort": "รอบถัดไป",
+  "recurringOptions": "ตัวเลือก",
+  "recurringEdit": "แก้ไข",
+  "recurringDelete": "ลบ",
+  "recurringDeleteTitle": "ยืนยันลบกฎ",
+  "recurringDeleteConfirm": "คุณต้องการลบ \"{title}\" หรือไม่?",
+  "@recurringDeleteConfirm": {
+    "placeholders": {
+      "title": { "type": "String" }
+    }
+  },
+  "recurringFreqDaily": "รายวัน",
+  "recurringFreqWeekly": "สัปดาห์",
+  "recurringFreqMonthly": "รายเดือน",
+  "recurringFreqYearly": "รายปี",
+  "recurringEveryNDays": "ทุก {n} วัน",
+  "@recurringEveryNDays": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNWeeks": "ทุก {n} สัปดาห์",
+  "@recurringEveryNWeeks": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNMonths": "ทุก {n} เดือน",
+  "@recurringEveryNMonths": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringEveryNYears": "ทุก {n} ปี",
+  "@recurringEveryNYears": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
+  "recurringDayOfMonthShort": "วันที่ {day}",
+  "@recurringDayOfMonthShort": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "recurringForecastCashFlow": "กระแสเงินสด 30 วัน",
+  "recurringForecastItemsCount": "{count} รายการ",
+  "@recurringForecastItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "recurringExpectedIn": "คาดว่าจะรับ",
+  "recurringExpectedOut": "คาดว่าจะจ่าย",
+  "recurringExpectedNet": "สุทธิ",
+  "recurringForecastEmpty": "ไม่มีรายการที่คาดว่าจะเกิดขึ้นใน 30 วันข้างหน้า",
+  "recurringDueToday": "วันนี้",
+  "recurringDueTomorrow": "พรุ่งนี้",
+  "recurringDueInDays": "อีก {days} วัน",
+  "@recurringDueInDays": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "recurringFormCreateTitle": "สร้างรายการอัตโนมัติ",
+  "recurringFormEditTitle": "แก้ไขรายการอัตโนมัติ",
+  "recurringSectionBasic": "ข้อมูลรายการ",
+  "recurringSectionAccount": "บัญชีและหมวดหมู่",
+  "recurringSectionSchedule": "รอบเวลาและการทำงาน",
+  "recurringSectionExtra": "ตั้งค่าเพิ่มเติม",
+  "recurringFieldTitle": "ชื่อรายการ *",
+  "recurringFieldTitleHint": "เช่น ค่าเช่าห้อง, เงินเดือน, Coway",
+  "recurringFieldTitleRequired": "กรุณาระบุชื่อรายการ",
+  "recurringFieldAmount": "จำนวนเงิน (บาท) *",
+  "recurringFieldAmountRequired": "กรุณาระบุจำนวนเงิน",
+  "recurringFieldAmountInvalid": "จำนวนเงินไม่ถูกต้อง",
+  "recurringFieldFromAccount": "จากบัญชี",
+  "recurringFieldToAccount": "เข้าบัญชี",
+  "recurringFieldDestAccount": "ไปยังบัญชี",
+  "recurringFieldSelectAccount": "กรุณาเลือกบัญชี",
+  "recurringFieldCategory": "หมวดหมู่",
+  "recurringFieldNoCategory": "-- ไม่ระบุหมวดหมู่ --",
+  "recurringFieldInterval": "ทุกๆ (รอบ)",
+  "recurringFieldIntervalInvalid": "ต้อง ≥ 1",
+  "recurringFieldDayOfMonth": "วันที่ของเดือน (1–31)",
+  "recurringFieldDayInvalid": "ระบุ 1–31",
+  "recurringFieldNextRun": "รอบถัดไป",
+  "recurringFieldEndDate": "วันสิ้นสุด",
+  "recurringFieldNoEndDate": "ไม่มีวันสิ้นสุด",
+  "recurringFieldClearEndDate": "ล้างวันสิ้นสุด",
+  "recurringAutoPostTitle": "บันทึกอัตโนมัติ (Auto-Post)",
+  "recurringAutoPostOnDesc": "ลงบัญชีให้อัตโนมัติเมื่อถึงกำหนดรอบ",
+  "recurringAutoPostOffDesc": "แจ้งเตือนให้คุณกดยืนยันเองก่อนลงบัญชี",
+  "recurringIncomeSettingsTitle": "ตั้งค่ารายรับค้างรับ & ภาษี",
+  "recurringAccruedTitle": "บันทึกเป็นรายรับค้างรับ (Accrued)",
+  "recurringAccruedDesc": "ตั้งเป็นค้างรับไว้ก่อน ยังไม่เพิ่มยอดบัญชีจนกว่าจะกดรับเงิน",
+  "recurringWorkPeriodLabel": "รอบเดือนทำงาน (Work Period)",
+  "recurringWorkPeriodPrev": "เดือนก่อนหน้า (N-1) เช่น เงินเดือน/P4P",
+  "recurringWorkPeriodSame": "เดือนเดียวกัน (N)",
+  "recurringTaxCategoryLabel": "ประเภทเงินได้พึงประเมิน (ภาษี)",
+  "recurringTaxNone": "-- ไม่ระบุภาษี / เงินได้ทั่วไป --",
+  "recurringTax40_1": "40(1) เงินเดือน / โบนัส / ค่าจ้างประจำ",
+  "recurringTax40_2": "40(2) ค่าจ้างทั่วไป / เบี้ยเลี้ยง / ฟรีแลนซ์",
+  "recurringTax40_4": "40(4) ดอกเบี้ย / เงินปันผล",
+  "recurringTaxExempt": "เงินได้ที่ได้รับยกเว้นภาษี",
+  "recurringFieldNote": "บันทึกช่วยจำ (ไม่บังคับ)",
+  "recurringBtnSave": "บันทึกการแก้ไข",
+  "recurringBtnCreate": "สร้างรายการ",
+  "recurringPreviewAuto": "บันทึกอัตโนมัติ",
+  "recurringPreviewManual": "แจ้งเตือนรอยืนยัน"
 }

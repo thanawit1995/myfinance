@@ -104,7 +104,6 @@ class SyncService extends StateNotifier<SyncState> {
     'asset_prices',
     'balance_snapshots',
     'transactions',
-    'recurring_rules',
   ];
 
   StreamSubscription? _connectivitySub;
@@ -681,7 +680,14 @@ class SyncService extends StateNotifier<SyncState> {
         _syncLiabilities(userId, null, pushOnly: true),
         _syncAssets(userId, null, pushOnly: true),
         _syncBudgets(userId, null, pushOnly: true),
-        _syncRecurring(userId, null, pushOnly: true, activeOnly: true),
+        _syncRecurring(
+          userId,
+          null,
+          pushOnly: true,
+          activeOnly: true,
+          pruneStaleCloudRows: true,
+          throwOnPushError: true,
+        ),
         _syncBalanceSnapshots(userId, null, pushOnly: true),
       ]);
 
@@ -2045,11 +2051,56 @@ class SyncService extends StateNotifier<SyncState> {
     return base.isEmpty ? '[dom:$dayOfMonth]' : '$base [dom:$dayOfMonth]';
   }
 
+  static String _formatLocalYmd(DateTime d) {
+    final local = d.toLocal();
+    return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+  }
+
+  static DateTime? _parseCloudDatePreservingCalendarDay(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final ymdMatch = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(trimmed);
+    if (ymdMatch != null) {
+      final y = int.parse(ymdMatch.group(1)!);
+      final m = int.parse(ymdMatch.group(2)!);
+      final d = int.parse(ymdMatch.group(3)!);
+      return DateTime(y, m, d, 9, 0);
+    }
+    return DateTime.parse(trimmed).toLocal();
+  }
+
+  static String? _stripSyncMetaFromNote(String? note) {
+    if (note == null) return null;
+    final cleaned = note
+        .replaceAll(RegExp(r'\s*\[sync_(?:next|auto|int|last|end|dest|cur):[^\]]*\]'), '')
+        .replaceAll(RegExp(r'\s{2,}'), ' ')
+        .trim();
+    return cleaned.isEmpty ? null : cleaned;
+  }
+
+  static String? _encodeRuleNoteWithSyncMeta(RecurringRule r) {
+    final baseWithDom = _encodeRuleNoteWithMeta(_stripSyncMetaFromNote(r.note), r.dayOfMonth) ?? '';
+    final tags = <String>[
+      if (baseWithDom.isNotEmpty) baseWithDom,
+      '[sync_next:${_formatLocalYmd(r.nextRunDate)}]',
+      '[sync_auto:${r.autoPost ? 1 : 0}]',
+      if (r.intervalUnits != 1) '[sync_int:${r.intervalUnits}]',
+      if (r.lastPostedDate != null) '[sync_last:${_formatLocalYmd(r.lastPostedDate!)}]',
+      if (r.endDate != null) '[sync_end:${_formatLocalYmd(r.endDate!)}]',
+      if (r.destinationAccountId != null && r.destinationAccountId!.isNotEmpty)
+        '[sync_dest:${r.destinationAccountId}]',
+      if (r.currencyCode != 'THB') '[sync_cur:${r.currencyCode}]',
+    ];
+    return tags.join(' ').trim();
+  }
+
   static List<List<Map<String, dynamic>>> buildRecurringRuleUpsertCandidates(
     List<RecurringRule> localRows,
     String userId,
   ) {
-    final standardFull = localRows.map((r) => {
+    // Candidate 0: Standard v2 supabase_schema.sql
+    final standardV2 = localRows.map((r) => {
       'id': r.id,
       'user_id': userId,
       'title': r.title,
@@ -2067,47 +2118,51 @@ class SyncService extends StateNotifier<SyncState> {
       'interval_units': r.intervalUnits,
       'auto_post': r.autoPost,
       'last_posted_date': r.lastPostedDate?.toUtc().toIso8601String(),
-      'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
+      'note': _encodeRuleNoteWithMeta(_stripSyncMetaFromNote(r.note), r.dayOfMonth),
       'sync_version': 1,
       'created_at': r.createdAt.toUtc().toIso8601String(),
       'updated_at': r.updatedAt.toUtc().toIso8601String(),
       'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
     }).toList();
 
-    final legacyFull = standardFull
-        .map((m) => {
-              ...m,
-              'name': m['title'],
-              'account_id': m['source_account_id'],
-            })
-        .toList();
-
-    final modernMinimal = localRows.map((r) => {
+    // Candidate 1: Original v1 live Supabase schema (name, account_id, next_due_date)
+    final originalV1 = localRows.map((r) => {
       'id': r.id,
       'user_id': userId,
-      'title': r.title,
-      'transaction_type': r.transactionType,
-      'source_account_id': r.sourceAccountId,
+      'name': r.title,
+      'account_id': r.sourceAccountId,
       'category_id': r.categoryId,
+      'transaction_type': r.transactionType,
       'amount_satang': r.amountSatang,
       'frequency': r.frequency,
-      'next_run_date': r.nextRunDate.toUtc().toIso8601String(),
+      'next_due_date': _formatLocalYmd(r.nextRunDate),
+      'note': _encodeRuleNoteWithSyncMeta(r),
       'is_active': r.isActive,
-      'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
+      'sync_version': 1,
       'created_at': r.createdAt.toUtc().toIso8601String(),
       'updated_at': r.updatedAt.toUtc().toIso8601String(),
       'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
     }).toList();
 
-    final legacyMinimal = modernMinimal
-        .map((m) => {
-              ...m,
-              'name': m['title'],
-              'account_id': m['source_account_id'],
-            })
-        .toList();
+    // Candidate 2: Hybrid v2 + v1 full
+    final hybridFull = List<Map<String, dynamic>>.generate(localRows.length, (i) {
+      final r = localRows[i];
+      return {
+        ...standardV2[i],
+        'name': r.title,
+        'account_id': r.sourceAccountId,
+        'next_due_date': _formatLocalYmd(r.nextRunDate),
+      };
+    });
 
-    return [standardFull, legacyFull, modernMinimal, legacyMinimal];
+    // Candidate 3: Minimal v1 without sync_version
+    final minimalV1 = originalV1.map((m) {
+      final copy = Map<String, dynamic>.from(m);
+      copy.remove('sync_version');
+      return copy;
+    }).toList();
+
+    return [standardV2, originalV1, hybridFull, minimalV1];
   }
 
   static RecurringRulesCompanion parseRecurringRuleFromCloud(
@@ -2121,21 +2176,57 @@ class SyncService extends StateNotifier<SyncState> {
         ? DateTime.parse(row['updated_at'] as String).toLocal()
         : (local?.updatedAt ?? now);
     final freq = row['frequency'] as String? ?? (local?.frequency ?? 'monthly');
+
+    final rawNote = row['note'] as String?;
+    final noteForMeta = rawNote ?? local?.note ?? '';
+
     int? dayOfMonth = (row['day_of_month'] as num?)?.toInt() ?? local?.dayOfMonth;
-    final noteStr = (row['note'] as String?) ?? local?.note ?? '';
-    if (dayOfMonth == null && noteStr.isNotEmpty) {
-      final domMatch = RegExp(r'\[(?:dom|day_of_month):(\d+)\]').firstMatch(noteStr);
+    if (dayOfMonth == null && noteForMeta.isNotEmpty) {
+      final domMatch = RegExp(r'\[(?:dom|day_of_month):(\d+)\]').firstMatch(noteForMeta);
       if (domMatch != null) {
         dayOfMonth = int.tryParse(domMatch.group(1)!);
       }
     }
-    final interval = (row['interval_units'] as num?)?.toInt() ?? (local?.intervalUnits ?? 1);
+
+    int? metaInt;
+    final intMatch = RegExp(r'\[sync_int:(\d+)\]').firstMatch(noteForMeta);
+    if (intMatch != null) metaInt = int.tryParse(intMatch.group(1)!);
+    final interval = (row['interval_units'] as num?)?.toInt() ?? metaInt ?? (local?.intervalUnits ?? 1);
+
+    bool? metaAuto;
+    final autoMatch = RegExp(r'\[sync_auto:([01])\]').firstMatch(noteForMeta);
+    if (autoMatch != null) metaAuto = autoMatch.group(1) == '1';
+    final autoPost = row['auto_post'] as bool? ?? metaAuto ?? (local?.autoPost ?? true);
+
+    String? metaNextYmd;
+    final nextMatch = RegExp(r'\[sync_next:(\d{4}-\d{2}-\d{2})\]').firstMatch(noteForMeta);
+    if (nextMatch != null) metaNextYmd = nextMatch.group(1);
+
+    String? metaLastYmd;
+    final lastMatch = RegExp(r'\[sync_last:(\d{4}-\d{2}-\d{2})\]').firstMatch(noteForMeta);
+    if (lastMatch != null) metaLastYmd = lastMatch.group(1);
+
+    String? metaEndYmd;
+    final endMatch = RegExp(r'\[sync_end:(\d{4}-\d{2}-\d{2})\]').firstMatch(noteForMeta);
+    if (endMatch != null) metaEndYmd = endMatch.group(1);
+
+    String? metaDest;
+    final destMatch = RegExp(r'\[sync_dest:([^\]]+)\]').firstMatch(noteForMeta);
+    if (destMatch != null) metaDest = destMatch.group(1);
+
+    String? metaCur;
+    final curMatch = RegExp(r'\[sync_cur:([^\]]+)\]').firstMatch(noteForMeta);
+    if (curMatch != null) metaCur = curMatch.group(1);
+
+    final parsedCloudNext =
+        _parseCloudDatePreservingCalendarDay(row['next_run_date'] as String?) ??
+            _parseCloudDatePreservingCalendarDay(row['next_due_date'] as String?) ??
+            _parseCloudDatePreservingCalendarDay(metaNextYmd);
 
     final DateTime nextRun;
-    if (row['next_run_date'] != null) {
-      final parsed = DateTime.parse(row['next_run_date'] as String).toLocal();
+    if (parsedCloudNext != null) {
       nextRun = RecurringEngine.alignToScheduledDay(
-        date: parsed,
+        date: parsedCloudNext,
         frequency: freq,
         dayOfMonth: dayOfMonth,
       );
@@ -2154,9 +2245,17 @@ class SyncService extends StateNotifier<SyncState> {
       );
     }
 
-    final DateTime? lastPosted = row['last_posted_date'] != null
-        ? DateTime.parse(row['last_posted_date'] as String).toLocal()
-        : local?.lastPostedDate;
+    final DateTime? lastPosted =
+        _parseCloudDatePreservingCalendarDay(row['last_posted_date'] as String?) ??
+            _parseCloudDatePreservingCalendarDay(metaLastYmd) ??
+            local?.lastPostedDate;
+
+    final DateTime? endDate =
+        _parseCloudDatePreservingCalendarDay(row['end_date'] as String?) ??
+            _parseCloudDatePreservingCalendarDay(metaEndYmd) ??
+            local?.endDate;
+
+    final cleanedNote = _stripSyncMetaFromNote(rawNote);
 
     return RecurringRulesCompanion(
       id: Value(id),
@@ -2168,24 +2267,20 @@ class SyncService extends StateNotifier<SyncState> {
             (local?.sourceAccountId ?? ''),
       ),
       destinationAccountId: Value(
-        row['destination_account_id'] as String? ?? local?.destinationAccountId,
+        row['destination_account_id'] as String? ?? metaDest ?? local?.destinationAccountId,
       ),
       categoryId: Value(row['category_id'] as String? ?? local?.categoryId),
       amountSatang: Value((row['amount_satang'] as num?)?.toInt() ?? (local?.amountSatang ?? 0)),
-      currencyCode: Value(row['currency_code'] as String? ?? (local?.currencyCode ?? 'THB')),
+      currencyCode: Value(row['currency_code'] as String? ?? metaCur ?? (local?.currencyCode ?? 'THB')),
       frequency: Value(freq),
       dayOfMonth: Value(dayOfMonth),
       nextRunDate: Value(nextRun),
-      endDate: Value(
-        row['end_date'] != null
-            ? DateTime.parse(row['end_date'] as String).toLocal()
-            : local?.endDate,
-      ),
+      endDate: Value(endDate),
       isActive: Value(row['is_active'] as bool? ?? (local?.isActive ?? true)),
       intervalUnits: Value(interval),
-      autoPost: Value(row['auto_post'] as bool? ?? (local?.autoPost ?? true)),
+      autoPost: Value(autoPost),
       lastPostedDate: Value(lastPosted),
-      note: Value(row['note'] as String? ?? local?.note),
+      note: Value(rawNote != null ? cleanedNote : local?.note),
       createdAt: Value(
         row['created_at'] != null
             ? DateTime.parse(row['created_at'] as String).toLocal()
@@ -2206,6 +2301,8 @@ class SyncService extends StateNotifier<SyncState> {
     bool pushOnly = false,
     bool pullOnly = false,
     bool activeOnly = false,
+    bool pruneStaleCloudRows = false,
+    bool throwOnPushError = false,
   }) async {
     int pulled = 0;
     try {
@@ -2215,10 +2312,11 @@ class SyncService extends StateNotifier<SyncState> {
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
         final localRows = await q.get();
 
+        bool uploaded = localRows.isEmpty;
+        Object? lastError;
+
         if (localRows.isNotEmpty) {
           final candidates = buildRecurringRuleUpsertCandidates(localRows, userId);
-          Object? lastError;
-          bool uploaded = false;
           for (final payload in candidates) {
             try {
               await _supabase.from('recurring_rules').upsert(payload, onConflict: 'id');
@@ -2228,8 +2326,64 @@ class SyncService extends StateNotifier<SyncState> {
               lastError = e;
             }
           }
+
+          // Dynamic PGRST204 column stripper fallback for partially migrated Supabase schemas
+          if (!uploaded && lastError != null) {
+            final errStr = lastError.toString();
+            final colRegex = RegExp(r"Could not find the '([^']+)' column");
+            if (colRegex.hasMatch(errStr)) {
+              final missingFirst = colRegex.firstMatch(errStr)!.group(1)!;
+              final baseIndex = (missingFirst == 'name' || missingFirst == 'account_id') ? 0 : 1;
+              final dynamicPayload = candidates[baseIndex]
+                  .map((m) => Map<String, dynamic>.from(m))
+                  .toList();
+              var currentErr = errStr;
+              for (int attempt = 0; attempt < 12; attempt++) {
+                final match = colRegex.firstMatch(currentErr);
+                if (match == null) break;
+                final colToStrip = match.group(1)!;
+                for (final rowMap in dynamicPayload) {
+                  rowMap.remove(colToStrip);
+                }
+                try {
+                  await _supabase.from('recurring_rules').upsert(dynamicPayload, onConflict: 'id');
+                  uploaded = true;
+                  break;
+                } catch (e) {
+                  lastError = e;
+                  currentErr = e.toString();
+                }
+              }
+            }
+          }
+
           if (!uploaded && lastError != null) {
             debugPrint('[Sync] Recurring rules upsert failed across all schema candidates: $lastError');
+            if (throwOnPushError) throw lastError;
+          }
+        }
+
+        // Safe Upsert-Then-Prune: only remove stale cloud rules AFTER local rules are safely uploaded
+        if (pruneStaleCloudRows && uploaded) {
+          try {
+            final activeIds = localRows.map((r) => r.id).toSet();
+            final existingCloud = await _supabase
+                .from('recurring_rules')
+                .select('id')
+                .eq('user_id', userId) as List<dynamic>;
+            final staleIds = existingCloud
+                .map((r) => (r as Map<String, dynamic>)['id'] as String)
+                .where((id) => !activeIds.contains(id))
+                .toList();
+            if (staleIds.isNotEmpty) {
+              const chunkSize = 150;
+              for (var i = 0; i < staleIds.length; i += chunkSize) {
+                final chunk = staleIds.sublist(i, math.min(i + chunkSize, staleIds.length));
+                await _supabase.from('recurring_rules').delete().inFilter('id', chunk);
+              }
+            }
+          } catch (e) {
+            debugPrint('[Sync] Recurring rules prune note: $e');
           }
         }
       }
@@ -2267,6 +2421,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Recurring rules sync info: $e');
+      if (throwOnPushError) rethrow;
     }
     return pulled;
   }

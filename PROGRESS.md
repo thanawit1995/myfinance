@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (แก้ปัญหา Force Push/Force Pull กฎรายการประจำและแจ้งเตือนไม่ตรงกันข้ามเครื่อง)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (รองรับสคีมา `recurring_rules` รุ่น v1 บน Supabase และเปลี่ยน Force Push เป็น Upsert-Then-Prune เพื่อป้องกันข้อมูลหาย)
+
+- [x] **Support Supabase v1 `recurring_rules` Schema & Safe Upsert-Then-Prune on Force Push (`sync_service.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. สาเหตุและแนวทางแก้**:
+    - ตาราง `recurring_rules` จริงบน Supabase บางโปรเจกต์ถูกสร้างจากสคีมา v1 (`name`, `account_id`, `next_due_date` ไม่มี `title`/`source_account_id`/`next_run_date`) ทำให้ชุดอัปโหลดเดิมล้มเหลวทุกชุดหลังจากลบข้อมูลเก่าไปแล้ว
+    - ถอด `'recurring_rules'` ออกจาก `forcePushResetTables` (ไม่ลบล่วงหน้า) แล้วเปลี่ยนเป็น **Upsert-Then-Prune** คืออัปโหลดกฎจากเครื่องให้สำเร็จก่อนแล้วค่อยลบเฉพาะแถวเก่าที่ไม่ตรงกับรายการในเครื่อง และให้ Force Push แจ้ง error ทันทีหากอัปโหลดไม่ผ่าน
+  - **2. รองรับทั้ง v2, v1 (`name`/`account_id`/`next_due_date`) และคอลัมน์ต่างกันแบบอัตโนมัติ**:
+    - เพิ่ม Candidate สำหรับสคีมา v1 ใน `buildRecurringRuleUpsertCandidates()` พร้อมฝากเมตา (`[sync_next:YYYY-MM-DD]`, `[sync_auto:0|1]`, `[sync_int]`, `[sync_last]`, `[sync_end]`, `[sync_dest]`, `[sync_cur]`) ไว้ใน `note` และล้างแท็กออกเมื่อ `parseRecurringRuleFromCloud()` ดึงกลับมาเป็น SQLite เพื่อไม่ให้คลาดเคลื่อนแม้แต่วันเดียว
+    - เพิ่ม Dynamic `PGRST204` fallback ที่ตัดคอลัมน์ซึ่งไม่มีบนคลาวด์ออกให้อัตโนมัติเมื่อเจอสคีมาผสม
+  - **3. การทดสอบและการรับรองคุณภาพ**:
+    - อัปเดต Unit Test ใน `test/core/full_auto_sync_test.dart` ทดสอบ Round-Trip ทั้งสคีมา v2 และ v1 (`name`/`account_id`/`next_due_date`) ครบทุกฟิลด์
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **314/314 tests passed (100%)**
 
 - [x] **Fix Recurring Rules & Notifications Consistency Across Force Push / Force Pull (`sync_service.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
   - **1. ล้างและอัปโหลด `recurring_rules` ให้ตรงสคีมาจริงตอน Force Push (`sync_service.dart`)**:

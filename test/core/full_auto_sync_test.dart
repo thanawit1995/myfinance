@@ -119,12 +119,12 @@ void main() {
       expect(prefs.getString('custom_lumi_card_bg_base64'), isNull);
     });
 
-    test('forcePushResetTables includes recurring_rules and transactions', () {
-      expect(SyncService.forcePushResetTables, contains('recurring_rules'));
+    test('forcePushResetTables wipes transactions safely and does not pre-wipe recurring_rules before upsert', () {
       expect(SyncService.forcePushResetTables, contains('transactions'));
+      expect(SyncService.forcePushResetTables, isNot(contains('recurring_rules')));
     });
 
-    test('buildRecurringRuleUpsertCandidates & parseRecurringRuleFromCloud preserve schedule across Force Push/Pull', () {
+    test('buildRecurringRuleUpsertCandidates & parseRecurringRuleFromCloud preserve schedule across both v2 and v1 Supabase schemas', () {
       final now = DateTime(2026, 12, 4, 18, 0);
       final cowayRule = RecurringRule(
         id: 'rule-coway',
@@ -153,19 +153,19 @@ void main() {
         title: 'เงินส่งเสริมพิเศษ',
         transactionType: 'income',
         sourceAccountId: 'acc-ktb',
-        destinationAccountId: null,
+        destinationAccountId: 'acc-dest',
         categoryId: 'cat-2',
         amountSatang: 500000,
-        currencyCode: 'THB',
+        currencyCode: 'USD',
         frequency: 'monthly',
         dayOfMonth: 10,
         nextRunDate: DateTime(2026, 12, 10, 9, 0),
-        endDate: null,
+        endDate: DateTime(2027, 12, 10),
         isActive: true,
-        intervalUnits: 1,
-        autoPost: true,
+        intervalUnits: 2,
+        autoPost: false,
         lastPostedDate: DateTime(2026, 11, 10, 9, 0),
-        note: null,
+        note: '[work_period:prev_month]',
         createdAt: DateTime(2026, 10, 10),
         updatedAt: DateTime(2026, 11, 10, 9, 0),
         deletedAt: null,
@@ -177,48 +177,83 @@ void main() {
       );
       expect(candidates.length, 4);
 
-      // Candidate 0 matches standard supabase_schema.sql (no 'name' or 'account_id' columns)
-      final standard = candidates[0];
-      expect(standard.first.containsKey('name'), isFalse);
-      expect(standard.first.containsKey('account_id'), isFalse);
-      expect(standard.first['title'], 'Coway - ตัดบัตรเครดิต');
-      expect(standard.first['source_account_id'], 'acc-cc');
-      expect(standard.first['day_of_month'], 5);
+      // Candidate 0 matches standard v2 supabase_schema.sql
+      final standardV2 = candidates[0];
+      expect(standardV2.first.containsKey('name'), isFalse);
+      expect(standardV2.first.containsKey('account_id'), isFalse);
+      expect(standardV2.first['title'], 'Coway - ตัดบัตรเครดิต');
+      expect(standardV2.first['source_account_id'], 'acc-cc');
+      expect(standardV2.first['day_of_month'], 5);
 
-      // Candidate 1 preserves legacy fallback keys
-      expect(candidates[1].first['name'], 'Coway - ตัดบัตรเครดิต');
-      expect(candidates[1].first['account_id'], 'acc-cc');
+      // Candidate 1 matches original v1 live Supabase schema (name, account_id, next_due_date)
+      final originalV1 = candidates[1];
+      expect(originalV1.first.keys.toSet(), {
+        'id',
+        'user_id',
+        'name',
+        'account_id',
+        'category_id',
+        'transaction_type',
+        'amount_satang',
+        'frequency',
+        'next_due_date',
+        'note',
+        'is_active',
+        'sync_version',
+        'created_at',
+        'updated_at',
+        'deleted_at',
+      });
+      expect(originalV1[0]['name'], 'Coway - ตัดบัตรเครดิต');
+      expect(originalV1[0]['account_id'], 'acc-cc');
+      expect(originalV1[0]['next_due_date'], '2026-12-05');
+      expect(originalV1[1]['next_due_date'], '2026-12-10');
 
-      // Round-trip parse back into Drift Companion preserves exact nextRunDate & dayOfMonth
-      final parsedCoway = SyncService.parseRecurringRuleFromCloud(
-        standard[0],
+      // Round-trip v2 schema parse preserves exact nextRunDate & dayOfMonth
+      final parsedV2Coway = SyncService.parseRecurringRuleFromCloud(
+        standardV2[0],
         nowOverride: now,
       );
-      expect(parsedCoway.nextRunDate.value.year, 2026);
-      expect(parsedCoway.nextRunDate.value.month, 12);
-      expect(parsedCoway.nextRunDate.value.day, 5);
-      expect(parsedCoway.dayOfMonth.value, 5);
-      expect(parsedCoway.lastPostedDate.value?.day, 5);
-      expect(parsedCoway.autoPost.value, isTrue);
+      expect(parsedV2Coway.nextRunDate.value.year, 2026);
+      expect(parsedV2Coway.nextRunDate.value.month, 12);
+      expect(parsedV2Coway.nextRunDate.value.day, 5);
+      expect(parsedV2Coway.dayOfMonth.value, 5);
+      expect(parsedV2Coway.lastPostedDate.value?.day, 5);
+      expect(parsedV2Coway.autoPost.value, isTrue);
 
-      final parsedP4p = SyncService.parseRecurringRuleFromCloud(
-        standard[1],
+      // Round-trip v1 schema parse restores ALL fields losslessly & strips [sync_*] metadata from note
+      final parsedV1Coway = SyncService.parseRecurringRuleFromCloud(
+        originalV1[0],
         nowOverride: now,
       );
-      expect(parsedP4p.nextRunDate.value.year, 2026);
-      expect(parsedP4p.nextRunDate.value.month, 12);
-      expect(parsedP4p.nextRunDate.value.day, 10);
-      expect(parsedP4p.dayOfMonth.value, 10);
+      expect(parsedV1Coway.title.value, 'Coway - ตัดบัตรเครดิต');
+      expect(parsedV1Coway.sourceAccountId.value, 'acc-cc');
+      expect(parsedV1Coway.nextRunDate.value.year, 2026);
+      expect(parsedV1Coway.nextRunDate.value.month, 12);
+      expect(parsedV1Coway.nextRunDate.value.day, 5);
+      expect(parsedV1Coway.dayOfMonth.value, 5);
+      expect(parsedV1Coway.autoPost.value, isTrue);
+      expect(parsedV1Coway.lastPostedDate.value?.day, 5);
+      expect(parsedV1Coway.note.value, 'Auto debit [dom:5]');
+      expect(parsedV1Coway.note.value, isNot(contains('[sync_')));
 
-      // Legacy minimal cloud payload (missing day_of_month column) recovers dom from [dom:X] in note
-      final minimalRow = candidates[2][1];
-      expect(minimalRow.containsKey('day_of_month'), isFalse);
-      final parsedFromMinimal = SyncService.parseRecurringRuleFromCloud(
-        minimalRow,
+      final parsedV1P4p = SyncService.parseRecurringRuleFromCloud(
+        originalV1[1],
         nowOverride: now,
       );
-      expect(parsedFromMinimal.dayOfMonth.value, 10);
-      expect(parsedFromMinimal.nextRunDate.value.day, 10);
+      expect(parsedV1P4p.title.value, 'เงินส่งเสริมพิเศษ');
+      expect(parsedV1P4p.sourceAccountId.value, 'acc-ktb');
+      expect(parsedV1P4p.destinationAccountId.value, 'acc-dest');
+      expect(parsedV1P4p.currencyCode.value, 'USD');
+      expect(parsedV1P4p.intervalUnits.value, 2);
+      expect(parsedV1P4p.autoPost.value, isFalse);
+      expect(parsedV1P4p.endDate.value?.year, 2027);
+      expect(parsedV1P4p.nextRunDate.value.year, 2026);
+      expect(parsedV1P4p.nextRunDate.value.month, 12);
+      expect(parsedV1P4p.nextRunDate.value.day, 10);
+      expect(parsedV1P4p.dayOfMonth.value, 10);
+      expect(parsedV1P4p.note.value, '[work_period:prev_month] [dom:10]');
+      expect(parsedV1P4p.note.value, isNot(contains('[sync_')));
     });
   });
 }

@@ -1288,4 +1288,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String syncForcePullSnapshotFallbackNotice(int count) {
     return 'Force Pull complete! Restored $count missing cloud tables (including investment holdings) from Master Snapshot.';
   }
+
+  @override
+  String get portfolioAssignToPortfolio => 'Assign to Portfolio';
+
+  @override
+  String get portfolioSelectPortfolioTitle => 'Select Portfolio';
+
+  @override
+  String get portfolioUnassignedOption => 'General (No Portfolio)';
+
+  @override
+  String portfolioAssignedSuccess(String symbol) {
+    return 'Updated portfolio for $symbol';
+  }
+
+  @override
+  String get portfolioEditAssetInfo => 'Edit Asset Info';
+
+  @override
+  String get portfolioCreateNew => 'Create New Portfolio';
+
+  @override
+  String get portfolioRowMoreTooltip => 'Asset options';
 }

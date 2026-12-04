@@ -581,5 +581,17 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "portfolioAssignToPortfolio": "จัดเข้าพอร์ตการลงทุน",
+  "portfolioSelectPortfolioTitle": "เลือกพอร์ตการลงทุน",
+  "portfolioUnassignedOption": "ทั่วไป (ไม่มีพอร์ต)",
+  "portfolioAssignedSuccess": "อัปเดตพอร์ตของ {symbol} เรียบร้อยแล้ว",
+  "@portfolioAssignedSuccess": {
+    "placeholders": {
+      "symbol": { "type": "String" }
+    }
+  },
+  "portfolioEditAssetInfo": "แก้ไขข้อมูลสินทรัพย์",
+  "portfolioCreateNew": "สร้างพอร์ตลงทุนใหม่",
+  "portfolioRowMoreTooltip": "ตัวเลือกสินทรัพย์"
 }

@@ -581,5 +581,17 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "portfolioAssignToPortfolio": "Assign to Portfolio",
+  "portfolioSelectPortfolioTitle": "Select Portfolio",
+  "portfolioUnassignedOption": "General (No Portfolio)",
+  "portfolioAssignedSuccess": "Updated portfolio for {symbol}",
+  "@portfolioAssignedSuccess": {
+    "placeholders": {
+      "symbol": { "type": "String" }
+    }
+  },
+  "portfolioEditAssetInfo": "Edit Asset Info",
+  "portfolioCreateNew": "Create New Portfolio",
+  "portfolioRowMoreTooltip": "Asset options"
 }

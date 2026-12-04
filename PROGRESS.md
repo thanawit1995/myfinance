@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (แก้ไขปัญหาสินทรัพย์ที่ถือครองและตาราง Phase 2 ไม่ซิงค์ตอน Force Push / Force Pull พร้อมสคริปต์ SQL รวมชุดเดียว)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (ซ่อมเมนูแก้ไขสินทรัพย์ไม่ให้ตกขอบ + เพิ่มปุ่มจัดเข้าพอร์ตลงทุนและแก้คิวซิงค์เบื้องหลัง)
+
+- [x] **Restore Edit Asset Action, Add Quick Portfolio Assignment & Fix Sync Lock Contention (`portfolio_screen.dart`, `sync_service.dart`, `app_th.arb`, `app_en.arb`, `portfolio_holding_options_test.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. แก้หน้าต่างตัวเลือกสินทรัพย์ที่ถือครองถูกตัดขอบ + เพิ่มปุ่มจัดเข้าพอร์ต (`portfolio_screen.dart`)**:
+    - เปิด `isScrollControlled: true` และห่อด้วย `ConstrainedBox(maxHeight: 85%)` + `SingleChildScrollView` ใน `_showHoldingOptions()` เพื่อให้เห็นปุ่ม **"แก้ไขข้อมูลสินทรัพย์"** ครบ 100% ทั้งบนคอมโน้ตบุ๊ก (1280×720) และมือถือ
+    - เพิ่มฟังก์ชัน `_showAssignPortfolioSheet()` สำหรับกดเลือกย้ายสินทรัพย์เข้าพอร์ตย่อย / ตั้งเป็นทั่วไป / สร้างพอร์ตใหม่ได้ทันทีจากหน้าเดียว
+    - เพิ่มปุ่มเมนู 3 จุด (`⋮`) ด้านขวาของแต่ละแถวสินทรัพย์ที่ถือครอง (รวมทั้งเพิ่มเมนู "จัดเข้าพอร์ตการลงทุน" ในแถวสินทรัพย์รอเข้าซื้อด้วย)
+  - **2. แก้การชนกันของ Force Pull/Push กับซิงค์เบื้องหลัง (`sync_service.dart`)**:
+    - เพิ่ม `_activeSyncCompleter` ให้ปุ่ม Force Pull / Force Push รอซิงค์เบื้องหลังจบก่อนอัตโนมัติ (ไม่เด้ง Error สีแดงหลอกเวลาเพิ่งเปิดเว็บ) พร้อมระบุข้อความสาเหตุชัดเจน
+    - แก้ `quickStartupSync()` ให้เรียก `onSyncCompleted` และ `onPreferencesSynced` ทันทีเมื่อทำ Auto Force Pull สำเร็จผ่านพารามิเตอร์ `didAutoForcePull` ใน `shouldNotifyUiAfterSync()`
+  - **3. การแปลภาษาและการทดสอบ**:
+    - เพิ่มข้อความเข้าไฟล์ `app_th.arb` / `app_en.arb` (`flutter gen-l10n`) และเพิ่ม Widget Test ใน `test/features/portfolio_holding_options_test.dart` (ทดสอบครบ 4 โหมดสี VAULT/Lumi × Light/Dark ทั้งจอ 1280×720 และ 390×844) + Unit Test ใน `test/core/full_auto_sync_test.dart`
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **327/327 tests passed (100%)**
 
 - [x] **Fix Investment Lots & Phase 2 Missing Cloud Tables Sync via Auto Master Snapshot Fallback (`sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `backup_restore_service.dart`, `backup_restore_screen.dart`, `sync_all_missing_tables.sql`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
   - **1. กู้คืนตารางที่ยังไม่มีบนคลาวด์อัตโนมัติตอน Force Pull (`backup_restore_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`)**:

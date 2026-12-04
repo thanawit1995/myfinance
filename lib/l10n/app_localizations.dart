@@ -2443,6 +2443,48 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ดึงข้อมูลทับเครื่องนี้สำเร็จ! กู้คืนตารางที่ยังไม่มีบนคลาวด์ {count} ตาราง (รวมสินทรัพย์ที่ถือครอง) จาก Master Snapshot ให้ครบแล้ว'**
   String syncForcePullSnapshotFallbackNotice(int count);
+
+  /// No description provided for @portfolioAssignToPortfolio.
+  ///
+  /// In th, this message translates to:
+  /// **'จัดเข้าพอร์ตการลงทุน'**
+  String get portfolioAssignToPortfolio;
+
+  /// No description provided for @portfolioSelectPortfolioTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เลือกพอร์ตการลงทุน'**
+  String get portfolioSelectPortfolioTitle;
+
+  /// No description provided for @portfolioUnassignedOption.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั่วไป (ไม่มีพอร์ต)'**
+  String get portfolioUnassignedOption;
+
+  /// No description provided for @portfolioAssignedSuccess.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดตพอร์ตของ {symbol} เรียบร้อยแล้ว'**
+  String portfolioAssignedSuccess(String symbol);
+
+  /// No description provided for @portfolioEditAssetInfo.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขข้อมูลสินทรัพย์'**
+  String get portfolioEditAssetInfo;
+
+  /// No description provided for @portfolioCreateNew.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างพอร์ตลงทุนใหม่'**
+  String get portfolioCreateNew;
+
+  /// No description provided for @portfolioRowMoreTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'ตัวเลือกสินทรัพย์'**
+  String get portfolioRowMoreTooltip;
 }
 
 class _AppLocalizationsDelegate

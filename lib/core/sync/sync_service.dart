@@ -117,10 +117,44 @@ class SyncService extends StateNotifier<SyncState> {
   final Set<String> _pendingPushTables = <String>{};
   DateTime? _lastPushAt;
   bool _isPerformingSync = false;
+  Completer<void>? _activeSyncCompleter;
   DateTime? _lastSyncCompletedAt;
   DateTime? _lastResumeSyncTime;
   void Function()? onSyncCompleted;
   void Function()? onPreferencesSynced;
+
+  void _beginSyncLock() {
+    _isPerformingSync = true;
+    final prev = _activeSyncCompleter;
+    if (prev != null && !prev.isCompleted) {
+      prev.complete();
+    }
+    _activeSyncCompleter = Completer<void>();
+  }
+
+  void _endSyncLock() {
+    _isPerformingSync = false;
+    final c = _activeSyncCompleter;
+    _activeSyncCompleter = null;
+    if (c != null && !c.isCompleted) {
+      c.complete();
+    }
+  }
+
+  Future<bool> _waitForActiveSyncIfNeeded({Duration timeout = const Duration(seconds: 25)}) async {
+    final deadline = DateTime.now().add(timeout);
+    while (_isPerformingSync || state.status == SyncStatus.syncing) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) return false;
+      final waiter = _activeSyncCompleter?.future;
+      if (waiter == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      } else {
+        await waiter.timeout(remaining, onTimeout: () {});
+      }
+    }
+    return !_isPerformingSync && state.status != SyncStatus.syncing;
+  }
 
   /// ตรวจสอบว่าอีกเครื่องหนึ่งเพิ่งทำ Force Push ทับคลาวด์หรือไม่
   /// หากใช่ เครื่องนี้ควรดึงข้อมูลจากคลาวด์มาทับแทน (Force Pull) แทนการส่งของเก่ากลับขึ้นไป
@@ -149,8 +183,9 @@ class SyncService extends StateNotifier<SyncState> {
     required int repairedRows,
     required int dedupedRows,
     required int postedRecurring,
+    bool didAutoForcePull = false,
   }) =>
-      (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
+      didAutoForcePull || (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
 
   /// ตรวจสอบว่า error จาก Supabase เป็นกรณี "ยังไม่มีตารางนี้บนคลาวด์" (PostgREST PGRST205 / Postgres 42P01) หรือไม่
   @visibleForTesting
@@ -321,7 +356,7 @@ class SyncService extends StateNotifier<SyncState> {
     // Use dedicated _lastPushAt so we never advance state.lastSyncAt (which tracks last full pull).
     final pushSince = _lastPushAt ?? state.lastSyncAt ?? DateTime.now().subtract(const Duration(minutes: 5));
 
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(isBackgroundSyncing: true);
 
     try {
@@ -393,7 +428,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Silent push error: $e');
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       state = state.copyWith(isBackgroundSyncing: false);
     }
@@ -403,14 +438,14 @@ class SyncService extends StateNotifier<SyncState> {
   Future<void> pushUserPreferencesSilently() async {
     if (!_auth.isLoggedIn || _isPerformingSync || state.status == SyncStatus.syncing) return;
     final userId = _auth.currentUser!.id;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(isBackgroundSyncing: true);
     try {
       await _syncUserPreferences(userId, pushOnly: true);
     } catch (e) {
       debugPrint('[Sync] Silent preferences push error: $e');
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       state = state.copyWith(isBackgroundSyncing: false);
     }
@@ -445,7 +480,7 @@ class SyncService extends StateNotifier<SyncState> {
       return;
     }
 
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = silent
         ? state.copyWith(isBackgroundSyncing: true, errorMessage: null)
         : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, errorMessage: null);
@@ -454,6 +489,7 @@ class SyncService extends StateNotifier<SyncState> {
     int repairedRows = 0;
     int dedupedRows = 0;
     int postedRecurring = 0;
+    bool didAutoForcePull = false;
 
     try {
       // Check whether another device performed a Force Push since our last applied reset
@@ -477,11 +513,14 @@ class SyncService extends StateNotifier<SyncState> {
             localDeviceId: localDeviceId,
           )) {
             debugPrint('[Sync] Detected cloud Force Push from another device -> running safe auto Force Pull');
-            await _performForcePullCloudToLocal(
+            final ok = await _performForcePullCloudToLocal(
               userId,
               createSafetyBackup: true,
               cloudForcePushAt: cloudForcePushAt,
             );
+            if (ok) {
+              didAutoForcePull = true;
+            }
             return;
           }
         }
@@ -565,7 +604,7 @@ class SyncService extends StateNotifier<SyncState> {
       debugPrint('[Sync] Quick startup sync error: $e');
       state = state.copyWith(status: SyncStatus.idle, isBackgroundSyncing: false);
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       if (state.isBackgroundSyncing) {
         state = state.copyWith(isBackgroundSyncing: false);
@@ -575,8 +614,12 @@ class SyncService extends StateNotifier<SyncState> {
         repairedRows: repairedRows,
         dedupedRows: dedupedRows,
         postedRecurring: postedRecurring,
+        didAutoForcePull: didAutoForcePull,
       )) {
         onSyncCompleted?.call();
+      }
+      if (didAutoForcePull) {
+        onPreferencesSynced?.call();
       }
     }
   }
@@ -586,7 +629,7 @@ class SyncService extends StateNotifier<SyncState> {
   /// ค้นหาและล้างรายการที่ซ้ำกันออกจากทั้งเครื่องและ Supabase
   Future<int> cleanDuplicates() async {
     if (state.status == SyncStatus.syncing || _isPerformingSync) return 0;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
 
     try {
@@ -669,7 +712,7 @@ class SyncService extends StateNotifier<SyncState> {
       state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
       return 0;
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
@@ -678,11 +721,18 @@ class SyncService extends StateNotifier<SyncState> {
   /// เขียนทับคลาวด์ด้วยข้อมูลเครื่องนี้ 100% (Force Push Local to Cloud)
   /// ลบข้อมูลธุรกรรมเก่าบน Supabase และส่งข้อมูลสะอาดจากเครื่องขึ้นไปแทนที่ครบทุกตาราง
   Future<bool> forcePushLocalToCloud() async {
-    if (!_auth.isLoggedIn) return false;
-    if (state.status == SyncStatus.syncing || _isPerformingSync) return false;
+    if (!_auth.isLoggedIn) {
+      state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ');
+      return false;
+    }
+    final ready = await _waitForActiveSyncIfNeeded();
+    if (!ready) {
+      state = state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่');
+      return false;
+    }
 
     final userId = _auth.currentUser!.id;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
 
     try {
@@ -830,7 +880,7 @@ class SyncService extends StateNotifier<SyncState> {
       state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
       return false;
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
@@ -839,11 +889,18 @@ class SyncService extends StateNotifier<SyncState> {
   /// ดึงข้อมูลทั้งหมดจากคลาวด์มาเขียนทับเครื่องนี้ 100% (Force Pull Cloud to Local)
   /// สร้าง Safety Backup ในเครื่องให้อัตโนมัติก่อนล้างข้อมูลเก่า และไม่ลบหากคลาวด์ยังไม่มีข้อมูล
   Future<bool> forcePullCloudToLocal({bool createSafetyBackup = true}) async {
-    if (!_auth.isLoggedIn) return false;
-    if (state.status == SyncStatus.syncing || _isPerformingSync) return false;
+    if (!_auth.isLoggedIn) {
+      state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ');
+      return false;
+    }
+    final ready = await _waitForActiveSyncIfNeeded();
+    if (!ready) {
+      state = state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่');
+      return false;
+    }
 
     final userId = _auth.currentUser!.id;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
 
     try {
@@ -853,7 +910,7 @@ class SyncService extends StateNotifier<SyncState> {
       state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
       return false;
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       if (state.isBackgroundSyncing) {
         state = state.copyWith(isBackgroundSyncing: false);
@@ -1110,7 +1167,7 @@ class SyncService extends StateNotifier<SyncState> {
     if (state.status == SyncStatus.syncing || _isPerformingSync) return false;
 
     final userId = _auth.currentUser!.id;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
 
     try {
@@ -1160,7 +1217,7 @@ class SyncService extends StateNotifier<SyncState> {
       state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
       return false;
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
@@ -1239,7 +1296,7 @@ class SyncService extends StateNotifier<SyncState> {
     if (state.status == SyncStatus.syncing || _isPerformingSync) return;
 
     final userId = _auth.currentUser!.id;
-    _isPerformingSync = true;
+    _beginSyncLock();
     state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
 
     try {
@@ -1268,7 +1325,7 @@ class SyncService extends StateNotifier<SyncState> {
         errorMessage: e.toString(),
       );
     } finally {
-      _isPerformingSync = false;
+      _endSyncLock();
       _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }

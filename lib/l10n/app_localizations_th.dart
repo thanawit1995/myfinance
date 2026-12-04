@@ -1290,4 +1290,27 @@ class AppLocalizationsTh extends AppLocalizations {
   String syncForcePullSnapshotFallbackNotice(int count) {
     return 'ดึงข้อมูลทับเครื่องนี้สำเร็จ! กู้คืนตารางที่ยังไม่มีบนคลาวด์ $count ตาราง (รวมสินทรัพย์ที่ถือครอง) จาก Master Snapshot ให้ครบแล้ว';
   }
+
+  @override
+  String get portfolioAssignToPortfolio => 'จัดเข้าพอร์ตการลงทุน';
+
+  @override
+  String get portfolioSelectPortfolioTitle => 'เลือกพอร์ตการลงทุน';
+
+  @override
+  String get portfolioUnassignedOption => 'ทั่วไป (ไม่มีพอร์ต)';
+
+  @override
+  String portfolioAssignedSuccess(String symbol) {
+    return 'อัปเดตพอร์ตของ $symbol เรียบร้อยแล้ว';
+  }
+
+  @override
+  String get portfolioEditAssetInfo => 'แก้ไขข้อมูลสินทรัพย์';
+
+  @override
+  String get portfolioCreateNew => 'สร้างพอร์ตลงทุนใหม่';
+
+  @override
+  String get portfolioRowMoreTooltip => 'ตัวเลือกสินทรัพย์';
 }

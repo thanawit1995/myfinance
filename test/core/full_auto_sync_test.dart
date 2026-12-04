@@ -528,5 +528,28 @@ void main() {
         expect(prefs.getString('custom_lumi_mascot_base64'), 'bW9jay1tYXNjb3Q=');
       },
     );
+
+    test('shouldNotifyUiAfterSync notifies UI after auto force pull even when numeric delta counts are zero', () {
+      expect(
+        SyncService.shouldNotifyUiAfterSync(
+          pulledRows: 0,
+          repairedRows: 0,
+          dedupedRows: 0,
+          postedRecurring: 0,
+          didAutoForcePull: true,
+        ),
+        isTrue,
+      );
+      expect(
+        SyncService.shouldNotifyUiAfterSync(
+          pulledRows: 0,
+          repairedRows: 0,
+          dedupedRows: 0,
+          postedRecurring: 0,
+          didAutoForcePull: false,
+        ),
+        isFalse,
+      );
+    });
   });
 }

@@ -305,59 +305,83 @@ class AdaptiveFormFooter extends StatelessWidget {
     final secondaryText = VaultTheme.secondaryText(context);
     final isDark = VaultTheme.isDark(context);
 
-    return Row(
-      children: [
-        if (leadingAction != null) ...[
-          Flexible(child: leadingAction!),
-          const SizedBox(width: 8),
-        ] else
-          const Spacer(),
-        if (leadingAction != null) const Spacer(),
-        TextButton(
-          onPressed: isSaving ? null : onCancel,
-          style: TextButton.styleFrom(
-            foregroundColor: secondaryText,
-            minimumSize: const Size(0, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-          ),
-          child: Text(
-            cancelLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: VaultTheme.fontFamily),
-          ),
+    final cancelBtn = TextButton(
+      onPressed: isSaving ? null : onCancel,
+      style: TextButton.styleFrom(
+        foregroundColor: secondaryText,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      child: Text(
+        cancelLabel,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontFamily: VaultTheme.fontFamily,
+          fontSize: 13.5,
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: FilledButton(
-            onPressed: isSaving ? null : onSubmit,
-            style: FilledButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: isDark && !VaultTheme.isLumi(context) ? Colors.black : Colors.white,
-              minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: isSaving
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: isDark && !VaultTheme.isLumi(context) ? Colors.black : Colors.white,
-                    ),
-                  )
-                : Text(
-                    submitLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontWeight: FontWeight.w700,
-                    ),
+      ),
+    );
+
+    final submitBtn = Flexible(
+      child: FilledButton(
+        onPressed: isSaving ? null : onSubmit,
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: isDark && !VaultTheme.isLumi(context) ? Colors.black : Colors.white,
+          minimumSize: const Size(0, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: isSaving
+            ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: isDark && !VaultTheme.isLumi(context) ? Colors.black : Colors.white,
+                ),
+              )
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  submitLabel,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+              ),
+      ),
+    );
+
+    if (leadingAction != null) {
+      return Row(
+        children: [
+          leadingAction!,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                cancelBtn,
+                const SizedBox(width: 6),
+                submitBtn,
+              ],
+            ),
           ),
-        ),
+        ],
+      );
+    }
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        cancelBtn,
+        const SizedBox(width: 8),
+        submitBtn,
       ],
     );
   }

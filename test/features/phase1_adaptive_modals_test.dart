@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' hide isNotNull, isNull, Column;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -191,6 +192,10 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('แก้ไขหมวดหมู่'), findsOneWidget);
         expect(find.text('บันทึกการแก้ไข'), findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(find.text('บันทึกการแก้ไข')).didExceedMaxLines,
+          isFalse,
+        );
         await tester.tap(find.text('ยกเลิก'));
         await tester.pumpAndSettle();
 
@@ -200,6 +205,10 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('แก้ไขรายการ'), findsOneWidget);
         expect(find.text('บันทึกการแก้ไข'), findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(find.text('บันทึกการแก้ไข')).didExceedMaxLines,
+          isFalse,
+        );
         await tester.tap(find.text('ยกเลิก'));
         await tester.pumpAndSettle();
 

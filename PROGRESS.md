@@ -3,8 +3,8 @@
 อัปเดตล่าสุด: 4 ธันวาคม 2026 (Phase 1: สร้าง AdaptiveFormModal กลาง และอัปเกรดหน้าต่าง Add/Edit บัญชี-บัตรเครดิต-งบประมาณ-โครงการ-หมวดหมู่-ธุรกรรม)
 
 - [x] **Phase 1 Adaptive Form Modals Unification (`adaptive_form_modal.dart`, `add_account_dialog.dart`, `edit_credit_card_dialog.dart`, `accounts_screen.dart`, `budget_screen.dart`, `category_form_dialog.dart`, `edit_transaction_dialog.dart`, `phase1_adaptive_modals_test.dart`) (4 ธ.ค. 2026)**:
-  - **1. สร้างชิ้นส่วนกลาง `AdaptiveFormModal` (`lib/core/widgets/adaptive_form_modal.dart`)**:
-    - เพิ่ม `showAdaptiveFormModal`, `AdaptiveFormModalShell` (Bottom Sheet เต็มความกว้างหลบคีย์บอร์ด + `SafeArea` บนมือถือ `< 600px` และ Dialog คุม `maxWidth` กึ่งกลางบน PC/Tablet `>= 600px`), `AdaptiveFormModalShell.inputDecoration` รองรับครบ 4 โหมดสี (VAULT/Lumi × Light/Dark), และ `AdaptiveFormFooter`
+  - **1. สร้างชิ้นส่วนกลาง `AdaptiveFormModal` ([adaptive_form_modal.dart](file:///c:/Projects/myfinance/lib/core/widgets/adaptive_form_modal.dart))**:
+    - เพิ่ม `showAdaptiveFormModal`, `AdaptiveFormModalShell` (Bottom Sheet เต็มความกว้างหลบคีย์บอร์ด + `SafeArea` บนมือถือ `< 600px` และ Dialog คุม `maxWidth` กึ่งกลางบน PC/Tablet `>= 600px`), `AdaptiveFormModalShell.inputDecoration` รองรับครบ 4 โหมดสี (VAULT/Lumi × Light/Dark), และ `AdaptiveFormFooter` (ใช้ `MainAxisAlignment.end` + `FittedBox.scaleDown` กันปุ่ม `"บันทึกการแก้ไข"` ถูกตัดคำบนจอมือถือ)
   - **2. อัปเกรดหน้าต่าง Add/Edit บัญชีและบัตรเครดิต (`add_account_dialog.dart`, `edit_credit_card_dialog.dart`, `accounts_screen.dart`)**:
     - เปลี่ยนเป็น Adaptive Modal ทั้ง 3 จุด, จัดระยะหัวข้อกับปุ่มไอคอนใหม่, และเปลี่ยนการคำนวณเงินเริ่มต้น/วงเงินบัตรเครดิตเป็น `Money.tryParse` (หน่วย `int` สตางค์) แทน `double`
   - **3. อัปเกรดหน้าต่างงบประมาณรายเดือน & โครงการพิเศษ (`budget_screen.dart`)**:

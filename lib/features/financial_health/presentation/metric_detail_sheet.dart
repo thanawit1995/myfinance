@@ -1,285 +1,266 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../domain/models/health_metric_result.dart';
 
 class MetricDetailSheet extends StatelessWidget {
   final HealthMetricResult metric;
+  final bool isBottomSheet;
 
-  const MetricDetailSheet({super.key, required this.metric});
+  const MetricDetailSheet({
+    super.key,
+    required this.metric,
+    this.isBottomSheet = true,
+  });
 
   static Future<void> show(BuildContext context, HealthMetricResult metric) {
-    return showModalBottomSheet(
+    return showAdaptiveFormModal<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => MetricDetailSheet(metric: metric),
+      builder: (_, isBottomSheet) => MetricDetailSheet(
+        metric: metric,
+        isBottomSheet: isBottomSheet,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final statusColor = _getStatusColor(metric.status);
+    final isDark = VaultTheme.isDark(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final border = VaultTheme.border(context);
+    final accent = VaultTheme.accent(context);
+    final statusColor = _getStatusColor(context, metric.status, isDark);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+    return AdaptiveFormModalShell(
+      isBottomSheet: isBottomSheet,
+      title: metric.title,
+      subtitle: '${isThai ? "ตัวชี้วัดที่" : "Metric #"} ${metric.metricIndex} · ${metric.code.toUpperCase()}',
+      leadingIcon: _getStatusIcon(metric.status),
+      accentColor: statusColor,
+      maxDialogWidth: 540,
+      titleTrailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: statusColor.withValues(alpha: isDark ? 0.22 : 0.12),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: statusColor.withValues(alpha: 0.4), width: 0.8),
+        ),
+        child: Text(
+          _getStatusLabel(metric.status, isThai),
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: statusColor,
+          ),
+        ),
       ),
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.85,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Handle bar
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade400,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (metric.subtitle.isNotEmpty) ...[
+            Text(
+              metric.subtitle,
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                color: secondaryText,
               ),
             ),
+            const SizedBox(height: 12),
+          ],
 
-            // Header: Title & Status Badge
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // Score, Current, Target Summary Strip
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            decoration: BoxDecoration(
+              color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.60),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: border.withValues(alpha: 0.55), width: 0.7),
+            ),
+            child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${isThai ? "ตัวชี้วัดที่" : "Metric #"} ${metric.metricIndex}: ${metric.code.toUpperCase()}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        metric.title,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (metric.subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          metric.subtitle,
-                          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ],
-                  ),
+                _buildStatColumn(
+                  context,
+                  label: isThai ? 'คะแนนที่ได้' : 'Score',
+                  value: '${metric.score} / ${metric.maxScore}',
+                  valueColor: statusColor,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: statusColor.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(_getStatusIcon(metric.status), size: 16, color: statusColor),
-                      const SizedBox(width: 4),
-                      Text(
-                        _getStatusLabel(metric.status, isThai),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: statusColor,
-                        ),
-                      ),
-                    ],
-                  ),
+                Container(height: 30, width: 0.8, color: border.withValues(alpha: 0.7)),
+                _buildStatColumn(
+                  context,
+                  label: isThai ? 'ค่าปัจจุบัน' : 'Current',
+                  value: metric.formattedValue,
+                  valueColor: primaryText,
+                ),
+                Container(height: 30, width: 0.8, color: border.withValues(alpha: 0.7)),
+                _buildStatColumn(
+                  context,
+                  label: isThai ? 'เกณฑ์เป้าหมาย' : 'Target',
+                  value: metric.targetThreshold,
+                  valueColor: accent,
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
-            // Score & Target Card
-            Card(
-              elevation: 0,
-              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildStatColumn(isThai ? 'คะแนนที่ได้' : 'Score', '${metric.score} / ${metric.maxScore}', statusColor),
-                    Container(height: 36, width: 1, color: Colors.grey.shade300),
-                    _buildStatColumn(isThai ? 'ค่าปัจจุบัน' : 'Current', metric.formattedValue, theme.colorScheme.onSurface),
-                    Container(height: 36, width: 1, color: Colors.grey.shade300),
-                    _buildStatColumn(isThai ? 'เกณฑ์เป้าหมาย' : 'Target', metric.targetThreshold, Colors.blueGrey.shade700),
-                  ],
-                ),
+          // Calculation Formula
+          Text(
+            isThai ? 'สูตรการคำนวณ' : 'Calculation Formula',
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.40 : 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: border.withValues(alpha: 0.65), width: 0.8),
+            ),
+            child: Text(
+              metric.formulaDescription,
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                color: accent,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
-            // Formula Box
-            Text(
-              isThai ? 'สูตรการคำนวณ' : 'Calculation Formula',
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+          // Source of Numbers
+          Text(
+            isThai ? 'ที่มาของตัวเลข (Source of Numbers)' : 'Source of Numbers (Breakdown)',
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: primaryText,
             ),
-            const SizedBox(height: 6),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
+          ),
+          const SizedBox(height: 6),
+          if (metric.breakdownItems.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(
-                metric.formulaDescription,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
+                isThai ? 'ไม่มีตัวเลขแยกย่อย' : 'No breakdown data',
+                style: TextStyle(fontSize: 12.5, color: secondaryText),
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Source of Numbers (Transparent Breakdown)
-            Text(
-              isThai ? 'ที่มาของตัวเลข (Source of Numbers)' : 'Source of Numbers (Breakdown)',
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            if (metric.breakdownItems.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(isThai ? 'ไม่มีตัวเลขแยกย่อย' : 'No breakdown data', style: TextStyle(color: Colors.grey.shade600)),
-              )
-            else
-              ...metric.breakdownItems.map((item) => _buildBreakdownRow(context, item)),
-            const SizedBox(height: 20),
-
-            // Recommendation Card
-            Text(
-              isThai ? 'คำแนะนำและการปรับปรุง' : 'Recommendation & Next Steps',
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            )
+          else
+            ...metric.breakdownItems.asMap().entries.map((entry) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.lightbulb_outline, color: statusColor, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      metric.recommendation,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: theme.colorScheme.onSurface,
-                        height: 1.4,
-                      ),
+                  _buildBreakdownRow(context, entry.value),
+                  if (entry.key < metric.breakdownItems.length - 1)
+                    Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.5)),
+                ],
+              );
+            }),
+          const SizedBox(height: 16),
+
+          // Recommendation
+          Text(
+            isThai ? 'คำแนะนำและการปรับปรุง' : 'Recommendation & Next Steps',
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: primaryText,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: isDark ? 0.14 : 0.08),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: statusColor.withValues(alpha: 0.35), width: 0.8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.lightbulb_outline_rounded, color: statusColor, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    metric.recommendation,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 13,
+                      color: primaryText,
+                      height: 1.4,
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Close button
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(isThai ? 'ปิดหน้าต่างนี้' : 'Close'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatColumn(String label, String value, Color valueColor) {
-    return Column(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11.5, color: Colors.grey),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: valueColor,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBreakdownRow(BuildContext context, MetricBreakdownItem item) {
-    final theme = Theme.of(context);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.label,
-                  style: const TextStyle(fontSize: 12.5),
                 ),
-                if (item.note != null && item.note!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    item.note!,
-                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
-                  ),
-                ],
               ],
             ),
           ),
-          const SizedBox(width: 12),
+        ],
+      ),
+      footer: SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            backgroundColor: accent,
+            foregroundColor: isDark && !VaultTheme.isLumi(context) ? Colors.black : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            isThai ? 'ปิดหน้าต่างนี้' : 'Close',
+            style: const TextStyle(fontFamily: VaultTheme.fontFamily, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color valueColor,
+  }) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Text(
-            item.formattedValue,
-            style: const TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 13.5,
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 11,
+              color: VaultTheme.secondaryText(context),
+            ),
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: VaultTheme.tabular(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: valueColor,
+              ),
             ),
           ),
         ],
@@ -287,25 +268,73 @@ class MetricDetailSheet extends StatelessWidget {
     );
   }
 
-  Color _getStatusColor(HealthStatus status) {
+  Widget _buildBreakdownRow(BuildContext context, MetricBreakdownItem item) {
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.label,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 12.5,
+                    color: primaryText,
+                  ),
+                ),
+                if (item.note != null && item.note!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    item.note!,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 11,
+                      color: secondaryText,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            item.formattedValue,
+            style: VaultTheme.tabular(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: primaryText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getStatusColor(BuildContext context, HealthStatus status, bool isDark) {
     switch (status) {
       case HealthStatus.pass:
-        return Colors.green.shade700;
+        return VaultTheme.positive(context);
       case HealthStatus.warning:
-        return Colors.amber.shade800;
+        return isDark ? Colors.amber.shade300 : Colors.amber.shade800;
       case HealthStatus.fail:
-        return Colors.red.shade700;
+        return VaultTheme.negative(context);
     }
   }
 
   IconData _getStatusIcon(HealthStatus status) {
     switch (status) {
       case HealthStatus.pass:
-        return Icons.check_circle_outline;
+        return Icons.check_circle_outline_rounded;
       case HealthStatus.warning:
         return Icons.warning_amber_rounded;
       case HealthStatus.fail:
-        return Icons.error_outline;
+        return Icons.error_outline_rounded;
     }
   }
 

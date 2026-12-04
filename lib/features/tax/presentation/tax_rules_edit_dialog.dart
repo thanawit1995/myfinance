@@ -5,17 +5,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/database_provider.dart';
+import '../../../core/money/money.dart';
+import '../../../core/theme/vault_theme.dart';
+import '../../../core/widgets/adaptive_form_modal.dart';
 
 class TaxRulesEditDialog extends ConsumerStatefulWidget {
   final int taxYear;
   final TaxRule? existingRule;
   final VoidCallback onSaved;
+  final bool isBottomSheet;
 
   const TaxRulesEditDialog({
     super.key,
     required this.taxYear,
     this.existingRule,
     required this.onSaved,
+    this.isBottomSheet = false,
   });
 
   static Future<void> show(
@@ -24,13 +29,14 @@ class TaxRulesEditDialog extends ConsumerStatefulWidget {
     TaxRule? existingRule,
     required VoidCallback onSaved,
   }) {
-    return showDialog(
+    return showAdaptiveFormModal<void>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => TaxRulesEditDialog(
+      builder: (ctx, isBottomSheet) => TaxRulesEditDialog(
         taxYear: taxYear,
         existingRule: existingRule,
         onSaved: onSaved,
+        isBottomSheet: isBottomSheet,
       ),
     );
   }
@@ -53,6 +59,15 @@ class _TaxRulesEditDialogState extends ConsumerState<TaxRulesEditDialog> {
   late TextEditingController _thaiEsgCtrl;
 
   bool _isSaving = false;
+
+  String _formatSatang(int satang) {
+    return satang % 100 == 0 ? '${satang ~/ 100}' : Money(satang).toDecimal.toString();
+  }
+
+  int _parseSatang(TextEditingController ctrl, int fallbackSatang) {
+    final m = Money.tryParse(ctrl.text.trim().replaceAll(',', ''));
+    return (m != null && m.satang >= 0) ? m.satang : fallbackSatang;
+  }
 
   @override
   void initState() {
@@ -79,17 +94,17 @@ class _TaxRulesEditDialogState extends ConsumerState<TaxRulesEditDialog> {
     final healthSatang = (limits['healthInsuranceMaxSatang'] as num?)?.toInt() ?? 2500000;
     final thaiEsgSatang = (limits['thaiEsgMaxSatang'] as num?)?.toInt() ?? 30000000;
 
-    _personalCtrl = TextEditingController(text: (personalSatang ~/ 100).toString());
-    _spouseCtrl = TextEditingController(text: (spouseSatang ~/ 100).toString());
-    _childCtrl = TextEditingController(text: (childSatang ~/ 100).toString());
+    _personalCtrl = TextEditingController(text: _formatSatang(personalSatang));
+    _spouseCtrl = TextEditingController(text: _formatSatang(spouseSatang));
+    _childCtrl = TextEditingController(text: _formatSatang(childSatang));
     _expenseRateCtrl = TextEditingController(text: expRate);
-    _expenseMaxCtrl = TextEditingController(text: (expMaxSatang ~/ 100).toString());
+    _expenseMaxCtrl = TextEditingController(text: _formatSatang(expMaxSatang));
     _medical406Ctrl = TextEditingController(text: med406);
     _flat408Ctrl = TextEditingController(text: flat408);
-    _socialSecurityCtrl = TextEditingController(text: (ssSatang ~/ 100).toString());
-    _lifeInsuranceCtrl = TextEditingController(text: (lifeSatang ~/ 100).toString());
-    _healthInsuranceCtrl = TextEditingController(text: (healthSatang ~/ 100).toString());
-    _thaiEsgCtrl = TextEditingController(text: (thaiEsgSatang ~/ 100).toString());
+    _socialSecurityCtrl = TextEditingController(text: _formatSatang(ssSatang));
+    _lifeInsuranceCtrl = TextEditingController(text: _formatSatang(lifeSatang));
+    _healthInsuranceCtrl = TextEditingController(text: _formatSatang(healthSatang));
+    _thaiEsgCtrl = TextEditingController(text: _formatSatang(thaiEsgSatang));
   }
 
   @override
@@ -111,18 +126,18 @@ class _TaxRulesEditDialogState extends ConsumerState<TaxRulesEditDialog> {
   Future<void> _save() async {
     setState(() => _isSaving = true);
     try {
-      final personalSatang = (int.tryParse(_personalCtrl.text.replaceAll(',', '')) ?? 60000) * 100;
-      final spouseSatang = (int.tryParse(_spouseCtrl.text.replaceAll(',', '')) ?? 60000) * 100;
-      final childSatang = (int.tryParse(_childCtrl.text.replaceAll(',', '')) ?? 30000) * 100;
-      final expRate = double.tryParse(_expenseRateCtrl.text) ?? 50.0;
-      final expMaxSatang = (int.tryParse(_expenseMaxCtrl.text.replaceAll(',', '')) ?? 100000) * 100;
-      final med406 = double.tryParse(_medical406Ctrl.text) ?? 60.0;
-      final flat408 = double.tryParse(_flat408Ctrl.text) ?? 60.0;
+      final personalSatang = _parseSatang(_personalCtrl, 6000000);
+      final spouseSatang = _parseSatang(_spouseCtrl, 6000000);
+      final childSatang = _parseSatang(_childCtrl, 3000000);
+      final expRate = double.tryParse(_expenseRateCtrl.text.trim()) ?? 50.0;
+      final expMaxSatang = _parseSatang(_expenseMaxCtrl, 10000000);
+      final med406 = double.tryParse(_medical406Ctrl.text.trim()) ?? 60.0;
+      final flat408 = double.tryParse(_flat408Ctrl.text.trim()) ?? 60.0;
 
-      final ssSatang = (int.tryParse(_socialSecurityCtrl.text.replaceAll(',', '')) ?? 9000) * 100;
-      final lifeSatang = (int.tryParse(_lifeInsuranceCtrl.text.replaceAll(',', '')) ?? 100000) * 100;
-      final healthSatang = (int.tryParse(_healthInsuranceCtrl.text.replaceAll(',', '')) ?? 25000) * 100;
-      final thaiEsgSatang = (int.tryParse(_thaiEsgCtrl.text.replaceAll(',', '')) ?? 300000) * 100;
+      final ssSatang = _parseSatang(_socialSecurityCtrl, 900000);
+      final lifeSatang = _parseSatang(_lifeInsuranceCtrl, 10000000);
+      final healthSatang = _parseSatang(_healthInsuranceCtrl, 2500000);
+      final thaiEsgSatang = _parseSatang(_thaiEsgCtrl, 30000000);
 
       final limits = {
         'socialSecurityMaxSatang': ssSatang,
@@ -189,110 +204,123 @@ class _TaxRulesEditDialogState extends ConsumerState<TaxRulesEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Row(
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final warnColor = isDark ? Colors.amber.shade300 : Colors.amber.shade900;
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final beYear = widget.taxYear + 543;
+
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isThai ? 'แก้ไขกฎและเพดานลดหย่อน' : 'Edit Tax Rules & Deductions',
+      subtitle: isThai ? 'ปีภาษี ค.ศ. ${widget.taxYear} (พ.ศ. $beYear)' : 'Tax Year CE ${widget.taxYear} (B.E. $beYear)',
+      leadingIcon: Icons.tune_rounded,
+      maxDialogWidth: 540,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.tune, color: Colors.blue),
-          const SizedBox(width: 8),
-          Expanded(child: Text('แก้ไขกฎและเพดานลดหย่อน ปีภาษี ${widget.taxYear}')),
-        ],
-      ),
-      content: SizedBox(
-        width: 500,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber.shade400),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.info_outline, size: 18, color: Colors.brown),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'คุณสามารถปรับเปลี่ยนกฎภาษีและเพดานลดหย่อนได้ตามประกาศล่าสุดของกรมสรรพากร โดยไม่ต้องแก้โค้ดโปรแกรม',
-                        style: TextStyle(fontSize: 12, color: Colors.brown),
-                      ),
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: warnColor.withValues(alpha: isDark ? 0.14 : 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: warnColor.withValues(alpha: 0.4), width: 0.8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 17, color: warnColor),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isThai
+                        ? 'คุณสามารถปรับเปลี่ยนกฎภาษีและเพดานลดหย่อนได้ตามประกาศล่าสุดของกรมสรรพากร โดยไม่ต้องแก้โค้ดโปรแกรม'
+                        : 'Customize tax rules and deduction ceilings to match the latest Revenue Department announcements.',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      color: primaryText,
+                      height: 1.35,
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-
-              _buildHeader('ค่าลดหย่อนส่วนบุคคลและครอบครัว (บาท)'),
-              _buildNumberField('ลดหย่อนส่วนตัว', _personalCtrl),
-              _buildNumberField('ลดหย่อนคู่สมรส (ไม่มีเงินได้)', _spouseCtrl),
-              _buildNumberField('ลดหย่อนบุตร (ต่อคน)', _childCtrl),
-
-              const SizedBox(height: 16),
-              _buildHeader('การหักค่าใช้จ่ายตามมาตรา 40'),
-              Row(
-                children: [
-                  Expanded(child: _buildNumberField('อัตรา 40(1)+(2) (%)', _expenseRateCtrl, isPercent: true)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildNumberField('เพดาน 40(1)+(2) (บาท)', _expenseMaxCtrl)),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(child: _buildNumberField('40(6) แพทย์เวชกรรม (%)', _medical406Ctrl, isPercent: true)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _buildNumberField('40(8) เหมาทั่วไป (%)', _flat408Ctrl, isPercent: true)),
-                ],
-              ),
-
-              const SizedBox(height: 16),
-              _buildHeader('เพดานค่าลดหย่อนกองทุนและประกัน (บาท)'),
-              _buildNumberField('ประกันสังคม (สูงสุด/ปี)', _socialSecurityCtrl),
-              _buildNumberField('ประกันชีวิตทั่วไป (สูงสุด/ปี)', _lifeInsuranceCtrl),
-              _buildNumberField('ประกันสุขภาพตนเอง (สูงสุด/ปี)', _healthInsuranceCtrl),
-              _buildNumberField('กองทุน ThaiESG (สูงสุด/ปี)', _thaiEsgCtrl),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _buildHeader(isThai ? 'ค่าลดหย่อนส่วนบุคคลและครอบครัว (บาท)' : 'Personal & Family Allowances (THB)', secondaryText),
+          _buildNumberField(context, isThai ? 'ลดหย่อนส่วนตัว' : 'Personal Allowance', _personalCtrl, primaryText: primaryText),
+          _buildNumberField(context, isThai ? 'ลดหย่อนคู่สมรส (ไม่มีเงินได้)' : 'Spouse Allowance', _spouseCtrl, primaryText: primaryText),
+          _buildNumberField(context, isThai ? 'ลดหย่อนบุตร (ต่อคน)' : 'Child Allowance (per child)', _childCtrl, primaryText: primaryText),
+          const SizedBox(height: 8),
+          _buildHeader(isThai ? 'การหักค่าใช้จ่ายตามมาตรา 40' : 'Section 40 Expense Deductions', secondaryText),
+          Row(
+            children: [
+              Expanded(child: _buildNumberField(context, isThai ? 'อัตรา 40(1)+(2)' : 'Rate 40(1)+(2)', _expenseRateCtrl, isPercent: true, primaryText: primaryText)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildNumberField(context, isThai ? 'เพดาน 40(1)+(2)' : 'Cap 40(1)+(2)', _expenseMaxCtrl, primaryText: primaryText)),
             ],
           ),
-        ),
+          Row(
+            children: [
+              Expanded(child: _buildNumberField(context, isThai ? '40(6) แพทย์เวชกรรม' : '40(6) Medical', _medical406Ctrl, isPercent: true, primaryText: primaryText)),
+              const SizedBox(width: 8),
+              Expanded(child: _buildNumberField(context, isThai ? '40(8) เหมาทั่วไป' : '40(8) General', _flat408Ctrl, isPercent: true, primaryText: primaryText)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _buildHeader(isThai ? 'เพดานค่าลดหย่อนกองทุนและประกัน (บาท)' : 'Insurance & Fund Ceilings (THB)', secondaryText),
+          _buildNumberField(context, isThai ? 'ประกันสังคม (สูงสุด/ปี)' : 'Social Security (Max/Year)', _socialSecurityCtrl, primaryText: primaryText),
+          _buildNumberField(context, isThai ? 'ประกันชีวิตทั่วไป (สูงสุด/ปี)' : 'Life Insurance (Max/Year)', _lifeInsuranceCtrl, primaryText: primaryText),
+          _buildNumberField(context, isThai ? 'ประกันสุขภาพตนเอง (สูงสุด/ปี)' : 'Health Insurance (Max/Year)', _healthInsuranceCtrl, primaryText: primaryText),
+          _buildNumberField(context, isThai ? 'กองทุน ThaiESG (สูงสุด/ปี)' : 'ThaiESG Fund (Max/Year)', _thaiEsgCtrl, primaryText: primaryText),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-          child: const Text('ยกเลิก'),
-        ),
-        ElevatedButton(
-          onPressed: _isSaving ? null : _save,
-          child: _isSaving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('บันทึกกฎภาษี'),
-        ),
-      ],
+      footer: AdaptiveFormFooter(
+        cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+        submitLabel: isThai ? 'บันทึกกฎภาษี' : 'Save Rules',
+        isSaving: _isSaving,
+        onCancel: () => Navigator.of(context).pop(),
+        onSubmit: _save,
+      ),
     );
   }
 
-  Widget _buildHeader(String title) {
+  Widget _buildHeader(String title, Color secondaryText) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 4),
+      padding: const EdgeInsets.only(bottom: 8, top: 2),
       child: Text(
         title,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.blueGrey),
+        style: TextStyle(
+          fontFamily: VaultTheme.fontFamily,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+          color: secondaryText,
+        ),
       ),
     );
   }
 
-  Widget _buildNumberField(String label, TextEditingController ctrl, {bool isPercent = false}) {
+  Widget _buildNumberField(
+    BuildContext context,
+    String label,
+    TextEditingController ctrl, {
+    bool isPercent = false,
+    required Color primaryText,
+  }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: TextField(
         controller: ctrl,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-        decoration: InputDecoration(
+        style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w600, color: primaryText),
+        decoration: AdaptiveFormModalShell.inputDecoration(
+          context,
           labelText: label,
-          isDense: true,
           suffixText: isPercent ? '%' : 'บาท',
-          border: const OutlineInputBorder(),
         ),
       ),
     );

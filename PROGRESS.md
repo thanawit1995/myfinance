@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (Phase 1: สร้าง AdaptiveFormModal กลาง และอัปเกรดหน้าต่าง Add/Edit บัญชี-บัตรเครดิต-งบประมาณ-โครงการ-หมวดหมู่-ธุรกรรม)
+อัปเดตล่าสุด: 5 ธันวาคม 2026 (Phase 2: อัปเกรดหน้าวางแผนภาษี, สุขภาพการเงิน, ถังขยะ และหน้าต่างแก้ไขเป็น VaultTheme + Minimal Flat + AdaptiveFormModal)
+
+- [x] **Phase 2 Settings Screens & Modals Overhaul (`tax_screen.dart`, `tax_rules_edit_dialog.dart`, `financial_health_screen.dart`, `health_settings_dialog.dart`, `metric_detail_sheet.dart`, `trash_bin_screen.dart`, `phase2_settings_screens_test.dart`) (5 ธ.ค. 2026)**:
+  - **วางแผนภาษี (`TaxScreen` + `TaxRulesEditDialog`)**:
+    - เปลี่ยนจากพื้นหลังและ `Card` แบบเดิมเป็น **VaultTheme (Minimal Flat)** ทั้ง **VAULT และ Lumi** (กลางวัน/กลางคืน 4 สภาวะสี), `AppBar` elevation 0 + เส้นคั่น hairline, ครอบด้วย `SafeArea(top: false)` และจำกัด `maxWidth: 920` บนจอใหญ่
+    - ปรับแถบเลือกปีภาษีเป็น Compact Pills ที่แสดง **ทั้งปี ค.ศ. และ พ.ศ.** (ตามกฎหน้าภาษี), ตาราง ภ.ง.ด. แบบ Minimal Flat ใช้ `Money.format` (`int` สตางค์) และหัวข้อรายละเอียด 3 ส่วนแบบกางเปิด/ปิดไม่มีกรอบซ้อน
+    - แปลง `TaxRulesEditDialog` เป็น `AdaptiveFormModal` + ใช้ `Money.tryParse` (ไม่มี `double` เรื่องเงิน)
+  - **สุขภาพการเงิน (`FinancialHealthScreen` + `HealthSettingsDialog` + `MetricDetailSheet`)**:
+    - เปลี่ยนเป็น `VaultTheme` Minimal Flat UI, ลบกรอบ `Card` รอบตัวชี้วัดทั้ง 8 ตัวออก (ใช้แถวโล่งคั่นด้วยเส้น `Divider`), เพิ่มคอนทราสต์สีข้อความ/แถบสถานะใน Dark Mode ให้อ่านชัด 100%
+    - แปลง `HealthSettingsDialog` และ `MetricDetailSheet` เป็น `AdaptiveFormModal` และป้องกันตัวเลขล้นในจอแคบด้วย `Expanded` + `FittedBox.scaleDown`
+  - **ถังขยะ (`TrashBinScreen`)**:
+    - ปรับเป็น `VaultTheme` พร้อม `TabBar` แบบ Compact สูง 44px ข้อความล้วน (`รายการ`, `บัญชี`, `หุ้น / สินทรัพย์`), `SafeArea`, `maxWidth: 920`, ป้ายจำนวนวันคงเหลือและปุ่มกู้คืน/ลบถาวรที่คมชัดทั้งกลางวันและกลางคืน
+  - **การทดสอบ**: เพิ่ม Widget Tests (`phase2_settings_screens_test.dart`) ครอบคลุม 4 ธีม × มือถือ/PC (`flutter analyze` 0 issues, `flutter test` ผ่าน **343/343** tests)
 
 - [x] **Phase 1 Adaptive Form Modals Unification (`adaptive_form_modal.dart`, `add_account_dialog.dart`, `edit_credit_card_dialog.dart`, `accounts_screen.dart`, `budget_screen.dart`, `category_form_dialog.dart`, `edit_transaction_dialog.dart`, `phase1_adaptive_modals_test.dart`) (4 ธ.ค. 2026)**:
   - **1. สร้างชิ้นส่วนกลาง `AdaptiveFormModal` ([adaptive_form_modal.dart](file:///c:/Projects/myfinance/lib/core/widgets/adaptive_form_modal.dart))**:

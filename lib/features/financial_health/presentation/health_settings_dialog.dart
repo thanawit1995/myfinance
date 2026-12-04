@@ -2,14 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 
 class HealthSettingsDialog extends ConsumerStatefulWidget {
-  const HealthSettingsDialog({super.key});
+  final bool isBottomSheet;
+
+  const HealthSettingsDialog({
+    super.key,
+    this.isBottomSheet = false,
+  });
 
   static Future<bool?> show(BuildContext context) {
-    return showDialog<bool>(
+    return showAdaptiveFormModal<bool>(
       context: context,
-      builder: (_) => const HealthSettingsDialog(),
+      builder: (_, isBottomSheet) => HealthSettingsDialog(isBottomSheet: isBottomSheet),
     );
   }
 
@@ -30,6 +38,10 @@ class _HealthSettingsDialogState extends ConsumerState<HealthSettingsDialog> {
   late TextEditingController _medicalCostController;
 
   bool _isLoading = true;
+
+  String _formatSatang(int satang) {
+    return satang % 100 == 0 ? '${satang ~/ 100}' : Money(satang).toDecimal.toString();
+  }
 
   @override
   void initState() {
@@ -79,12 +91,11 @@ class _HealthSettingsDialogState extends ConsumerState<HealthSettingsDialog> {
         _savingsController.text = savings?.targetValue ?? '10.0';
         _invRatioController.text = inv?.targetValue ?? '50.0';
 
-        // Convert satang to Baht for display
         final famSatang = general?.userParam1Satang ?? 0;
-        _familyReserveController.text = (famSatang / 100).toStringAsFixed(0);
+        _familyReserveController.text = _formatSatang(famSatang);
 
         final medSatang = general?.userParam2Satang ?? 50000000;
-        _medicalCostController.text = (medSatang / 100).toStringAsFixed(0);
+        _medicalCostController.text = _formatSatang(medSatang);
 
         _isLoading = false;
       });
@@ -96,8 +107,8 @@ class _HealthSettingsDialogState extends ConsumerState<HealthSettingsDialog> {
 
     final dao = ref.read(financialHealthDaoProvider);
 
-    final famBaht = double.tryParse(_familyReserveController.text.trim()) ?? 0;
-    final medBaht = double.tryParse(_medicalCostController.text.trim()) ?? 500000;
+    final famMoney = Money.tryParse(_familyReserveController.text.trim().replaceAll(',', ''));
+    final medMoney = Money.tryParse(_medicalCostController.text.trim().replaceAll(',', ''));
 
     await dao.upsertSetting(
       metricCode: 'basic_liquidity',
@@ -139,8 +150,8 @@ class _HealthSettingsDialogState extends ConsumerState<HealthSettingsDialog> {
       metricCode: 'general_settings',
       targetOperator: 'info',
       targetValue: '0',
-      userParam1Satang: (famBaht * 100).round(),
-      userParam2Satang: (medBaht * 100).round(),
+      userParam1Satang: famMoney?.satang ?? 0,
+      userParam2Satang: medMoney?.satang ?? 50000000,
     );
 
     if (mounted) {
@@ -151,152 +162,165 @@ class _HealthSettingsDialogState extends ConsumerState<HealthSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
 
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Icon(Icons.tune, color: Colors.blueGrey),
-          const SizedBox(width: 8),
-          Text(isThai ? 'ตั้งค่าเกณฑ์สุขภาพการเงิน' : 'Health Metric Settings'),
-        ],
-      ),
-      content: _isLoading
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isThai ? 'ตั้งค่าเกณฑ์สุขภาพการเงิน' : 'Health Metric Settings',
+      leadingIcon: Icons.tune_rounded,
+      maxDialogWidth: 520,
+      body: _isLoading
           ? const SizedBox(
               height: 150,
               child: Center(child: CircularProgressIndicator()),
             )
-          : SizedBox(
-              width: 480,
-              child: Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isThai
-                            ? 'ปรับแต่งเป้าหมายทางการเงินส่วนบุคคลและพารามิเตอร์ครอบครัว:'
-                            : 'Customize personal financial targets and family parameters:',
-                        style: const TextStyle(fontSize: 12.5, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildSectionLabel(isThai ? '1. ด้านสภาพคล่อง' : '1. Liquidity Pillar'),
-                      _buildNumberField(
-                        controller: _basicLiqController,
-                        label: isThai ? 'เป้าหมายสภาพคล่องพื้นฐาน (เท่า)' : 'Target Basic Liquidity (x)',
-                        hint: '1.0',
-                        suffix: isThai ? 'เท่า' : 'x',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildNumberField(
-                        controller: _emergMonthsController,
-                        label: isThai ? 'เป้าหมายเงินสำรองฉุกเฉิน (เดือน)' : 'Target Emergency Fund (Months)',
-                        hint: '6.0',
-                        suffix: isThai ? 'เดือน' : 'mo',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildSectionLabel(isThai ? '2. ด้านหนี้สิน' : '2. Debt Pillar'),
-                      _buildNumberField(
-                        controller: _dtaController,
-                        label: isThai ? 'เพดานหนี้สินต่อสินทรัพย์ (%)' : 'Debt-to-Asset Ceiling (%)',
-                        hint: '50.0',
-                        suffix: '%',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildNumberField(
-                        controller: _dtiController,
-                        label: isThai ? 'เพดานภาระหนี้ต่อรายได้ DTI (%)' : 'DTI Debt Service Ceiling (%)',
-                        hint: '40.0',
-                        suffix: '%',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildSectionLabel(isThai ? '3. ด้านการออมและการลงทุน' : '3. Savings & Investment Pillar'),
-                      _buildNumberField(
-                        controller: _savingsController,
-                        label: isThai ? 'เป้าหมายอัตราการออมต่อเดือน (%)' : 'Target Savings Rate (%)',
-                        hint: '10.0',
-                        suffix: '%',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildNumberField(
-                        controller: _invRatioController,
-                        label: isThai ? 'เป้าหมายสัดส่วนสินทรัพย์ลงทุน (%)' : 'Target Investment Ratio (%)',
-                        hint: '50.0',
-                        suffix: '%',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 16),
-
-                      _buildSectionLabel(isThai ? '4. ด้านความคุ้มครองและครอบครัว' : '4. Protection & Family Pillar'),
-                      _buildNumberField(
-                        controller: _familyReserveController,
-                        label: isThai ? 'เงินสำรองเผื่อครอบครัว/ผู้อยู่ในอุปการะ (บาท)' : 'Family Dependent Reserve (THB)',
-                        hint: '0',
-                        suffix: isThai ? 'บาท' : 'THB',
-                        isThai: isThai,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildNumberField(
-                        controller: _medicalCostController,
-                        label: isThai ? 'ประมาณการค่ารักษาพยาบาลโรคร้ายแรง (บาท)' : 'Estimated Medical / CI Cost (THB)',
-                        hint: '500,000',
-                        suffix: isThai ? 'บาท' : 'THB',
-                        isThai: isThai,
-                      ),
-                    ],
+          : Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    isThai
+                        ? 'ปรับแต่งเป้าหมายทางการเงินส่วนบุคคลและพารามิเตอร์ครอบครัว'
+                        : 'Customize personal financial targets and family parameters',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      color: secondaryText,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  _buildSectionLabel(isThai ? '1. ด้านสภาพคล่อง' : '1. Liquidity Pillar', secondaryText),
+                  _buildNumberField(
+                    context,
+                    controller: _basicLiqController,
+                    label: isThai ? 'เป้าหมายสภาพคล่องพื้นฐาน (เท่า)' : 'Target Basic Liquidity (x)',
+                    hint: '1.0',
+                    suffix: isThai ? 'เท่า' : 'x',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildNumberField(
+                    context,
+                    controller: _emergMonthsController,
+                    label: isThai ? 'เป้าหมายเงินสำรองฉุกเฉิน (เดือน)' : 'Target Emergency Fund (Months)',
+                    hint: '6.0',
+                    suffix: isThai ? 'เดือน' : 'mo',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildSectionLabel(isThai ? '2. ด้านหนี้สิน' : '2. Debt Pillar', secondaryText),
+                  _buildNumberField(
+                    context,
+                    controller: _dtaController,
+                    label: isThai ? 'เพดานหนี้สินต่อสินทรัพย์ (%)' : 'Debt-to-Asset Ceiling (%)',
+                    hint: '50.0',
+                    suffix: '%',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildNumberField(
+                    context,
+                    controller: _dtiController,
+                    label: isThai ? 'เพดานภาระหนี้ต่อรายได้ DTI (%)' : 'DTI Debt Service Ceiling (%)',
+                    hint: '40.0',
+                    suffix: '%',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildSectionLabel(isThai ? '3. ด้านการออมและการลงทุน' : '3. Savings & Investment Pillar', secondaryText),
+                  _buildNumberField(
+                    context,
+                    controller: _savingsController,
+                    label: isThai ? 'เป้าหมายอัตราการออมต่อเดือน (%)' : 'Target Savings Rate (%)',
+                    hint: '10.0',
+                    suffix: '%',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildNumberField(
+                    context,
+                    controller: _invRatioController,
+                    label: isThai ? 'เป้าหมายสัดส่วนสินทรัพย์ลงทุน (%)' : 'Target Investment Ratio (%)',
+                    hint: '50.0',
+                    suffix: '%',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 14),
+                  _buildSectionLabel(isThai ? '4. ด้านความคุ้มครองและครอบครัว' : '4. Protection & Family Pillar', secondaryText),
+                  _buildNumberField(
+                    context,
+                    controller: _familyReserveController,
+                    label: isThai ? 'เงินสำรองเผื่อครอบครัว/ผู้อยู่ในอุปการะ (บาท)' : 'Family Dependent Reserve (THB)',
+                    hint: '0',
+                    suffix: isThai ? 'บาท' : 'THB',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                  const SizedBox(height: 10),
+                  _buildNumberField(
+                    context,
+                    controller: _medicalCostController,
+                    label: isThai ? 'ประมาณการค่ารักษาพยาบาลโรคร้ายแรง (บาท)' : 'Estimated Medical / CI Cost (THB)',
+                    hint: '500000',
+                    suffix: isThai ? 'บาท' : 'THB',
+                    isThai: isThai,
+                    primaryText: primaryText,
+                  ),
+                ],
               ),
             ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: _isLoading ? null : _saveSettings,
-          child: Text(isThai ? 'บันทึกการตั้งค่า' : 'Save Settings'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSectionLabel(String label) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6, top: 4),
-      child: Text(
-        label,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.blueGrey),
+      footer: AdaptiveFormFooter(
+        cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+        submitLabel: isThai ? 'บันทึกการตั้งค่า' : 'Save Settings',
+        onCancel: () => Navigator.of(context).pop(false),
+        onSubmit: _isLoading ? null : _saveSettings,
       ),
     );
   }
 
-  Widget _buildNumberField({
+  Widget _buildSectionLabel(String label, Color secondaryText) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, top: 2),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontFamily: VaultTheme.fontFamily,
+          fontWeight: FontWeight.w700,
+          fontSize: 12.5,
+          color: secondaryText,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNumberField(
+    BuildContext context, {
     required TextEditingController controller,
     required String label,
     required String hint,
     required String suffix,
     required bool isThai,
+    required Color primaryText,
   }) {
     return TextFormField(
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-      decoration: InputDecoration(
+      style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w600, color: primaryText),
+      decoration: AdaptiveFormModalShell.inputDecoration(
+        context,
         labelText: label,
         hintText: hint,
         suffixText: suffix,
-        isDense: true,
-        border: const OutlineInputBorder(),
       ),
       validator: (val) {
         if (val == null || val.trim().isEmpty) return isThai ? 'กรุณาระบุตัวเลข' : 'Please enter number';

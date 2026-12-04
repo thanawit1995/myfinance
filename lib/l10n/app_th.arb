@@ -593,5 +593,49 @@
   },
   "portfolioEditAssetInfo": "แก้ไขข้อมูลสินทรัพย์",
   "portfolioCreateNew": "สร้างพอร์ตลงทุนใหม่",
-  "portfolioRowMoreTooltip": "ตัวเลือกสินทรัพย์"
+  "portfolioRowMoreTooltip": "ตัวเลือกสินทรัพย์",
+  "txFilterAll": "ทั้งหมด",
+  "txFilterIncome": "รายรับ",
+  "txFilterExpense": "รายจ่าย",
+  "txFilterTransfer": "โอนเงิน",
+  "txSearchHint": "ค้นหาบันทึกย่อ หรือ tag...",
+  "txNoMatchFound": "ไม่พบรายการที่ตรงกับเงื่อนไข",
+  "txReceiveAction": "รับเงิน",
+  "txToday": "วันนี้",
+  "txYesterday": "เมื่อวานนี้",
+  "accountsCashFlowTitle": "กระแสเงินสดรวม",
+  "accountsAddAccount": "เพิ่มบัญชี",
+  "accountsEditAccount": "แก้ไขบัญชี",
+  "accountsPortfolioSummaryLabel": "พอร์ตลงทุน",
+  "accountsCreditCardDebtLabel": "ยอดบัตรเครดิต",
+  "accountsDomesticBankSection": "บัญชีเงินบาทในประเทศ",
+  "accountsFcdSection": "บัญชีเงินตราต่างประเทศ (FCD)",
+  "accountsOffshoreSection": "บัญชีต่างประเทศ (Offshore)",
+  "accountsPortfolioSection": "พอร์ตการลงทุน",
+  "accountsCreditCardsSection": "บัตรเครดิต",
+  "accountsPortfolioSubtitle": "หุ้น, กองทุน, คริปโต, ทองคำ",
+  "accountsDefaultBadge": "บัญชีหลัก",
+  "accountsInactiveBadge": "ปิดใช้งาน",
+  "accountsOutstandingLabel": "ยอดคงค้าง",
+  "accountsZeroBalanceLabel": "ไม่มียอดค้าง",
+  "accountsCardCycleInfo": "ตัดรอบ {closingDay} · ครบชำระ {dueDay}",
+  "@accountsCardCycleInfo": {
+    "placeholders": {
+      "closingDay": { "type": "int" },
+      "dueDay": { "type": "int" }
+    }
+  },
+  "budgetTapRowHint": "แตะหมวดเพื่อดูรายการ",
+  "budgetEmptyCategories": "ยังไม่ได้ตั้งงบประมาณสำหรับหมวดหมู่ใดๆ",
+  "budgetSetCategoryAction": "ตั้งงบประมาณหมวดหมู่",
+  "budgetOverByLabel": "เกินงบ",
+  "budgetEmptyProjects": "ยังไม่มีโครงการพิเศษที่กำลังดำเนินการ",
+  "budgetNewProjectAction": "สร้างโครงการใหม่",
+  "budgetProjectDaysLeft": "เหลือ {days} วัน",
+  "@budgetProjectDaysLeft": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "budgetEditLimitTooltip": "แก้ไขงบ"
 }

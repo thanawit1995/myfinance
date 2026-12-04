@@ -7,6 +7,7 @@ import '../../../../core/database/daos/credit_card_dao.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../l10n/app_localizations.dart';
 import 'account_detail_screen.dart';
 import 'credit_card_summary_screen.dart';
 import 'add_account_dialog.dart';
@@ -15,14 +16,16 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../investments/presentation/portfolio_screen.dart';
 
 class AccountsScreen extends ConsumerStatefulWidget {
-  const AccountsScreen({super.key});
+  final bool showAppBar;
+
+  const AccountsScreen({super.key, this.showAppBar = true});
 
   @override
   ConsumerState<AccountsScreen> createState() => _AccountsScreenState();
 }
 
 class _AccountsScreenState extends ConsumerState<AccountsScreen> {
-  ({List<Account> accounts, int totalCash, int portValue})? _cachedData;
+  ({List<Account> accounts, int totalCash, int portValue, int totalCreditCardDebt})? _cachedData;
   Object? _loadError;
   int _loadGeneration = 0;
 
@@ -36,16 +39,29 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final gen = ++_loadGeneration;
     try {
       final accDao = ref.read(accountsDaoProvider);
+      final ccDao = ref.read(creditCardDaoProvider);
       final accounts = await accDao.getAllAccounts();
       int portValue = 0;
       try {
         final portSummary = await ref.read(investmentsDaoProvider).getPortfolioSummary();
         portValue = portSummary.totalValueThbSatang;
       } catch (_) {}
+      int totalCreditCardDebt = 0;
+      for (final cc in accounts.where((a) => a.accountType == 'credit_card')) {
+        try {
+          final summary = await ccDao.getSummary(cc.id);
+          totalCreditCardDebt += summary?.totalDebtSatang ?? 0;
+        } catch (_) {}
+      }
       final totalCash = await accDao.getTotalCashSatang();
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
-        _cachedData = (accounts: accounts, totalCash: totalCash, portValue: portValue);
+        _cachedData = (
+          accounts: accounts,
+          totalCash: totalCash,
+          portValue: portValue,
+          totalCreditCardDebt: totalCreditCardDebt,
+        );
         _loadError = null;
       });
     } catch (e) {
@@ -58,6 +74,13 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     }
   }
 
+  Future<void> _openAddAccountDialog() async {
+    final added = await AddAccountDialog.show(context);
+    if (added == true && mounted) {
+      _reloadData();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(transactionsVersionProvider, (prev, next) {
@@ -66,187 +89,420 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       }
     });
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final isLumi = VaultTheme.isLumi(context);
+    final ext = VaultTheme.extension(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(isThai ? 'บัญชีทั้งหมด' : 'All Accounts'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: isThai ? 'เพิ่มบัญชีใหม่' : 'Add New Account',
-            onPressed: () async {
-              final added = await AddAccountDialog.show(context);
-              if (added == true && mounted) {
-                _reloadData();
-              }
-            },
-          ),
-        ],
-      ),
-      body: Builder(
-        builder: (context) {
-          if (_cachedData == null && _loadError == null) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (_cachedData == null && _loadError != null) {
-            return Center(child: Text('${isThai ? "เกิดข้อผิดพลาด" : "Error"}: $_loadError'));
-          }
-
-          final data = _cachedData!;
-          final accounts = data.accounts;
-          final totalCash = data.totalCash;
-          final portValue = data.portValue;
-
-          // Group accounts
-          final domesticThb = accounts.where((a) => a.isDomestic && a.accountType == 'bank').toList();
-          final fcd = accounts.where((a) => a.isDomestic && a.accountType == 'fcd').toList();
-          final offshore = accounts.where((a) => !a.isDomestic).toList();
-          final creditCards = accounts.where((a) => a.accountType == 'credit_card').toList();
-
-          return ListView(
-            key: const PageStorageKey('accounts_screen_scroll'),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            children: [
-              // Liquid Cash / Cash Flow Card
-              Card(
-                color: theme.colorScheme.primaryContainer,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isThai
-                            ? 'กระแสเงินสด'
-                            : 'Cash Flow / Liquid Cash',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        Money(totalCash).format(symbol: '฿'),
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
+      backgroundColor: VaultTheme.background(context),
+      appBar: widget.showAppBar
+          ? AppBar(
+              title: Text(l10n?.accounts ?? (isThai ? 'บัญชีทั้งหมด' : 'All Accounts')),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.add),
+                  tooltip: l10n?.accountsAddAccount ?? (isThai ? 'เพิ่มบัญชี' : 'Add Account'),
+                  onPressed: _openAddAccountDialog,
                 ),
-              ),
-              const SizedBox(height: 16),
-
-              if (domesticThb.isNotEmpty) ...[
-                _buildSectionHeader(isThai ? 'บัญชีเงินบาทในประเทศ' : 'Domestic Bank Accounts (THB)'),
-                ...domesticThb.map((a) => _buildAccountTile(context, a, isThai)),
-                const SizedBox(height: 12),
               ],
+            )
+          : null,
+      body: SafeArea(
+        top: !widget.showAppBar,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: Builder(
+              builder: (context) {
+                if (_cachedData == null && _loadError == null) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-              if (fcd.isNotEmpty) ...[
-                _buildSectionHeader(isThai ? 'บัญชีเงินตราต่างประเทศ (FCD)' : 'Foreign Currency Deposit (FCD)'),
-                ...fcd.map((a) => _buildAccountTile(context, a, isThai)),
-                const SizedBox(height: 12),
-              ],
+                if (_cachedData == null && _loadError != null) {
+                  return Center(
+                    child: Text(
+                      '${isThai ? "เกิดข้อผิดพลาด" : "Error"}: $_loadError',
+                      style: TextStyle(color: VaultTheme.negative(context)),
+                    ),
+                  );
+                }
 
-              if (offshore.isNotEmpty) ...[
-                _buildSectionHeader(isThai ? 'บัญชีต่างประเทศ (Offshore)' : 'Offshore Accounts'),
-                ...offshore.map((a) => _buildAccountTile(context, a, isThai)),
-                const SizedBox(height: 12),
-              ],
+                final data = _cachedData!;
+                final accounts = data.accounts;
+                final totalCash = data.totalCash;
+                final portValue = data.portValue;
+                final totalCreditCardDebt = data.totalCreditCardDebt;
 
-              if (portValue > 0) ...[
-                _buildSectionHeader(isThai ? 'พอร์ตการลงทุน' : 'Investment Portfolio'),
-                Card(
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const PortfolioScreen(),
-                        ),
-                      );
-                      if (mounted) _reloadData();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: Colors.purple.shade50,
-                            child: Icon(Icons.show_chart, color: Colors.purple.shade700, size: 22),
+                // Group accounts
+                final domesticThb = accounts.where((a) => a.isDomestic && a.accountType == 'bank').toList();
+                final fcd = accounts.where((a) => a.isDomestic && a.accountType == 'fcd').toList();
+                final offshore = accounts.where((a) => !a.isDomestic).toList();
+                final creditCards = accounts.where((a) => a.accountType == 'credit_card').toList();
+
+                final heroTitleColor = isLumi
+                    ? (isDark ? const Color(0xFFFFB4D1) : const Color(0xFF8A3052))
+                    : VaultTheme.secondaryText(context);
+                final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.7);
+                final portfolioIconColor = isDark ? const Color(0xFFC084FC) : Colors.purple.shade700;
+
+                return RefreshIndicator(
+                  onRefresh: _reloadData,
+                  child: ListView(
+                    key: const PageStorageKey('accounts_screen_scroll'),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                    children: [
+                      // 1. Compact Hero Summary Block
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                        decoration: BoxDecoration(
+                          gradient: isLumi ? ext?.masterBudgetGradient : null,
+                          color: isLumi ? null : VaultTheme.surface(context),
+                          borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
+                          border: Border.all(
+                            color: isLumi
+                                ? const Color(0xFFFF5C9D).withValues(alpha: isDark ? 0.35 : 0.25)
+                                : VaultTheme.border(context),
+                            width: 0.75,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
-                                Text(
-                                  isThai ? 'การลงทุน' : 'Investments',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  isThai ? 'พอร์ตหุ้น, กองทุน, คริปโต, ทองคำ' : 'Stocks, funds, crypto, gold',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: VaultTheme.secondaryText(context),
+                                Expanded(
+                                  child: Text(
+                                    l10n?.accountsCashFlowTitle ?? (isThai ? 'กระแสเงินสดรวม' : 'Liquid Cash'),
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: heroTitleColor,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(width: 8),
+                                FilledButton.tonalIcon(
+                                  style: FilledButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    minimumSize: const Size(0, 34),
+                                  ),
+                                  onPressed: _openAddAccountDialog,
+                                  icon: const Icon(Icons.add, size: 16),
+                                  label: Text(
+                                    l10n?.accountsAddAccount ?? (isThai ? 'เพิ่มบัญชี' : 'Add Account'),
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            Money(portValue).format(symbol: '฿'),
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: theme.colorScheme.primary,
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                Money(totalCash).format(symbol: '฿'),
+                                style: VaultTheme.tabular(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
+                                  color: VaultTheme.primaryText(context),
+                                ),
+                              ),
+                            ),
+                            if (portValue > 0 || totalCreditCardDebt > 0) ...[
+                              const SizedBox(height: 10),
+                              Divider(height: 1, thickness: 0.6, color: hairlineColor),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _buildHeroSubMetric(
+                                      context,
+                                      label: l10n?.accountsPortfolioSummaryLabel ??
+                                          (isThai ? 'พอร์ตลงทุน' : 'Portfolio'),
+                                      value: Money(portValue).format(symbol: '฿'),
+                                      valueColor: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 1,
+                                    height: 26,
+                                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                                    color: hairlineColor,
+                                  ),
+                                  Expanded(
+                                    child: _buildHeroSubMetric(
+                                      context,
+                                      label: l10n?.accountsCreditCardDebtLabel ??
+                                          (isThai ? 'ยอดบัตรเครดิต' : 'Credit Card Debt'),
+                                      value: totalCreditCardDebt > 0
+                                          ? '-${Money(totalCreditCardDebt).format(symbol: '฿')}'
+                                          : '฿0.00',
+                                      valueColor: totalCreditCardDebt > 0
+                                          ? VaultTheme.negative(context)
+                                          : VaultTheme.positive(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // 2. Domestic Bank Accounts (THB)
+                      if (domesticThb.isNotEmpty) ...[
+                        _buildSectionHeader(
+                          context,
+                          l10n?.accountsDomesticBankSection ??
+                              (isThai ? 'บัญชีเงินบาทในประเทศ' : 'Domestic Bank Accounts (THB)'),
+                          count: domesticThb.length,
+                        ),
+                        ..._withHairlineDividers(
+                          context,
+                          domesticThb.map((a) => _buildAccountTile(context, a, isThai, l10n)).toList(),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 3. Foreign Currency Deposit (FCD)
+                      if (fcd.isNotEmpty) ...[
+                        _buildSectionHeader(
+                          context,
+                          l10n?.accountsFcdSection ??
+                              (isThai ? 'บัญชีเงินตราต่างประเทศ (FCD)' : 'Foreign Currency Deposit (FCD)'),
+                          count: fcd.length,
+                        ),
+                        ..._withHairlineDividers(
+                          context,
+                          fcd.map((a) => _buildAccountTile(context, a, isThai, l10n)).toList(),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 4. Offshore Accounts
+                      if (offshore.isNotEmpty) ...[
+                        _buildSectionHeader(
+                          context,
+                          l10n?.accountsOffshoreSection ??
+                              (isThai ? 'บัญชีต่างประเทศ (Offshore)' : 'Offshore Accounts'),
+                          count: offshore.length,
+                        ),
+                        ..._withHairlineDividers(
+                          context,
+                          offshore.map((a) => _buildAccountTile(context, a, isThai, l10n)).toList(),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 5. Investment Portfolio Shortcut Row
+                      if (portValue > 0) ...[
+                        _buildSectionHeader(
+                          context,
+                          l10n?.accountsPortfolioSection ??
+                              (isThai ? 'พอร์ตการลงทุน' : 'Investment Portfolio'),
+                        ),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () async {
+                              await Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const PortfolioScreen()),
+                              );
+                              if (mounted) _reloadData();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: portfolioIconColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(Icons.show_chart_rounded, color: portfolioIconColor, size: 20),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          l10n?.investments ?? (isThai ? 'การลงทุน' : 'Investments'),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14.5,
+                                            color: VaultTheme.primaryText(context),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          l10n?.accountsPortfolioSubtitle ??
+                                              (isThai ? 'หุ้น, กองทุน, คริปโต, ทองคำ' : 'Stocks, funds, crypto, gold'),
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: VaultTheme.secondaryText(context),
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    Money(portValue).format(symbol: '฿'),
+                                    style: VaultTheme.tabular(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.chevron_right, size: 18, color: VaultTheme.mutedText(context)),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 2),
-                          const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
-                        ],
-                      ),
-                    ),
+                        ),
+                        const SizedBox(height: 18),
+                      ],
+
+                      // 6. Credit Cards
+                      if (creditCards.isNotEmpty) ...[
+                        _buildSectionHeader(
+                          context,
+                          l10n?.accountsCreditCardsSection ?? (isThai ? 'บัตรเครดิต' : 'Credit Cards'),
+                          count: creditCards.length,
+                        ),
+                        ..._withHairlineDividers(
+                          context,
+                          creditCards.map((a) => _buildCreditCardTile(context, a, isThai, l10n)).toList(),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroSubMetric(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required Color valueColor,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 11,
+            color: VaultTheme.secondaryText(context),
+          ),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: VaultTheme.tabular(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: valueColor,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _withHairlineDividers(BuildContext context, List<Widget> tiles) {
+    final hairlineColor = VaultTheme.border(context).withValues(
+      alpha: VaultTheme.isDark(context) ? 0.45 : 0.65,
+    );
+    final result = <Widget>[];
+    for (var i = 0; i < tiles.length; i++) {
+      result.add(tiles[i]);
+      if (i < tiles.length - 1) {
+        result.add(Divider(height: 1, thickness: 0.6, indent: 48, color: hairlineColor));
+      }
+    }
+    return result;
+  }
+
+  Widget _buildSectionHeader(BuildContext context, String title, {int? count}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: VaultTheme.secondaryText(context),
                   ),
                 ),
-                const SizedBox(height: 12),
-              ],
-
-              if (creditCards.isNotEmpty) ...[
-                _buildSectionHeader(isThai ? 'บัตรเครดิต' : 'Credit Cards'),
-                ...creditCards.map((a) => _buildCreditCardTile(context, a, isThai)),
-                const SizedBox(height: 12),
-              ],
+              ),
+              if (count != null)
+                Text(
+                  '$count',
+                  style: VaultTheme.tabular(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: VaultTheme.mutedText(context),
+                  ),
+                ),
             ],
-          );
-        },
-      ),
+          ),
+        ),
+        Divider(
+          height: 6,
+          thickness: 0.7,
+          color: VaultTheme.border(context).withValues(alpha: VaultTheme.isDark(context) ? 0.5 : 0.75),
+        ),
+      ],
     );
   }
 
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.grey),
-      ),
-    );
-  }
+  Widget _buildAccountTile(BuildContext context, Account account, bool isThai, AppLocalizations? l10n) {
+    final isDark = VaultTheme.isDark(context);
+    final theme = Theme.of(context);
+    final positiveColor = VaultTheme.positive(context);
 
-  Widget _buildAccountTile(BuildContext context, Account account, bool isThai) {
     return FutureBuilder<({int nativeBalanceSatang, int thbEquivalentSatang, Decimal fxRate})>(
       future: ref.read(accountsDaoProvider).getAccountBalanceBreakdown(account.id),
       builder: (context, snapshot) {
@@ -257,12 +513,12 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         final isUsd = account.currencyCode == 'USD';
         final nativeMoney = Money(nativeSatang);
         final thbMoney = Money(thbSatang);
+        final iconTint = isUsd ? positiveColor : theme.colorScheme.primary;
 
-        return Card(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        return Material(
+          color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             onTap: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(
@@ -273,7 +529,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             },
             onLongPress: () => _showEditAccountDialog(account, isThai),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
               child: Row(
                 children: [
                   Builder(
@@ -281,86 +537,105 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                       final iconStr = account.icon ?? 'account_balance';
                       final isCustomImage = iconStr.startsWith('data:image');
                       if (isCustomImage) {
-                        return SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: CategoryIconHelper.buildIconWidget(iconStr, size: 40),
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: CategoryIconHelper.buildIconWidget(iconStr, size: 36),
+                          ),
                         );
                       }
-                      return CircleAvatar(
-                        radius: 20,
-                        backgroundColor: isUsd ? Colors.green.shade50 : Colors.blue.shade50,
-                        child: CategoryIconHelper.buildIconWidget(
-                          iconStr,
-                          size: 22,
-                          color: isUsd ? Colors.green.shade700 : Colors.blue.shade700,
+                      return Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: iconTint.withValues(alpha: isDark ? 0.2 : 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Center(
+                          child: CategoryIconHelper.buildIconWidget(
+                            iconStr,
+                            size: 20,
+                            color: iconTint,
+                          ),
                         ),
                       );
                     },
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Flexible(
-                          child: Text(
-                            account.name,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (account.isDefault) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
-                                width: 0.8,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                account.name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14.5,
+                                  color: VaultTheme.primaryText(context),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.star,
-                                  size: 10,
-                                  color: Theme.of(context).colorScheme.primary,
+                            if (account.isDefault) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary.withValues(alpha: isDark ? 0.22 : 0.12),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
-                                const SizedBox(width: 2),
-                                Text(
-                                  isThai ? 'บัญชีหลัก' : 'Default',
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.star_rounded, size: 10, color: theme.colorScheme.primary),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      l10n?.accountsDefaultBadge ?? (isThai ? 'บัญชีหลัก' : 'Default'),
+                                      style: TextStyle(
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (isUsd) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: positiveColor.withValues(alpha: isDark ? 0.22 : 0.12),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  'USD',
                                   style: TextStyle(
                                     fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: Theme.of(context).colorScheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                    color: positiveColor,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        if (isUsd) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade100,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              'USD',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.green.shade900,
                               ),
+                            ],
+                          ],
+                        ),
+                        if (!account.isActive)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              l10n?.accountsInactiveBadge ?? (isThai ? 'ปิดใช้งาน' : 'Inactive'),
+                              style: TextStyle(fontSize: 11, color: VaultTheme.mutedText(context)),
                             ),
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -372,26 +647,33 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                     children: [
                       Text(
                         nativeMoney.format(symbol: isUsd ? r'$' : '฿'),
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        style: VaultTheme.tabular(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: VaultTheme.primaryText(context),
+                        ),
                       ),
                       if (isUsd)
                         Padding(
                           padding: const EdgeInsets.only(top: 1),
                           child: Text(
                             '≈ ${thbMoney.format(symbol: '฿')}',
-                            style: TextStyle(
-                              fontSize: 11.5,
+                            style: VaultTheme.tabular(
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: Theme.of(context).colorScheme.primary,
+                              color: theme.colorScheme.primary,
                             ),
                           ),
                         ),
-                      if (!account.isActive)
-                        Text(
-                          isThai ? 'ปิดใช้งาน' : 'Inactive',
-                          style: const TextStyle(fontSize: 11, color: Colors.grey),
-                        ),
                     ],
+                  ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    icon: Icon(Icons.more_vert, size: 18, color: VaultTheme.mutedText(context)),
+                    tooltip: l10n?.accountsEditAccount ?? (isThai ? 'แก้ไขบัญชี' : 'Edit Account'),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+                    onPressed: () => _showEditAccountDialog(account, isThai),
                   ),
                 ],
               ),
@@ -402,7 +684,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     );
   }
 
-  Widget _buildCreditCardTile(BuildContext context, Account account, bool isThai) {
+  Widget _buildCreditCardTile(BuildContext context, Account account, bool isThai, AppLocalizations? l10n) {
+    final isDark = VaultTheme.isDark(context);
+    final ccColor = isDark ? const Color(0xFFFB923C) : Colors.deepOrange.shade700;
+    final positiveColor = VaultTheme.positive(context);
+    final negativeColor = VaultTheme.negative(context);
+    final closingDay = account.closingDay ?? 23;
+    final dueDay = account.dueDay ?? 10;
+
     return FutureBuilder<CreditCardSummary?>(
       future: ref.read(creditCardDaoProvider).getSummary(account.id),
       builder: (context, snapshot) {
@@ -411,11 +700,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         final isDebt = debtSatang > 0;
         final debtMoney = Money(debtSatang);
 
-        return Card(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        return Material(
+          color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -425,82 +713,109 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
             },
             onLongPress: () => _showEditAccountDialog(account, isThai),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Builder(
-                        builder: (context) {
-                          final iconStr = account.icon ?? 'credit_card';
-                          final isCustomImage = iconStr.startsWith('data:image');
-                          if (isCustomImage) {
-                            return SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: CategoryIconHelper.buildIconWidget(iconStr, size: 36),
-                            );
-                          }
-                          return CircleAvatar(
-                            radius: 18,
-                            backgroundColor: Colors.deepOrange.shade50,
-                            child: CategoryIconHelper.buildIconWidget(
-                              iconStr,
-                              size: 20,
-                              color: Colors.deepOrange.shade700,
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          account.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                  Builder(
+                    builder: (context) {
+                      final iconStr = account.icon ?? 'credit_card';
+                      final isCustomImage = iconStr.startsWith('data:image');
+                      if (isCustomImage) {
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: CategoryIconHelper.buildIconWidget(iconStr, size: 36),
+                          ),
+                        );
+                      }
+                      return Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: ccColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        isDebt ? '-${debtMoney.format(symbol: '฿')}' : '฿0.00',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: isDebt ? Colors.red.shade700 : VaultTheme.primaryText(context),
+                        child: Center(
+                          child: CategoryIconHelper.buildIconWidget(
+                            iconStr,
+                            size: 20,
+                            color: ccColor,
+                          ),
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 46),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          isThai
-                              ? 'ตัดรอบ ${account.closingDay ?? 23} • ครบชำระ ${account.dueDay ?? 10}'
-                              : 'Cutoff ${account.closingDay ?? 23} • Due ${account.dueDay ?? 10}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: VaultTheme.secondaryText(context),
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                account.name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14.5,
+                                  color: VaultTheme.primaryText(context),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              isDebt ? '-${debtMoney.format(symbol: '฿')}' : '฿0.00',
+                              style: VaultTheme.tabular(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: isDebt ? negativeColor : VaultTheme.primaryText(context),
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          isDebt
-                              ? (isThai ? 'ยอดหนี้คงค้าง' : 'Outstanding')
-                              : (isThai ? 'ไม่มีหนี้' : 'Zero balance'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: isDebt ? Colors.red.shade700 : Colors.green,
-                          ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n?.accountsCardCycleInfo(closingDay, dueDay) ??
+                                    (isThai ? 'ตัดรอบ $closingDay · ครบชำระ $dueDay' : 'Cutoff $closingDay · Due $dueDay'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: VaultTheme.secondaryText(context),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              isDebt
+                                  ? (l10n?.accountsOutstandingLabel ?? (isThai ? 'ยอดคงค้าง' : 'Outstanding'))
+                                  : (l10n?.accountsZeroBalanceLabel ?? (isThai ? 'ไม่มียอดค้าง' : 'No balance')),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isDebt ? negativeColor : positiveColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    icon: Icon(Icons.more_vert, size: 18, color: VaultTheme.mutedText(context)),
+                    tooltip: l10n?.accountsEditAccount ?? (isThai ? 'แก้ไขบัญชี' : 'Edit Account'),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 36),
+                    onPressed: () => _showEditAccountDialog(account, isThai),
                   ),
                 ],
               ),

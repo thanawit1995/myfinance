@@ -6,10 +6,10 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/money/money.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../investments/presentation/portfolio_screen.dart';
 import 'edit_transaction_dialog.dart';
 
@@ -136,258 +136,341 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
     final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final hasExtraFilters = _selectedAccountId != null ||
+        _selectedCategoryId != null ||
+        _selectedDateRange != null ||
+        _selectedWorkPeriod != null;
 
     return Scaffold(
+      backgroundColor: VaultTheme.background(context),
       appBar: (widget.title != null || canPop)
           ? AppBar(
+              backgroundColor: VaultTheme.background(context),
+              elevation: 0,
+              scrolledUnderElevation: 0,
               title: Text(
-                widget.title ?? (isThai ? 'รายการธุรกรรม' : 'Transactions'),
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                widget.title ?? (l10n?.transactions ?? (isThai ? 'รายการธุรกรรม' : 'Transactions')),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  color: VaultTheme.primaryText(context),
+                ),
               ),
             )
           : null,
-      body: Column(
-        children: [
-          // Filter Chips + Search & Filter Action Buttons
-          Padding(
-            padding: const EdgeInsets.only(left: 12, right: 6, top: 8, bottom: 4),
-            child: Row(
+      body: SafeArea(
+        top: widget.title != null || canPop,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: Column(
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _typeChip(label: isThai ? 'ทั้งหมด' : 'All', value: null, icon: Icons.list_alt_rounded),
-                        const SizedBox(width: 6),
-                        _typeChip(label: isThai ? 'รายรับ' : 'Income', value: 'income', icon: Icons.arrow_downward_rounded, color: Colors.green),
-                        const SizedBox(width: 6),
-                        _typeChip(label: isThai ? 'รายจ่าย' : 'Expense', value: 'expense', icon: Icons.arrow_upward_rounded, color: Colors.red),
-                        const SizedBox(width: 6),
-                        _typeChip(label: isThai ? 'โอนเงิน' : 'Transfer', value: 'transfer', icon: Icons.swap_horiz_rounded, color: Colors.blueGrey),
-                      ],
+                // Pill Type Filter + Search & Filter Action Buttons
+                Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 8, top: 8, bottom: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _typeChip(
+                                label: l10n?.txFilterAll ?? (isThai ? 'ทั้งหมด' : 'All'),
+                                value: null,
+                                color: VaultTheme.accent(context),
+                              ),
+                              const SizedBox(width: 6),
+                              _typeChip(
+                                label: l10n?.txFilterIncome ?? (isThai ? 'รายรับ' : 'Income'),
+                                value: 'income',
+                                color: VaultTheme.positive(context),
+                              ),
+                              const SizedBox(width: 6),
+                              _typeChip(
+                                label: l10n?.txFilterExpense ?? (isThai ? 'รายจ่าย' : 'Expense'),
+                                value: 'expense',
+                                color: VaultTheme.negative(context),
+                              ),
+                              const SizedBox(width: 6),
+                              _typeChip(
+                                label: l10n?.txFilterTransfer ?? (isThai ? 'โอนเงิน' : 'Transfer'),
+                                value: 'transfer',
+                                color: isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // Search toggle
+                      IconButton(
+                        icon: Icon(
+                          _isSearchExpanded ? Icons.close : Icons.search_rounded,
+                          color: (_isSearchExpanded || _searchController.text.isNotEmpty)
+                              ? theme.colorScheme.primary
+                              : VaultTheme.secondaryText(context),
+                          size: 21,
+                        ),
+                        tooltip: isThai ? 'ค้นหา' : 'Search',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          setState(() {
+                            _isSearchExpanded = !_isSearchExpanded;
+                            if (!_isSearchExpanded && _searchController.text.isNotEmpty) {
+                              _searchController.clear();
+                              _loadTransactions();
+                            }
+                          });
+                        },
+                      ),
+                      // Advanced filter button with active dot
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              Icons.tune_rounded,
+                              color: hasExtraFilters
+                                  ? theme.colorScheme.primary
+                                  : VaultTheme.secondaryText(context),
+                              size: 21,
+                            ),
+                            onPressed: _showFilterDialog,
+                            tooltip: isThai ? 'ตัวกรอง' : 'Filter',
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          if (hasExtraFilters)
+                            Positioned(
+                              right: 8,
+                              top: 8,
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Animated Search Bar (only when expanded or active query)
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeInOut,
+                  child: (_isSearchExpanded || _searchController.text.isNotEmpty)
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          child: TextField(
+                            controller: _searchController,
+                            autofocus: true,
+                            decoration: InputDecoration(
+                              hintText: l10n?.txSearchHint ?? (isThai ? 'ค้นหาบันทึกย่อ หรือ tag...' : 'Search notes or tags...'),
+                              prefixIcon: const Icon(Icons.search, size: 20),
+                              suffixIcon: _searchController.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 18),
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        _loadTransactions();
+                                      },
+                                    )
+                                  : null,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onChanged: (_) => _loadTransactions(),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+
+                // Active filter chips with real account & category names
+                if (hasExtraFilters)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (_selectedWorkPeriod != null)
+                            InputChip(
+                              visualDensity: VisualDensity.compact,
+                              avatar: const Icon(Icons.work_history_outlined, size: 15),
+                              label: Text(TransactionsDao.formatPeriodToTag(_selectedWorkPeriod!)),
+                              onDeleted: () {
+                                setState(() => _selectedWorkPeriod = null);
+                                _loadTransactions();
+                              },
+                            ),
+                          if (_selectedDateRange != null)
+                            InputChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text('${DateFormat('d/M').format(_selectedDateRange!.start)} - ${DateFormat('d/M').format(_selectedDateRange!.end)}'),
+                              onDeleted: () {
+                                setState(() => _selectedDateRange = null);
+                                _loadTransactions();
+                              },
+                            ),
+                          if (_selectedAccountId != null)
+                            InputChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                _accountsMap[_selectedAccountId]?.name ??
+                                    (isThai ? 'บัญชีที่เลือก' : 'Selected Account'),
+                              ),
+                              onDeleted: () {
+                                setState(() => _selectedAccountId = null);
+                                _loadTransactions();
+                              },
+                            ),
+                          if (_selectedCategoryId != null)
+                            InputChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                _categoriesMap[_selectedCategoryId] != null
+                                    ? _categoriesMap[_selectedCategoryId]!.localizedName(context)
+                                    : (isThai ? 'หมวดหมู่ที่เลือก' : 'Selected Category'),
+                              ),
+                              onDeleted: () {
+                                setState(() => _selectedCategoryId = null);
+                                _loadTransactions();
+                              },
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                // Search button
-                IconButton(
-                  icon: Icon(
-                    _isSearchExpanded ? Icons.close : Icons.search,
-                    color: (_isSearchExpanded || _searchController.text.isNotEmpty)
-                        ? Theme.of(context).colorScheme.primary
-                        : null,
-                    size: 21,
-                  ),
-                  tooltip: isThai ? 'ค้นหา' : 'Search',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () {
-                    setState(() {
-                      _isSearchExpanded = !_isSearchExpanded;
-                      if (!_isSearchExpanded && _searchController.text.isNotEmpty) {
-                        _searchController.clear();
-                        _loadTransactions();
+
+                // Flat Transaction List grouped by date
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      if (_isLoading && _transactions == null) {
+                        return const Center(child: CircularProgressIndicator());
                       }
-                    });
-                  },
-                ),
-                // Filter button
-                IconButton(
-                  icon: Icon(
-                    Icons.filter_list,
-                    color: (_selectedAccountId != null || _selectedCategoryId != null || _selectedDateRange != null)
-                        ? Theme.of(context).colorScheme.primary
-                        : null,
-                    size: 21,
+
+                      final transactions = _transactions ?? [];
+                      if (transactions.isEmpty) {
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.receipt_long_outlined, size: 60, color: VaultTheme.mutedText(context)),
+                              const SizedBox(height: 12),
+                              Text(
+                                l10n?.txNoMatchFound ?? (isThai ? 'ไม่พบรายการที่ตรงกับเงื่อนไข' : 'No transactions found'),
+                                style: TextStyle(color: VaultTheme.secondaryText(context)),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
+                      final grouped = <DateTime, List<Transaction>>{};
+                      for (final tx in transactions) {
+                        final localDate = tx.transactionDate.toLocal();
+                        final d = DateTime(localDate.year, localDate.month, localDate.day);
+                        grouped.putIfAbsent(d, () => []).add(tx);
+                      }
+                      final sortedDates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+                      final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.65);
+
+                      return ListView.builder(
+                        key: const PageStorageKey('transaction_list_scroll_key'),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                        itemCount: sortedDates.length,
+                        itemBuilder: (context, dateIndex) {
+                          final date = sortedDates[dateIndex];
+                          final dayTxs = grouped[date]!;
+
+                          final int dailyNetSatang = dayTxs.fold(0, (sum, tx) {
+                            if (tx.transactionType == 'income') {
+                              if (!tx.isCleared) return sum;
+                              return sum + tx.amountThbSatang;
+                            }
+                            if (tx.transactionType == 'expense') return sum - tx.amountThbSatang;
+                            return sum;
+                          });
+
+                          return Padding(
+                            padding: EdgeInsets.only(top: dateIndex == 0 ? 4 : 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          _formatDateHeader(date, isThai, l10n),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5,
+                                            color: VaultTheme.secondaryText(context),
+                                          ),
+                                        ),
+                                      ),
+                                      if (dailyNetSatang != 0)
+                                        Text(
+                                          '${dailyNetSatang > 0 ? '+' : ''}${Money(dailyNetSatang).format(symbol: '฿')}',
+                                          style: VaultTheme.tabular(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: dailyNetSatang >= 0
+                                                ? VaultTheme.positive(context)
+                                                : VaultTheme.negative(context),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Divider(height: 6, thickness: 0.7, color: hairlineColor),
+                                ...List.generate(dayTxs.length, (idx) {
+                                  final tx = dayTxs[idx];
+                                  return Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _buildTransactionTile(context, tx, isThai, l10n),
+                                      if (idx < dayTxs.length - 1)
+                                        Divider(
+                                          height: 1,
+                                          thickness: 0.55,
+                                          indent: 48,
+                                          color: hairlineColor,
+                                        ),
+                                    ],
+                                  );
+                                }),
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
-                  onPressed: _showFilterDialog,
-                  tooltip: isThai ? 'ตัวกรอง' : 'Filter',
-                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
           ),
-
-          // Animated Search Bar (only when expanded or active query)
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            child: (_isSearchExpanded || _searchController.text.isNotEmpty)
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      decoration: InputDecoration(
-                        hintText: isThai ? 'ค้นหาบันทึกย่อ หรือ tag...' : 'Search notes or tags...',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        suffixIcon: _searchController.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear, size: 18),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  _loadTransactions();
-                                },
-                              )
-                            : null,
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onChanged: (_) => _loadTransactions(),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-
-          // Active filter chips
-          if (_selectedAccountId != null || _selectedCategoryId != null || _selectedDateRange != null || _selectedWorkPeriod != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 8,
-                children: [
-                  if (_selectedWorkPeriod != null)
-                    Chip(
-                      avatar: const Icon(Icons.work_history_outlined, size: 16),
-                      label: Text(TransactionsDao.formatPeriodToTag(_selectedWorkPeriod!)),
-                      onDeleted: () {
-                        setState(() => _selectedWorkPeriod = null);
-                        _loadTransactions();
-                      },
-                    ),
-                  if (_selectedDateRange != null)
-                    Chip(
-                      label: Text('${DateFormat('d/M').format(_selectedDateRange!.start)} - ${DateFormat('d/M').format(_selectedDateRange!.end)}'),
-                      onDeleted: () {
-                        setState(() => _selectedDateRange = null);
-                        _loadTransactions();
-                      },
-                    ),
-                  if (_selectedAccountId != null)
-                    Chip(
-                      label: Text(isThai ? 'บัญชีที่เลือก' : 'Selected Account'),
-                      onDeleted: () {
-                        setState(() => _selectedAccountId = null);
-                        _loadTransactions();
-                      },
-                    ),
-                  if (_selectedCategoryId != null)
-                    Chip(
-                      label: Text(isThai ? 'หมวดหมู่ที่เลือก' : 'Selected Category'),
-                      onDeleted: () {
-                        setState(() => _selectedCategoryId = null);
-                        _loadTransactions();
-                      },
-                    ),
-                ],
-              ),
-            ),
-
-          // Transaction list
-          Expanded(
-            child: Builder(
-              builder: (context) {
-                if (_isLoading && _transactions == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                final transactions = _transactions ?? [];
-                if (transactions.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.receipt_long_outlined, size: 64, color: Colors.grey.shade400),
-                        const SizedBox(height: 12),
-                        Text(
-                          isThai ? 'ไม่พบรายการที่ตรงกับเงื่อนไข' : 'No transactions found',
-                          style: TextStyle(color: Colors.grey.shade600),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                // Group transactions by date
-                final grouped = <DateTime, List<Transaction>>{};
-                for (final tx in transactions) {
-                  final localDate = tx.transactionDate.toLocal();
-                  final d = DateTime(localDate.year, localDate.month, localDate.day);
-                  grouped.putIfAbsent(d, () => []).add(tx);
-                }
-                final sortedDates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
-
-                return ListView.builder(
-                  key: const PageStorageKey('transaction_list_scroll_key'),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: sortedDates.length,
-                  itemBuilder: (context, dateIndex) {
-                    final date = sortedDates[dateIndex];
-                    final dayTxs = grouped[date]!;
-
-                    int dailyNetSatang = dayTxs.fold(0, (sum, tx) {
-                      if (tx.transactionType == 'income') {
-                        if (!tx.isCleared) return sum;
-                        return sum + tx.amountThbSatang;
-                      }
-                      if (tx.transactionType == 'expense') return sum - tx.amountThbSatang;
-                      return sum;
-                    });
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _formatDateHeader(date, isThai),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              if (dailyNetSatang != 0)
-                                Text(
-                                  '${dailyNetSatang > 0 ? '+' : ''}${Money(dailyNetSatang).format(symbol: '฿')}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: dailyNetSatang >= 0
-                                        ? AppTheme.incomeColor(context)
-                                        : AppTheme.expenseColor(context),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        Card(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          elevation: 0,
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: dayTxs.length,
-                            separatorBuilder: (_, _) => const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final tx = dayTxs[index];
-                              return _buildTransactionTile(context, tx, isThai);
-                            },
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -395,68 +478,73 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
   Widget _typeChip({
     required String label,
     required String? value,
-    required IconData icon,
-    Color? color,
+    required Color color,
   }) {
     final isSelected = _selectedType == value;
-    final chipColor = color ?? Theme.of(context).colorScheme.primary;
-    return FilterChip(
-      label: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 14,
-            color: isSelected ? Colors.white : chipColor,
+    final isDark = VaultTheme.isDark(context);
+    final bg = isSelected
+        ? color
+        : color.withValues(alpha: isDark ? 0.14 : 0.08);
+    final fg = isSelected
+        ? Colors.white
+        : (value == null ? VaultTheme.primaryText(context) : color);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          setState(() => _selectedType = value);
+          _loadTransactions();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(20),
           ),
-          const SizedBox(width: 4),
-          Text(
+          child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
-              color: isSelected ? Colors.white : null,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 12.5,
+              color: fg,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
-        ],
+        ),
       ),
-      selected: isSelected,
-      onSelected: (_) {
-        setState(() => _selectedType = value);
-        _loadTransactions();
-      },
-      showCheckmark: false,
-      selectedColor: chipColor,
-      backgroundColor: chipColor.withValues(alpha: 0.1),
-      side: BorderSide(color: chipColor.withValues(alpha: isSelected ? 1.0 : 0.4), width: isSelected ? 1.5 : 1.0),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     );
   }
 
-  String _formatDateHeader(DateTime date, bool isThai) {
+  String _formatDateHeader(DateTime date, bool isThai, AppLocalizations? l10n) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
 
-    if (date == today) return isThai ? 'วันนี้' : 'Today';
-    if (date == yesterday) return isThai ? 'เมื่อวานนี้' : 'Yesterday';
+    if (date == today) return l10n?.txToday ?? (isThai ? 'วันนี้' : 'Today');
+    if (date == yesterday) return l10n?.txYesterday ?? (isThai ? 'เมื่อวานนี้' : 'Yesterday');
     return DateFormat('d MMMM yyyy', isThai ? 'th_TH' : 'en_US').format(date);
   }
 
-  Widget _buildTransactionTile(BuildContext context, Transaction tx, bool isThai) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+  Widget _buildTransactionTile(
+    BuildContext context,
+    Transaction tx,
+    bool isThai,
+    AppLocalizations? l10n,
+  ) {
+    final isDark = VaultTheme.isDark(context);
     final isExpense = tx.transactionType == 'expense';
     final isIncome = tx.transactionType == 'income';
 
     final money = Money(tx.amountThbSatang);
-
     final category = tx.categoryId != null ? _categoriesMap[tx.categoryId] : null;
 
-    // Semantic amount color: ฟ้า (light blue) สำหรับรายรับ และ แดง (coral red) สำหรับรายจ่าย ตาม reference app
+    final Color transferColor = isDark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8);
     final Color amountColor = isExpense
-        ? const Color(0xFFEF5350)
-        : (isIncome ? const Color(0xFF4FC3F7) : (isDark ? const Color(0xFF90CAF9) : const Color(0xFF1976D2)));
+        ? VaultTheme.negative(context)
+        : (isIncome ? VaultTheme.positive(context) : transferColor);
 
     final catColor = CategoryColorHelper.getColor(
       category?.color,
@@ -470,23 +558,19 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         context,
         icon: category.icon,
         color: catColor,
-        size: 40,
-        iconSize: 20,
+        size: 36,
+        iconSize: 18,
       );
     } else {
       final fallbackColor = isExpense
-          ? const Color(0xFFFF5252)
-          : (isIncome ? const Color(0xFF00B0FF) : const Color(0xFF7E57C2));
+          ? VaultTheme.negative(context)
+          : (isIncome ? VaultTheme.positive(context) : transferColor);
       leadingWidget = Container(
-        width: 40,
-        height: 40,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: fallbackColor.withValues(alpha: isDark ? 0.22 : 0.14),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(
-            color: fallbackColor.withValues(alpha: isDark ? 0.45 : 0.3),
-            width: 1.0,
-          ),
+          color: fallbackColor.withValues(alpha: isDark ? 0.2 : 0.12),
+          borderRadius: BorderRadius.circular(11),
         ),
         alignment: Alignment.center,
         child: Icon(
@@ -494,43 +578,71 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
               ? Icons.arrow_upward_rounded
               : (isIncome ? Icons.arrow_downward_rounded : Icons.swap_horiz_rounded),
           color: fallbackColor,
-          size: 20,
+          size: 18,
         ),
       );
     }
 
-    final defaultNote = category != null
+    final categoryLabel = category != null
         ? (isThai ? category.nameTh : (category.nameEn.trim().isNotEmpty ? category.nameEn : category.nameTh))
         : (isExpense
             ? (isThai ? 'รายจ่าย' : 'Expense')
             : (isIncome ? (isThai ? 'รายรับ' : 'Income') : (isThai ? 'โอนเงิน' : 'Transfer')));
 
+    final hasCustomNote = tx.note?.trim().isNotEmpty == true;
+    final titleText = hasCustomNote ? tx.note!.trim() : categoryLabel;
+
     final sourceAcc = tx.sourceAccountId != null ? _accountsMap[tx.sourceAccountId] : null;
     final isCredit = sourceAcc?.accountType == 'credit_card';
 
-    Widget? subtitleWidget;
+    // Theme-aware high-contrast badge colors
+    final creditColor = isDark ? Colors.lightBlue.shade300 : Colors.blue.shade700;
+    final accruedColor = isDark ? Colors.amber.shade300 : Colors.amber.shade900;
+    final arrearsColor = isDark ? Colors.teal.shade300 : Colors.teal.shade800;
+    final periodColor = isDark ? Colors.deepPurple.shade200 : Colors.deepPurple.shade700;
+    final tagColor = isDark ? Colors.blueGrey.shade200 : Colors.blueGrey.shade700;
+    final receiveColor = VaultTheme.positive(context);
+
     final List<Widget> subBadges = [];
 
-    // Credit Card badge (Item 5)
+    Widget buildMicroBadge(Color color, String label, {IconData? icon, bool strongBg = false}) {
+      final bgAlpha = strongBg ? (isDark ? 0.2 : 0.14) : (isDark ? 0.18 : 0.12);
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: bgAlpha),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 10.5, color: color),
+              const SizedBox(width: 3),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: icon != null ? FontWeight.w700 : FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (isCredit) {
       subBadges.add(
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-          decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.credit_card_rounded, size: 11, color: Colors.blue),
-              const SizedBox(width: 3),
-              Text(
-                sourceAcc?.name ?? (isThai ? 'บัตรเครดิต' : 'Credit'),
-                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.blue),
-              ),
-            ],
-          ),
+        buildMicroBadge(
+          creditColor,
+          sourceAcc?.name ?? (isThai ? 'บัตรเครดิต' : 'Credit'),
+          icon: Icons.credit_card_rounded,
         ),
       );
     }
@@ -551,58 +663,20 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
 
       if (!tx.isCleared) {
         subBadges.add(
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-            decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.pending_actions_rounded, size: 11, color: Colors.amber.shade900),
-                const SizedBox(width: 3),
-                Text(
-                  'ค้างรับ ($periodTag)',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.amber.shade900,
-                  ),
-                ),
-              ],
-            ),
+          buildMicroBadge(
+            accruedColor,
+            'ค้างรับ ($periodTag)',
+            icon: Icons.pending_actions_rounded,
+            strongBg: true,
           ),
         );
       } else {
+        final chipColor = isArrears ? arrearsColor : periodColor;
         subBadges.add(
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-            decoration: BoxDecoration(
-              color: isArrears
-                  ? Colors.teal.withValues(alpha: 0.15)
-                  : const Color(0xFF673AB7).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  isArrears ? Icons.history_edu_rounded : Icons.label_outline_rounded,
-                  size: 11,
-                  color: isArrears ? Colors.teal.shade800 : const Color(0xFF673AB7),
-                ),
-                const SizedBox(width: 3),
-                Text(
-                  isArrears ? 'ตกเบิก ($periodTag)' : periodTag,
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    color: isArrears ? Colors.teal.shade900 : const Color(0xFF673AB7),
-                  ),
-                ),
-              ],
-            ),
+          buildMicroBadge(
+            chipColor,
+            isArrears ? 'ตกเบิก ($periodTag)' : periodTag,
+            icon: isArrears ? Icons.history_edu_rounded : Icons.label_outline_rounded,
           ),
         );
       }
@@ -611,6 +685,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
           .split(',')
           .map((t) => t.trim())
           .where((t) =>
+              t.isNotEmpty &&
               !t.startsWith('project:') &&
               !t.startsWith('policy:') &&
               !t.startsWith('deduction:') &&
@@ -622,105 +697,146 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
               !t.startsWith('account_deleted:') &&
               !t.startsWith('debt_payment:'))
           .toList();
-      if (cleanTags.isNotEmpty) {
-        for (final t in cleanTags.take(2)) {
-          subBadges.add(
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-              decoration: BoxDecoration(
-                color: Colors.blueGrey.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text(
-                t,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.blueGrey.shade800,
-                ),
-              ),
-            ),
-          );
-        }
+      for (final t in cleanTags.take(2)) {
+        subBadges.add(buildMicroBadge(tagColor, t));
       }
     }
 
-    if (subBadges.isNotEmpty) {
-      subtitleWidget = Padding(
-        padding: const EdgeInsets.only(top: 3),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: subBadges,
-        ),
-      );
+    final subtitleParts = <String>[];
+    if (hasCustomNote && category != null) {
+      subtitleParts.add(categoryLabel);
     }
+    if (!isCredit && sourceAcc != null && sourceAcc.name.trim().isNotEmpty) {
+      subtitleParts.add(sourceAcc.name);
+    }
+    final subtitleText = subtitleParts.join(' · ');
 
     final isInvestTrade = tx.tag != null &&
         (tx.tag!.startsWith('investment_buy:') ||
-         tx.tag!.startsWith('investment_sell:') ||
-         tx.tag!.startsWith('investment_income:'));
+            tx.tag!.startsWith('investment_sell:') ||
+            tx.tag!.startsWith('investment_income:'));
 
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-      leading: leadingWidget,
-      title: Text(
-        tx.note?.isNotEmpty == true ? tx.note! : defaultNote,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-      subtitle: subtitleWidget,
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text(
-            isExpense ? '-${money.format(symbol: '฿')}' : (isIncome ? '+${money.format(symbol: '฿')}' : money.format(symbol: '฿')),
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: amountColor),
-          ),
-          if (tx.feeThbSatang > 0)
-            Text(
-              '${isThai ? "ค่าธรรมเนียม" : "Fee"}: ${Money(tx.feeThbSatang).format(symbol: '฿')}',
-              style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
-            ),
-          if (!tx.isCleared && isIncome) ...[
-            const SizedBox(height: 3),
-            InkWell(
-              onTap: () => _showQuickReceiveDialog(tx, isThai),
-              borderRadius: BorderRadius.circular(4),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: Colors.green.shade700, width: 0.8),
-                ),
-                child: Row(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () async {
+          if (isInvestTrade) {
+            await _showInvestmentTradeReadOnlyDialog(tx, isThai);
+            return;
+          }
+          final changed = await EditTransactionDialog.show(context, tx);
+          if (changed == true && mounted) {
+            _loadTransactions();
+          }
+        },
+        onLongPress: () => _showTransactionActionSheet(tx, isThai),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              leadingWidget,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.check_circle_outline, size: 11, color: Colors.green.shade800),
-                    const SizedBox(width: 3),
                     Text(
-                      isThai ? 'กดรับเงิน' : 'Receive',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green.shade900),
+                      titleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: VaultTheme.primaryText(context),
+                      ),
                     ),
+                    if (subtitleText.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: VaultTheme.secondaryText(context),
+                        ),
+                      ),
+                    ],
+                    if (subBadges.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: subBadges,
+                        ),
+                      ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ],
+              const SizedBox(width: 10),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    isExpense
+                        ? '-${money.format(symbol: '฿')}'
+                        : (isIncome ? '+${money.format(symbol: '฿')}' : money.format(symbol: '฿')),
+                    style: VaultTheme.tabular(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: amountColor,
+                    ),
+                  ),
+                  if (tx.feeThbSatang > 0)
+                    Text(
+                      '${isThai ? "ค่าธรรมเนียม" : "Fee"}: ${Money(tx.feeThbSatang).format(symbol: '฿')}',
+                      style: TextStyle(fontSize: 10, color: VaultTheme.secondaryText(context)),
+                    ),
+                  if (!tx.isCleared && isIncome) ...[
+                    const SizedBox(height: 4),
+                    InkWell(
+                      onTap: () => _showQuickReceiveDialog(tx, isThai),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: receiveColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: receiveColor.withValues(alpha: isDark ? 0.55 : 0.45),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.check_circle_outline, size: 11, color: receiveColor),
+                            const SizedBox(width: 3),
+                            Text(
+                              l10n?.txReceiveAction ?? (isThai ? 'รับเงิน' : 'Receive'),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: receiveColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
-      onTap: () async {
-        if (isInvestTrade) {
-          await _showInvestmentTradeReadOnlyDialog(tx, isThai);
-          return;
-        }
-        final changed = await EditTransactionDialog.show(context, tx);
-        if (changed == true && mounted) {
-          _loadTransactions();
-        }
-      },
-      onLongPress: () => _showTransactionActionSheet(tx, isThai),
     );
   }
 

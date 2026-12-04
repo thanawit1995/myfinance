@@ -47,135 +47,153 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final accentColor = VaultTheme.accent(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
 
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 36,
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        color: VaultTheme.surface(context),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: VaultTheme.border(context)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () {
-                                _tabController.animateTo(0);
-                                setState(() {});
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _tabController.index == 0
-                                      ? accentColor.withValues(alpha: 0.16)
-                                      : Colors.transparent,
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 12, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          height: 36,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: VaultTheme.surface(context),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: VaultTheme.border(context).withValues(alpha: isDark ? 0.65 : 0.8),
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
                                   borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  l10n?.monthlyBudgetTab ?? (isThai ? 'งบประมาณรายเดือน' : 'Monthly Budget'),
-                                  style: TextStyle(
-                                    fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 12,
-                                    fontWeight: _tabController.index == 0
-                                        ? FontWeight.w700
-                                        : FontWeight.normal,
-                                    color: _tabController.index == 0
-                                        ? accentColor
-                                        : VaultTheme.secondaryText(context),
+                                  onTap: () {
+                                    _tabController.animateTo(0);
+                                    setState(() {});
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: _tabController.index == 0
+                                          ? accentColor.withValues(alpha: isDark ? 0.22 : 0.14)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Text(
+                                      l10n?.monthlyBudgetTab ?? (isThai ? 'งบประมาณรายเดือน' : 'Monthly Budget'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: _tabController.index == 0
+                                            ? FontWeight.w700
+                                            : FontWeight.normal,
+                                        color: _tabController.index == 0
+                                            ? accentColor
+                                            : VaultTheme.secondaryText(context),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () {
-                                _tabController.animateTo(1);
-                                setState(() {});
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 150),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _tabController.index == 1
-                                      ? accentColor.withValues(alpha: 0.16)
-                                      : Colors.transparent,
+                              Expanded(
+                                child: InkWell(
                                   borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  l10n?.specialProjectsTab ?? (isThai ? 'โครงการพิเศษ' : 'Projects'),
-                                  style: TextStyle(
-                                    fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 12,
-                                    fontWeight: _tabController.index == 1
-                                        ? FontWeight.w700
-                                        : FontWeight.normal,
-                                    color: _tabController.index == 1
-                                        ? accentColor
-                                        : VaultTheme.secondaryText(context),
+                                  onTap: () {
+                                    _tabController.animateTo(1);
+                                    setState(() {});
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: _tabController.index == 1
+                                          ? accentColor.withValues(alpha: isDark ? 0.22 : 0.14)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: Text(
+                                      l10n?.specialProjectsTab ?? (isThai ? 'โครงการพิเศษ' : 'Projects'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: _tabController.index == 1
+                                            ? FontWeight.w700
+                                            : FontWeight.normal,
+                                        color: _tabController.index == 1
+                                            ? accentColor
+                                            : VaultTheme.secondaryText(context),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      if (_tabController.index == 0)
+                        IconButton(
+                          icon: Icon(
+                            Icons.category_outlined,
+                            size: 20,
+                            color: VaultTheme.secondaryText(context),
+                          ),
+                          tooltip: l10n?.manageCategories ?? 'จัดการหมวดหมู่',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                            );
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.add, size: 18),
+                        tooltip: _tabController.index == 0
+                            ? (l10n?.budgetSetCategoryAction ?? (isThai ? 'ตั้งงบหมวดหมู่' : 'Set Category Budget'))
+                            : (l10n?.budgetNewProjectAction ?? (isThai ? 'สร้างโครงการใหม่' : 'New Project')),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          if (_tabController.index == 0) {
+                            _showAddBudgetDialog(context);
+                          } else {
+                            _showProjectFormDialog(context);
+                          }
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  if (_tabController.index == 0)
-                    IconButton(
-                      icon: const Icon(Icons.category_outlined, size: 20),
-                      tooltip: l10n?.manageCategories ?? 'จัดการหมวดหมู่',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-                        );
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                  IconButton.filledTonal(
-                    icon: const Icon(Icons.add, size: 18),
-                    tooltip: _tabController.index == 0
-                        ? (isThai ? 'ตั้งงบหมวดหมู่' : 'Set Category Budget')
-                        : (isThai ? 'สร้างโครงการใหม่' : 'New Project'),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      if (_tabController.index == 0) {
-                        _showAddBudgetDialog(context);
-                      } else {
-                        _showProjectFormDialog(context);
-                      }
-                    },
+                ),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildMonthlyBudgetsTab(context),
+                      _buildProjectsTab(context),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildMonthlyBudgetsTab(context),
-                  _buildProjectsTab(context),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -185,6 +203,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final bgDao = ref.watch(budgetsDaoProvider);
     final now = DateTime.now();
     final isLumi = VaultTheme.isLumi(context);
+    final isDark = VaultTheme.isDark(context);
     final ext = VaultTheme.extension(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final l10n = AppLocalizations.of(context);
@@ -211,10 +230,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.pie_chart_outline, size: 64, color: VaultTheme.mutedText(context)),
-                const SizedBox(height: 16),
+                Icon(Icons.pie_chart_outline, size: 60, color: VaultTheme.mutedText(context)),
+                const SizedBox(height: 14),
                 Text(
-                  isThai ? 'ยังไม่ได้ตั้งงบประมาณสำหรับหมวดหมู่ใดๆ' : 'No budget set for any category',
+                  l10n?.budgetEmptyCategories ??
+                      (isThai ? 'ยังไม่ได้ตั้งงบประมาณสำหรับหมวดหมู่ใดๆ' : 'No category budgets set yet'),
                   style: TextStyle(color: VaultTheme.secondaryText(context), fontSize: 15),
                 ),
                 const SizedBox(height: 14),
@@ -223,7 +243,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                     backgroundColor: VaultTheme.accent(context),
                   ),
                   icon: const Icon(Icons.add),
-                  label: Text(isThai ? 'ตั้งงบประมาณหมวดหมู่' : 'Set Category Budget'),
+                  label: Text(
+                    l10n?.budgetSetCategoryAction ??
+                        (isThai ? 'ตั้งงบประมาณหมวดหมู่' : 'Set Category Budget'),
+                  ),
                   onPressed: () => _showAddBudgetDialog(context),
                 ),
               ],
@@ -239,102 +262,135 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
         }
 
         final totalRemaining = totalLimit - totalSpent;
+        final isTotalOver = totalRemaining < 0;
+        final summaryHeadingColor = isLumi
+            ? (isDark ? const Color(0xFFFFB4D1) : const Color(0xFF8A3052))
+            : VaultTheme.secondaryText(context);
+        final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.65);
 
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           children: [
-            // Summary Banner
+            // Compact Summary Block
             Container(
               decoration: BoxDecoration(
                 gradient: isLumi ? ext?.masterBudgetGradient : null,
                 color: isLumi ? null : VaultTheme.surface(context),
-                borderRadius: BorderRadius.circular(isLumi ? 20 : 16),
+                borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
                 border: Border.all(
-                  color: isLumi ? const Color(0xFFFF5C9D).withValues(alpha: 0.25) : VaultTheme.border(context),
+                  color: isLumi
+                      ? const Color(0xFFFF5C9D).withValues(alpha: isDark ? 0.35 : 0.25)
+                      : VaultTheme.border(context),
                   width: 0.75,
                 ),
-                boxShadow: isLumi
-                    ? [
-                        BoxShadow(
-                          color: const Color(0xFFFF5C9D).withValues(alpha: 0.1),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        )
-                      ]
-                    : null,
               ),
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    isLumi ? (l10n?.summaryBudgetNonRollover ?? 'สรุปงบประมาณรวมเดือนนี้ 🌸') : 'SUMMARY BUDGET',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: isLumi ? 0.3 : 1.2,
-                      color: isLumi ? const Color(0xFF8A3052) : VaultTheme.secondaryText(context),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        '${l10n?.leftBudget ?? (isThai ? 'เหลือ' : 'Left')} ${Money(totalRemaining).format(symbol: '฿')}',
-                        style: VaultTheme.tabular(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: VaultTheme.primaryText(context),
+                      Expanded(
+                        child: Text(
+                          isLumi
+                              ? (l10n?.summaryBudgetNonRollover ?? 'สรุปงบประมาณรวมเดือนนี้')
+                              : 'SUMMARY BUDGET',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: isLumi ? 0.2 : 1.1,
+                            color: summaryHeadingColor,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '${l10n?.totalBudgetLabel ?? (isThai ? 'งบรวม' : 'Total')} ${Money(totalLimit).format(symbol: '฿')}',
                         style: VaultTheme.tabular(
-                          fontSize: 14,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           color: VaultTheme.secondaryText(context),
                         ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      isTotalOver
+                          ? '${l10n?.budgetOverByLabel ?? (isThai ? 'เกินงบ' : 'Over by')} ${Money(totalRemaining.abs()).format(symbol: '฿')}'
+                          : '${l10n?.leftBudget ?? (isThai ? 'เหลือ' : 'Left')} ${Money(totalRemaining).format(symbol: '฿')}',
+                      style: VaultTheme.tabular(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: isTotalOver ? VaultTheme.negative(context) : VaultTheme.primaryText(context),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   BudgetProgressBar(
                     spentSatang: totalSpent,
                     limitSatang: totalLimit,
-                    height: 12,
-                    badgeFontSize: 12,
+                    height: 10,
+                    badgeFontSize: 11.5,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 18),
 
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l10n?.budgetByCategory ?? (isThai ? 'งบประมาณแยกตามหมวดหมู่' : 'Budget by Category'),
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: VaultTheme.primaryText(context),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n?.budgetByCategory ?? (isThai ? 'งบประมาณแยกตามหมวดหมู่' : 'Budget by Category'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: VaultTheme.primaryText(context),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  l10n?.tapItemToEdit ?? (isThai ? 'แตะรายการเพื่อแก้ไข' : 'Tap item to edit'),
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 12,
-                    color: VaultTheme.secondaryText(context),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n?.budgetTapRowHint ?? (isThai ? 'แตะหมวดเพื่อดูรายการ' : 'Tap row for transactions'),
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 11.5,
+                      color: VaultTheme.secondaryText(context),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+            Divider(height: 6, thickness: 0.7, color: hairlineColor),
 
-            ...budgets.map((b) => _buildBudgetTile(context, b)),
-            const SizedBox(height: 80),
+            ...List.generate(budgets.length, (idx) {
+              final b = budgets[idx];
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildBudgetTile(context, b),
+                  if (idx < budgets.length - 1)
+                    Divider(
+                      height: 1,
+                      thickness: 0.6,
+                      indent: 46,
+                      color: hairlineColor,
+                    ),
+                ],
+              );
+            }),
           ],
         );
       },
@@ -343,19 +399,20 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
 
   Widget _buildBudgetTile(BuildContext context, CategoryBudgetStatus b) {
     final isLumi = VaultTheme.isLumi(context);
+    final isDark = VaultTheme.isDark(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
-    Color progressColor = Colors.green.shade600;
+    Color progressColor = VaultTheme.positive(context);
     String statusText = l10n?.budgetStatusNormal ?? (isThai ? 'ปกติ' : 'Normal');
 
     if (b.isExceeded) {
       progressColor = VaultTheme.negative(context);
       statusText = l10n?.budgetStatusExceeded ?? (isThai ? 'เกินงบแล้ว!' : 'Over Budget!');
     } else if (b.isWarning) {
-      progressColor = Colors.orange.shade700;
+      progressColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
       statusText = l10n?.budgetStatusWarning ?? (isThai ? 'ใกล้เต็มงบ (≥ 80%)' : 'Near Limit (≥ 80%)');
     } else if (isLumi) {
-      progressColor = const Color(0xFFFF5C9D);
+      progressColor = isDark ? const Color(0xFFFF7DB0) : const Color(0xFFFF5C9D);
     }
 
     final categoryColor = CategoryColorHelper.getColor(
@@ -364,16 +421,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
       iconName: b.icon,
     );
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
-        side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-      ),
-      color: VaultTheme.surface(context),
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(isLumi ? 18 : 14),
+        borderRadius: BorderRadius.circular(10),
         onTap: () {
           final now = DateTime.now();
           final firstDay = DateTime(now.year, now.month, 1);
@@ -390,115 +441,94 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           );
         },
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 11),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
+              // Row 1: Category Icon + Name + Status Badge + Edit Button
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
+                  CategoryColorHelper.buildCategorySquircleBadge(
+                    context,
+                    icon: b.icon,
+                    color: categoryColor,
+                    size: 34,
+                    iconSize: 18,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Row(
-                      children: [
-                        CategoryColorHelper.buildCategorySquircleBadge(
-                          context,
-                          icon: b.icon,
-                          color: categoryColor,
-                          size: 38,
-                          iconSize: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            b.localizedName(context),
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: VaultTheme.primaryText(context),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => _showEditBudgetDialog(context, b),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(Icons.edit_outlined, size: 16, color: VaultTheme.secondaryText(context)),
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      b.localizedName(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: VaultTheme.primaryText(context),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
-                      color: progressColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
+                      color: progressColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       statusText,
                       style: TextStyle(
                         fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
                         color: progressColor,
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${l10n?.spentLabel ?? (isThai ? 'ใช้ไป' : 'Spent')}: ${Money(b.spentSatang).format(symbol: '฿')}',
-                    style: VaultTheme.tabular(
-                      fontSize: 13,
-                      color: VaultTheme.secondaryText(context),
-                    ),
-                  ),
-                  Text(
-                    '${l10n?.budgetLabel ?? (isThai ? 'งบ' : 'Budget')}: ${Money(b.limitSatang).format(symbol: '฿')}',
-                    style: VaultTheme.tabular(
-                      fontSize: 13,
-                      color: VaultTheme.secondaryText(context),
-                    ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    icon: Icon(Icons.edit_outlined, size: 17, color: VaultTheme.secondaryText(context)),
+                    tooltip: l10n?.budgetEditLimitTooltip ?? (isThai ? 'แก้ไขงบ' : 'Edit budget'),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    onPressed: () => _showEditBudgetDialog(context, b),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
+              // Row 2: Slim Progress Bar
               BudgetProgressBar(
                 spentSatang: b.spentSatang,
                 limitSatang: b.limitSatang,
-                height: 10,
-                badgeFontSize: 11.5,
+                height: 8,
+                badgeFontSize: 11,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 5),
+              // Row 3: Concise Spent / Limit & Remaining
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    isThai ? 'แตะการ์ดเพื่อดูรายการธุรกรรม' : 'Tap to view transactions',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 11,
-                      color: VaultTheme.mutedText(context),
+                  Expanded(
+                    child: Text(
+                      '${l10n?.spentLabel ?? (isThai ? 'ใช้ไป' : 'Spent')} ${Money(b.spentSatang).format(symbol: '฿')} / ${Money(b.limitSatang).format(symbol: '฿')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VaultTheme.tabular(
+                        fontSize: 11.5,
+                        color: VaultTheme.secondaryText(context),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     b.remainingSatang >= 0
-                        ? '${l10n?.leftBudget ?? (isThai ? 'เหลืออีก' : 'Left')} ${Money(b.remainingSatang).format(symbol: '฿')}'
-                        : '${isThai ? 'เกินงบไป' : 'Over by'} ${Money(b.remainingSatang.abs()).format(symbol: '฿')}',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: b.remainingSatang >= 0 ? Colors.green.shade700 : VaultTheme.negative(context),
+                        ? '${l10n?.leftBudget ?? (isThai ? 'เหลือ' : 'Left')} ${Money(b.remainingSatang).format(symbol: '฿')}'
+                        : '${l10n?.budgetOverByLabel ?? (isThai ? 'เกินงบ' : 'Over by')} ${Money(b.remainingSatang.abs()).format(symbol: '฿')}',
+                    style: VaultTheme.tabular(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: b.remainingSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
                     ),
                   ),
                 ],
@@ -513,7 +543,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
   Widget _buildProjectsTab(BuildContext context) {
     final projectsDao = ref.watch(projectsDaoProvider);
     final isLumi = VaultTheme.isLumi(context);
+    final isDark = VaultTheme.isDark(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final l10n = AppLocalizations.of(context);
+    final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.65);
 
     return FutureBuilder<List<ProjectStatus>>(
       future: projectsDao.getAllActiveProjectStatuses(),
@@ -537,10 +570,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.folder_special_outlined, size: 64, color: VaultTheme.mutedText(context)),
-                const SizedBox(height: 16),
+                Icon(Icons.folder_special_outlined, size: 60, color: VaultTheme.mutedText(context)),
+                const SizedBox(height: 14),
                 Text(
-                  isThai ? 'ยังไม่มีโครงการพิเศษที่กำลังดำเนินการ' : 'No active special projects yet',
+                  l10n?.budgetEmptyProjects ??
+                      (isThai ? 'ยังไม่มีโครงการพิเศษที่กำลังดำเนินการ' : 'No active special projects yet'),
                   style: TextStyle(color: VaultTheme.secondaryText(context), fontSize: 15),
                 ),
                 const SizedBox(height: 14),
@@ -549,7 +583,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                     backgroundColor: VaultTheme.accent(context),
                   ),
                   icon: const Icon(Icons.add),
-                  label: Text(isThai ? 'สร้างโครงการใหม่' : 'New Project'),
+                  label: Text(l10n?.budgetNewProjectAction ?? (isThai ? 'สร้างโครงการใหม่' : 'New Project')),
                   onPressed: () => _showProjectFormDialog(context),
                 ),
               ],
@@ -557,65 +591,64 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           );
         }
 
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: projectStatuses.length + 1,
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          itemCount: projectStatuses.length,
+          separatorBuilder: (_, _) => Divider(height: 1, thickness: 0.7, color: hairlineColor),
           itemBuilder: (context, index) {
-            if (index == projectStatuses.length) {
-              return const SizedBox(height: 80);
-            }
-
             final ps = projectStatuses[index];
             final p = ps.project;
 
-            Color progressColor = Colors.green.shade600;
-            String statusText = isThai ? 'ปกติ' : 'Normal';
+            Color progressColor = VaultTheme.positive(context);
+            String statusText = l10n?.budgetStatusNormal ?? (isThai ? 'ปกติ' : 'Normal');
             if (ps.isOverBudget) {
               progressColor = VaultTheme.negative(context);
-              statusText = isThai ? 'เกินงบแล้ว!' : 'Over budget!';
+              statusText = l10n?.budgetStatusExceeded ?? (isThai ? 'เกินงบแล้ว!' : 'Over budget!');
             } else if (ps.percentUsed >= 0.8) {
-              progressColor = Colors.orange.shade700;
-              statusText = isThai ? 'ใกล้เต็มงบ (≥ 80%)' : 'Near limit (≥ 80%)';
+              progressColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
+              statusText = l10n?.budgetStatusWarning ?? (isThai ? 'ใกล้เต็มงบ (≥ 80%)' : 'Near limit (≥ 80%)');
             } else if (isLumi) {
-              progressColor = const Color(0xFFFF5C9D);
+              progressColor = isDark ? const Color(0xFFFF7DB0) : const Color(0xFFFF5C9D);
             }
 
-            return Card(
-              margin: const EdgeInsets.only(bottom: 16),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(isLumi ? 20 : 16),
-                side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-              ),
-              color: VaultTheme.surface(context),
+            final periodStr =
+                '${p.startDate.day}/${p.startDate.month}/${p.startDate.year} - ${p.endDate.day}/${p.endDate.month}/${p.endDate.year}';
+            final daysLeftStr = l10n?.budgetProjectDaysLeft(ps.daysLeft) ??
+                (isThai ? 'เหลือ ${ps.daysLeft} วัน' : '${ps.daysLeft} days left');
+
+            return Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
-                tilePadding: const EdgeInsets.all(16),
-                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                 title: Row(
                   children: [
                     Expanded(
                       child: Text(
                         p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: VaultTheme.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                           color: VaultTheme.primaryText(context),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
-                        color: progressColor.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
+                        color: progressColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         statusText,
                         style: TextStyle(
                           fontFamily: VaultTheme.fontFamily,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
                           color: progressColor,
                         ),
                       ),
@@ -625,136 +658,131 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
-                      isThai
-                          ? 'ระยะเวลา: ${p.startDate.day}/${p.startDate.month}/${p.startDate.year} - ${p.endDate.day}/${p.endDate.month}/${p.endDate.year} (เหลือ ${ps.daysLeft} วัน)'
-                          : 'Period: ${p.startDate.day}/${p.startDate.month}/${p.startDate.year} - ${p.endDate.day}/${p.endDate.month}/${p.endDate.year} (${ps.daysLeft} days left)',
+                      '$periodStr ($daysLeftStr)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: VaultTheme.fontFamily,
-                        fontSize: 12,
+                        fontSize: 11.5,
                         color: VaultTheme.secondaryText(context),
                       ),
                     ),
                     if (p.description != null && p.description!.isNotEmpty) ...[
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
                         p.description!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: VaultTheme.fontFamily,
-                          fontSize: 12,
+                          fontSize: 11.5,
                           color: VaultTheme.mutedText(context),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${isThai ? "ใช้ไป" : "Spent"}: ${Money(ps.spentSatang).format(symbol: "฿")}',
-                          style: VaultTheme.tabular(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: VaultTheme.primaryText(context),
-                          ),
-                        ),
-                        Text(
-                          '${isThai ? "งบ" : "Budget"}: ${Money(p.targetBudgetSatang).format(symbol: "฿")}',
-                          style: VaultTheme.tabular(
-                            fontSize: 13,
-                            color: VaultTheme.secondaryText(context),
-                          ),
-                        ),
-                      ],
-                    ),
                     const SizedBox(height: 8),
                     BudgetProgressBar(
                       spentSatang: ps.spentSatang,
                       limitSatang: p.targetBudgetSatang,
-                      height: 10,
-                      badgeFontSize: 11.5,
+                      height: 8,
+                      badgeFontSize: 11,
                     ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        ps.remainingSatang >= 0
-                            ? '${isThai ? "เหลืองบอีก" : "Remaining"} ${Money(ps.remainingSatang).format(symbol: "฿")}'
-                            : '${isThai ? "เกินงบไป" : "Over by"} ${Money(ps.remainingSatang.abs()).format(symbol: "฿")}',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: ps.remainingSatang >= 0 ? Colors.green.shade700 : VaultTheme.negative(context),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${l10n?.spentLabel ?? (isThai ? "ใช้ไป" : "Spent")} ${Money(ps.spentSatang).format(symbol: "฿")} / ${Money(p.targetBudgetSatang).format(symbol: "฿")}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: VaultTheme.tabular(
+                              fontSize: 11.5,
+                              color: VaultTheme.secondaryText(context),
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Text(
+                          ps.remainingSatang >= 0
+                              ? '${l10n?.leftBudget ?? (isThai ? "เหลือ" : "Remaining")} ${Money(ps.remainingSatang).format(symbol: "฿")}'
+                              : '${l10n?.budgetOverByLabel ?? (isThai ? "เกินงบ" : "Over by")} ${Money(ps.remainingSatang.abs()).format(symbol: "฿")}',
+                          style: VaultTheme.tabular(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: ps.remainingSatang >= 0
+                                ? VaultTheme.positive(context)
+                                : VaultTheme.negative(context),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 children: [
-                  const Divider(),
+                  Divider(height: 12, thickness: 0.6, color: hairlineColor),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        isThai
-                            ? 'รายการใช้จ่ายในโครงการ (${ps.transactions.length})'
-                            : 'Project Transactions (${ps.transactions.length})',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: VaultTheme.primaryText(context),
+                      Expanded(
+                        child: Text(
+                          isThai
+                              ? 'รายการใช้จ่ายในโครงการ (${ps.transactions.length})'
+                              : 'Project Transactions (${ps.transactions.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: VaultTheme.primaryText(context),
+                          ),
                         ),
                       ),
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.edit_outlined, size: 20, color: VaultTheme.secondaryText(context)),
-                            tooltip: isThai ? 'แก้ไขโครงการ' : 'Edit project',
-                            onPressed: () => _showProjectFormDialog(context, p),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                            tooltip: isThai ? 'ลบโครงการ' : 'Delete project',
-                            onPressed: () async {
-                              final confirm = await showDialog<bool>(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: Text(isThai ? 'ยืนยันลบโครงการ' : 'Confirm Delete Project'),
-                                  content: Text(
-                                    isThai
-                                        ? 'คุณต้องการลบโครงการ "${p.name}" ใช่หรือไม่?'
-                                        : 'Do you want to delete project "${p.name}"?',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.of(ctx).pop(false),
-                                      child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-                                    ),
-                                    FilledButton(
-                                      style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                                      onPressed: () => Navigator.of(ctx).pop(true),
-                                      child: Text(isThai ? 'ลบโครงการ' : 'Delete Project'),
-                                    ),
-                                  ],
+                      IconButton(
+                        icon: Icon(Icons.edit_outlined, size: 19, color: VaultTheme.secondaryText(context)),
+                        tooltip: isThai ? 'แก้ไขโครงการ' : 'Edit project',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _showProjectFormDialog(context, p),
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.delete_outline, size: 19, color: VaultTheme.negative(context)),
+                        tooltip: isThai ? 'ลบโครงการ' : 'Delete project',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () async {
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(isThai ? 'ยืนยันลบโครงการ' : 'Confirm Delete Project'),
+                              content: Text(
+                                isThai
+                                    ? 'คุณต้องการลบโครงการ "${p.name}" ใช่หรือไม่?'
+                                    : 'Do you want to delete project "${p.name}"?',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.of(ctx).pop(false),
+                                  child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
                                 ),
-                              );
-                              if (confirm == true) {
-                                await ref.read(projectsDaoProvider).deleteProject(p.id);
-                                if (mounted) setState(() {});
-                              }
-                            },
-                          ),
-                        ],
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                                  onPressed: () => Navigator.of(ctx).pop(true),
+                                  child: Text(isThai ? 'ลบโครงการ' : 'Delete Project'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirm == true) {
+                            await ref.read(projectsDaoProvider).deleteProject(p.id);
+                            if (mounted) setState(() {});
+                          }
+                        },
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
                   if (ps.transactions.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(
                         isThai
                             ? 'ยังไม่มีรายการที่ผูกกับโครงการนี้\n(สามารถเลือกโครงการได้ในหน้า "บันทึกด่วน")'
@@ -770,37 +798,51 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                       final defaultTxTitle = isTxExpense
                           ? (isThai ? 'รายจ่ายโครงการ' : 'Project Expense')
                           : (isThai ? 'รายรับโครงการ' : 'Project Income');
-                      return ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          isTxExpense ? Icons.remove_circle_outline : Icons.add_circle_outline,
-                          color: isTxExpense ? VaultTheme.negative(context) : VaultTheme.positive(context),
-                          size: 20,
-                        ),
-                        title: Text(
-                          tx.note ?? defaultTxTitle,
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 13,
-                            color: VaultTheme.primaryText(context),
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year}',
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 11,
-                            color: VaultTheme.secondaryText(context),
-                          ),
-                        ),
-                        trailing: Text(
-                          '${isTxExpense ? "-" : "+"}${Money(amount).format(symbol: "฿")}',
-                          style: VaultTheme.tabular(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isTxExpense ? VaultTheme.negative(context) : VaultTheme.positive(context),
-                          ),
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isTxExpense ? Icons.remove_circle_outline : Icons.add_circle_outline,
+                              color: isTxExpense ? VaultTheme.negative(context) : VaultTheme.positive(context),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tx.note ?? defaultTxTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 13,
+                                      color: VaultTheme.primaryText(context),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${tx.transactionDate.day}/${tx.transactionDate.month}/${tx.transactionDate.year}',
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 11,
+                                      color: VaultTheme.secondaryText(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${isTxExpense ? "-" : "+"}${Money(amount).format(symbol: "฿")}',
+                              style: VaultTheme.tabular(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: isTxExpense ? VaultTheme.negative(context) : VaultTheme.positive(context),
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }),

@@ -593,5 +593,49 @@
   },
   "portfolioEditAssetInfo": "Edit Asset Info",
   "portfolioCreateNew": "Create New Portfolio",
-  "portfolioRowMoreTooltip": "Asset options"
+  "portfolioRowMoreTooltip": "Asset options",
+  "txFilterAll": "All",
+  "txFilterIncome": "Income",
+  "txFilterExpense": "Expense",
+  "txFilterTransfer": "Transfer",
+  "txSearchHint": "Search notes or tags...",
+  "txNoMatchFound": "No transactions found",
+  "txReceiveAction": "Receive",
+  "txToday": "Today",
+  "txYesterday": "Yesterday",
+  "accountsCashFlowTitle": "Liquid Cash",
+  "accountsAddAccount": "Add Account",
+  "accountsEditAccount": "Edit Account",
+  "accountsPortfolioSummaryLabel": "Portfolio",
+  "accountsCreditCardDebtLabel": "Credit Card Debt",
+  "accountsDomesticBankSection": "Domestic Bank Accounts (THB)",
+  "accountsFcdSection": "Foreign Currency Deposit (FCD)",
+  "accountsOffshoreSection": "Offshore Accounts",
+  "accountsPortfolioSection": "Investment Portfolio",
+  "accountsCreditCardsSection": "Credit Cards",
+  "accountsPortfolioSubtitle": "Stocks, funds, crypto, gold",
+  "accountsDefaultBadge": "Default",
+  "accountsInactiveBadge": "Inactive",
+  "accountsOutstandingLabel": "Outstanding",
+  "accountsZeroBalanceLabel": "No balance",
+  "accountsCardCycleInfo": "Cutoff {closingDay} · Due {dueDay}",
+  "@accountsCardCycleInfo": {
+    "placeholders": {
+      "closingDay": { "type": "int" },
+      "dueDay": { "type": "int" }
+    }
+  },
+  "budgetTapRowHint": "Tap row for transactions",
+  "budgetEmptyCategories": "No category budgets set yet",
+  "budgetSetCategoryAction": "Set Category Budget",
+  "budgetOverByLabel": "Over by",
+  "budgetEmptyProjects": "No active special projects yet",
+  "budgetNewProjectAction": "New Project",
+  "budgetProjectDaysLeft": "{days} days left",
+  "@budgetProjectDaysLeft": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "budgetEditLimitTooltip": "Edit budget"
 }

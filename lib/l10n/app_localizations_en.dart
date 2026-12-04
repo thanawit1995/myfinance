@@ -1311,4 +1311,107 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portfolioRowMoreTooltip => 'Asset options';
+
+  @override
+  String get txFilterAll => 'All';
+
+  @override
+  String get txFilterIncome => 'Income';
+
+  @override
+  String get txFilterExpense => 'Expense';
+
+  @override
+  String get txFilterTransfer => 'Transfer';
+
+  @override
+  String get txSearchHint => 'Search notes or tags...';
+
+  @override
+  String get txNoMatchFound => 'No transactions found';
+
+  @override
+  String get txReceiveAction => 'Receive';
+
+  @override
+  String get txToday => 'Today';
+
+  @override
+  String get txYesterday => 'Yesterday';
+
+  @override
+  String get accountsCashFlowTitle => 'Liquid Cash';
+
+  @override
+  String get accountsAddAccount => 'Add Account';
+
+  @override
+  String get accountsEditAccount => 'Edit Account';
+
+  @override
+  String get accountsPortfolioSummaryLabel => 'Portfolio';
+
+  @override
+  String get accountsCreditCardDebtLabel => 'Credit Card Debt';
+
+  @override
+  String get accountsDomesticBankSection => 'Domestic Bank Accounts (THB)';
+
+  @override
+  String get accountsFcdSection => 'Foreign Currency Deposit (FCD)';
+
+  @override
+  String get accountsOffshoreSection => 'Offshore Accounts';
+
+  @override
+  String get accountsPortfolioSection => 'Investment Portfolio';
+
+  @override
+  String get accountsCreditCardsSection => 'Credit Cards';
+
+  @override
+  String get accountsPortfolioSubtitle => 'Stocks, funds, crypto, gold';
+
+  @override
+  String get accountsDefaultBadge => 'Default';
+
+  @override
+  String get accountsInactiveBadge => 'Inactive';
+
+  @override
+  String get accountsOutstandingLabel => 'Outstanding';
+
+  @override
+  String get accountsZeroBalanceLabel => 'No balance';
+
+  @override
+  String accountsCardCycleInfo(int closingDay, int dueDay) {
+    return 'Cutoff $closingDay · Due $dueDay';
+  }
+
+  @override
+  String get budgetTapRowHint => 'Tap row for transactions';
+
+  @override
+  String get budgetEmptyCategories => 'No category budgets set yet';
+
+  @override
+  String get budgetSetCategoryAction => 'Set Category Budget';
+
+  @override
+  String get budgetOverByLabel => 'Over by';
+
+  @override
+  String get budgetEmptyProjects => 'No active special projects yet';
+
+  @override
+  String get budgetNewProjectAction => 'New Project';
+
+  @override
+  String budgetProjectDaysLeft(int days) {
+    return '$days days left';
+  }
+
+  @override
+  String get budgetEditLimitTooltip => 'Edit budget';
 }

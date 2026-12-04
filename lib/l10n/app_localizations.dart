@@ -2485,6 +2485,204 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ตัวเลือกสินทรัพย์'**
   String get portfolioRowMoreTooltip;
+
+  /// No description provided for @txFilterAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งหมด'**
+  String get txFilterAll;
+
+  /// No description provided for @txFilterIncome.
+  ///
+  /// In th, this message translates to:
+  /// **'รายรับ'**
+  String get txFilterIncome;
+
+  /// No description provided for @txFilterExpense.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่าย'**
+  String get txFilterExpense;
+
+  /// No description provided for @txFilterTransfer.
+  ///
+  /// In th, this message translates to:
+  /// **'โอนเงิน'**
+  String get txFilterTransfer;
+
+  /// No description provided for @txSearchHint.
+  ///
+  /// In th, this message translates to:
+  /// **'ค้นหาบันทึกย่อ หรือ tag...'**
+  String get txSearchHint;
+
+  /// No description provided for @txNoMatchFound.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่พบรายการที่ตรงกับเงื่อนไข'**
+  String get txNoMatchFound;
+
+  /// No description provided for @txReceiveAction.
+  ///
+  /// In th, this message translates to:
+  /// **'รับเงิน'**
+  String get txReceiveAction;
+
+  /// No description provided for @txToday.
+  ///
+  /// In th, this message translates to:
+  /// **'วันนี้'**
+  String get txToday;
+
+  /// No description provided for @txYesterday.
+  ///
+  /// In th, this message translates to:
+  /// **'เมื่อวานนี้'**
+  String get txYesterday;
+
+  /// No description provided for @accountsCashFlowTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'กระแสเงินสดรวม'**
+  String get accountsCashFlowTitle;
+
+  /// No description provided for @accountsAddAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'เพิ่มบัญชี'**
+  String get accountsAddAccount;
+
+  /// No description provided for @accountsEditAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขบัญชี'**
+  String get accountsEditAccount;
+
+  /// No description provided for @accountsPortfolioSummaryLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'พอร์ตลงทุน'**
+  String get accountsPortfolioSummaryLabel;
+
+  /// No description provided for @accountsCreditCardDebtLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ยอดบัตรเครดิต'**
+  String get accountsCreditCardDebtLabel;
+
+  /// No description provided for @accountsDomesticBankSection.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีเงินบาทในประเทศ'**
+  String get accountsDomesticBankSection;
+
+  /// No description provided for @accountsFcdSection.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีเงินตราต่างประเทศ (FCD)'**
+  String get accountsFcdSection;
+
+  /// No description provided for @accountsOffshoreSection.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีต่างประเทศ (Offshore)'**
+  String get accountsOffshoreSection;
+
+  /// No description provided for @accountsPortfolioSection.
+  ///
+  /// In th, this message translates to:
+  /// **'พอร์ตการลงทุน'**
+  String get accountsPortfolioSection;
+
+  /// No description provided for @accountsCreditCardsSection.
+  ///
+  /// In th, this message translates to:
+  /// **'บัตรเครดิต'**
+  String get accountsCreditCardsSection;
+
+  /// No description provided for @accountsPortfolioSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'หุ้น, กองทุน, คริปโต, ทองคำ'**
+  String get accountsPortfolioSubtitle;
+
+  /// No description provided for @accountsDefaultBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีหลัก'**
+  String get accountsDefaultBadge;
+
+  /// No description provided for @accountsInactiveBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ปิดใช้งาน'**
+  String get accountsInactiveBadge;
+
+  /// No description provided for @accountsOutstandingLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ยอดคงค้าง'**
+  String get accountsOutstandingLabel;
+
+  /// No description provided for @accountsZeroBalanceLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มียอดค้าง'**
+  String get accountsZeroBalanceLabel;
+
+  /// No description provided for @accountsCardCycleInfo.
+  ///
+  /// In th, this message translates to:
+  /// **'ตัดรอบ {closingDay} · ครบชำระ {dueDay}'**
+  String accountsCardCycleInfo(int closingDay, int dueDay);
+
+  /// No description provided for @budgetTapRowHint.
+  ///
+  /// In th, this message translates to:
+  /// **'แตะหมวดเพื่อดูรายการ'**
+  String get budgetTapRowHint;
+
+  /// No description provided for @budgetEmptyCategories.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่ได้ตั้งงบประมาณสำหรับหมวดหมู่ใดๆ'**
+  String get budgetEmptyCategories;
+
+  /// No description provided for @budgetSetCategoryAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งงบประมาณหมวดหมู่'**
+  String get budgetSetCategoryAction;
+
+  /// No description provided for @budgetOverByLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'เกินงบ'**
+  String get budgetOverByLabel;
+
+  /// No description provided for @budgetEmptyProjects.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีโครงการพิเศษที่กำลังดำเนินการ'**
+  String get budgetEmptyProjects;
+
+  /// No description provided for @budgetNewProjectAction.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างโครงการใหม่'**
+  String get budgetNewProjectAction;
+
+  /// No description provided for @budgetProjectDaysLeft.
+  ///
+  /// In th, this message translates to:
+  /// **'เหลือ {days} วัน'**
+  String budgetProjectDaysLeft(int days);
+
+  /// No description provided for @budgetEditLimitTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขงบ'**
+  String get budgetEditLimitTooltip;
 }
 
 class _AppLocalizationsDelegate

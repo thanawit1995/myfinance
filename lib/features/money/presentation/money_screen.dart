@@ -70,7 +70,9 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> with SingleTickerProv
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       appBar: AppBar(
-        backgroundColor: VaultTheme.surface(context),
+        backgroundColor: VaultTheme.background(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           (l10n?.money ?? 'MONEY').toUpperCase(),
           style: TextStyle(
@@ -81,33 +83,50 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> with SingleTickerProv
             color: VaultTheme.primaryText(context),
           ),
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: accentColor,
-          labelColor: accentColor,
-          unselectedLabelColor: VaultTheme.secondaryText(context),
-          indicatorSize: TabBarIndicatorSize.tab,
-          tabAlignment: TabAlignment.fill,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-          labelStyle: const TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TabBar(
+                controller: _tabController,
+                indicatorColor: accentColor,
+                labelColor: accentColor,
+                unselectedLabelColor: VaultTheme.secondaryText(context),
+                indicatorSize: TabBarIndicatorSize.tab,
+                tabAlignment: TabAlignment.fill,
+                dividerHeight: 0,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                labelStyle: const TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+                tabs: [
+                  Tab(height: 42, text: l10n?.transactions ?? 'Transactions'),
+                  Tab(height: 42, text: l10n?.accounts ?? 'Accounts'),
+                  Tab(height: 42, text: l10n?.budgetTab ?? 'Budget'),
+                ],
+              ),
+              Divider(
+                height: 1,
+                thickness: 0.7,
+                color: VaultTheme.border(context).withValues(alpha: 0.75),
+              ),
+            ],
           ),
-          tabs: [
-            Tab(text: l10n?.transactions ?? 'Transactions'),
-            Tab(text: l10n?.accounts ?? 'Accounts'),
-            Tab(text: l10n?.budgetTab ?? 'Budget'),
-          ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: const [
-          TransactionListScreen(),
-          AccountsScreen(),
-          BudgetScreen(),
-        ],
+      body: SafeArea(
+        top: false,
+        child: TabBarView(
+          controller: _tabController,
+          children: const [
+            TransactionListScreen(),
+            AccountsScreen(showAppBar: false),
+            BudgetScreen(),
+          ],
+        ),
       ),
     );
   }

@@ -1,6 +1,24 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (ซ่อมเมนูแก้ไขสินทรัพย์ไม่ให้ตกขอบ + เพิ่มปุ่มจัดเข้าพอร์ตลงทุนและแก้คิวซิงค์เบื้องหลัง)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้าการเงินทั้ง 3 แท็บ รายการ/บัญชี/งบประมาณ เป็น Minimal Flat UI ลดกรอบและกระชับลง)
+
+- [x] **Money Screen 3-Tab Minimal Flat & Compact UI Redesign (`money_screen.dart`, `transaction_list_screen.dart`, `accounts_screen.dart`, `budget_screen.dart`, `app_th.arb`, `app_en.arb`, `money_screen_ui_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. ภาพรวมหน้าการเงิน (`money_screen.dart`)**:
+    - ปรับ AppBar ให้ไร้เงา (`elevation: 0`) พร้อมเส้นคั่นบางๆ (`Divider`), ครอบด้วย `SafeArea(top: false)` ป้องกันกล้องหน้า/Navigation Bar บังบนมือถือ, และส่ง `showAppBar: false` ให้หน้าบัญชีเพื่อลดหัวข้อซ้ำซ้อน
+  - **2. แท็บ "รายการ" (`transaction_list_screen.dart`)**:
+    - เปลี่ยนปุ่มกรองประเภทจาก `FilterChip` ทรงหนา เป็นปุ่ม Pill ไร้ขอบแบบกะทัดรัด, เพิ่มจุดแจ้งเตือนเมื่อมีตัวกรองเพิ่มเติม, แสดงชื่อบัญชี/หมวดหมู่จริงใน `InputChip` พร้อมช่องค้นหาแบบย่อ/ขยายได้
+    - ยุบกรอบ `Card` รายวันเป็นรายการแถวบางไร้กรอบ (Minimal Flat List) คั่นด้วยเส้นบาง, แถวรายการ 2 บรรทัดกระชับ, ป้ายกำกับ (`buildMicroBadge`) รองรับข้อความยาวด้วย `Flexible` + ellipsis และปุ่ม **"รับเงิน"** คอนทราสต์สูงทั้ง Dark/Light Mode
+  - **3. แท็บ "บัญชี" (`accounts_screen.dart`)**:
+    - เพิ่มการ์ดสรุปหัวหน้าเพจเพียง 1 จุด (**กระแสเงินสดรวม** + ปุ่ม **+ เพิ่มบัญชี** + ยอดย่อย **พอร์ตลงทุน** / **ยอดบัตรเครดิต**)
+    - เปลี่ยนแถวบัญชีทุกประเภท (เงินสด/ธนาคาร/บัตรเครดิต/ออมทรัพย์/หนี้สิน/รวมถึงบัญชีที่ไม่ใช้งาน) จาก `Card` เป็นแถวบางไร้กรอบคั่นด้วยเส้นแบ่งบาง พร้อมไอคอนโปร่งแสงขนาด `36×36` และปุ่มเมนู `⋮` แก้ไข/จัดการบัญชี ภายใต้ `SafeArea` + `maxWidth: 920`
+  - **4. แท็บ "งบประมาณ" (`budget_screen.dart`)**:
+    - ปรับตัวสลับโหมด (**งบประมาณรายเดือน** / **โครงการพิเศษ**) เป็น Pill Toggle เรียบหรู คงความคุมความกว้าง `maxWidth: 920`
+    - ยุบกรอบรายหมวดหมู่เป็นแถว 3 บรรทัดกระชับไร้กรอบ, เพิ่มคำแนะนำรวมครั้งเดียวด้านบน (ลดข้อความซ้ำทุกแถว), ปรับคอนทราสต์ข้อความหัวข้อ/สถานะโครงการพิเศษให้ชัดทั้ง Dark/Light Mode
+  - **5. การแปลภาษาและการทดสอบ**:
+    - เพิ่มข้อความภาษาไทย/อังกฤษลง `app_th.arb` และ `app_en.arb` (`flutter gen-l10n`)
+    - เพิ่ม Widget Test ใน `test/features/money_screen_ui_test.dart` ทดสอบครบทั้ง 3 แท็บ ครบทั้ง 4 โหมดสี (VAULT/Lumi × Light/Dark) ทั้งจอมือถือ (390×844) และพีซี (1280×900)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **331/331 tests passed (100%)**
 
 - [x] **Restore Edit Asset Action, Add Quick Portfolio Assignment & Fix Sync Lock Contention (`portfolio_screen.dart`, `sync_service.dart`, `app_th.arb`, `app_en.arb`, `portfolio_holding_options_test.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
   - **1. แก้หน้าต่างตัวเลือกสินทรัพย์ที่ถือครองถูกตัดขอบ + เพิ่มปุ่มจัดเข้าพอร์ต (`portfolio_screen.dart`)**:

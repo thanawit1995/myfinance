@@ -1313,4 +1313,107 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get portfolioRowMoreTooltip => 'ตัวเลือกสินทรัพย์';
+
+  @override
+  String get txFilterAll => 'ทั้งหมด';
+
+  @override
+  String get txFilterIncome => 'รายรับ';
+
+  @override
+  String get txFilterExpense => 'รายจ่าย';
+
+  @override
+  String get txFilterTransfer => 'โอนเงิน';
+
+  @override
+  String get txSearchHint => 'ค้นหาบันทึกย่อ หรือ tag...';
+
+  @override
+  String get txNoMatchFound => 'ไม่พบรายการที่ตรงกับเงื่อนไข';
+
+  @override
+  String get txReceiveAction => 'รับเงิน';
+
+  @override
+  String get txToday => 'วันนี้';
+
+  @override
+  String get txYesterday => 'เมื่อวานนี้';
+
+  @override
+  String get accountsCashFlowTitle => 'กระแสเงินสดรวม';
+
+  @override
+  String get accountsAddAccount => 'เพิ่มบัญชี';
+
+  @override
+  String get accountsEditAccount => 'แก้ไขบัญชี';
+
+  @override
+  String get accountsPortfolioSummaryLabel => 'พอร์ตลงทุน';
+
+  @override
+  String get accountsCreditCardDebtLabel => 'ยอดบัตรเครดิต';
+
+  @override
+  String get accountsDomesticBankSection => 'บัญชีเงินบาทในประเทศ';
+
+  @override
+  String get accountsFcdSection => 'บัญชีเงินตราต่างประเทศ (FCD)';
+
+  @override
+  String get accountsOffshoreSection => 'บัญชีต่างประเทศ (Offshore)';
+
+  @override
+  String get accountsPortfolioSection => 'พอร์ตการลงทุน';
+
+  @override
+  String get accountsCreditCardsSection => 'บัตรเครดิต';
+
+  @override
+  String get accountsPortfolioSubtitle => 'หุ้น, กองทุน, คริปโต, ทองคำ';
+
+  @override
+  String get accountsDefaultBadge => 'บัญชีหลัก';
+
+  @override
+  String get accountsInactiveBadge => 'ปิดใช้งาน';
+
+  @override
+  String get accountsOutstandingLabel => 'ยอดคงค้าง';
+
+  @override
+  String get accountsZeroBalanceLabel => 'ไม่มียอดค้าง';
+
+  @override
+  String accountsCardCycleInfo(int closingDay, int dueDay) {
+    return 'ตัดรอบ $closingDay · ครบชำระ $dueDay';
+  }
+
+  @override
+  String get budgetTapRowHint => 'แตะหมวดเพื่อดูรายการ';
+
+  @override
+  String get budgetEmptyCategories => 'ยังไม่ได้ตั้งงบประมาณสำหรับหมวดหมู่ใดๆ';
+
+  @override
+  String get budgetSetCategoryAction => 'ตั้งงบประมาณหมวดหมู่';
+
+  @override
+  String get budgetOverByLabel => 'เกินงบ';
+
+  @override
+  String get budgetEmptyProjects => 'ยังไม่มีโครงการพิเศษที่กำลังดำเนินการ';
+
+  @override
+  String get budgetNewProjectAction => 'สร้างโครงการใหม่';
+
+  @override
+  String budgetProjectDaysLeft(int days) {
+    return 'เหลือ $days วัน';
+  }
+
+  @override
+  String get budgetEditLimitTooltip => 'แก้ไขงบ';
 }

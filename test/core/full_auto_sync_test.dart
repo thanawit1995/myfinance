@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfinance/core/database/app_database.dart';
 import 'package:myfinance/core/sync/sync_service.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,6 +117,108 @@ void main() {
       expect(secondStamp, isNotNull);
       expect(DateTime.tryParse(secondStamp!), isNotNull);
       expect(prefs.getString('custom_lumi_card_bg_base64'), isNull);
+    });
+
+    test('forcePushResetTables includes recurring_rules and transactions', () {
+      expect(SyncService.forcePushResetTables, contains('recurring_rules'));
+      expect(SyncService.forcePushResetTables, contains('transactions'));
+    });
+
+    test('buildRecurringRuleUpsertCandidates & parseRecurringRuleFromCloud preserve schedule across Force Push/Pull', () {
+      final now = DateTime(2026, 12, 4, 18, 0);
+      final cowayRule = RecurringRule(
+        id: 'rule-coway',
+        title: 'Coway - ตัดบัตรเครดิต',
+        transactionType: 'expense',
+        sourceAccountId: 'acc-cc',
+        destinationAccountId: null,
+        categoryId: 'cat-1',
+        amountSatang: 49000,
+        currencyCode: 'THB',
+        frequency: 'monthly',
+        dayOfMonth: 5,
+        nextRunDate: DateTime(2026, 12, 5, 9, 0),
+        endDate: null,
+        isActive: true,
+        intervalUnits: 1,
+        autoPost: true,
+        lastPostedDate: DateTime(2026, 11, 5, 9, 0),
+        note: 'Auto debit',
+        createdAt: DateTime(2026, 10, 5),
+        updatedAt: DateTime(2026, 11, 5, 9, 0),
+        deletedAt: null,
+      );
+      final p4pRule = RecurringRule(
+        id: 'rule-p4p',
+        title: 'เงินส่งเสริมพิเศษ',
+        transactionType: 'income',
+        sourceAccountId: 'acc-ktb',
+        destinationAccountId: null,
+        categoryId: 'cat-2',
+        amountSatang: 500000,
+        currencyCode: 'THB',
+        frequency: 'monthly',
+        dayOfMonth: 10,
+        nextRunDate: DateTime(2026, 12, 10, 9, 0),
+        endDate: null,
+        isActive: true,
+        intervalUnits: 1,
+        autoPost: true,
+        lastPostedDate: DateTime(2026, 11, 10, 9, 0),
+        note: null,
+        createdAt: DateTime(2026, 10, 10),
+        updatedAt: DateTime(2026, 11, 10, 9, 0),
+        deletedAt: null,
+      );
+
+      final candidates = SyncService.buildRecurringRuleUpsertCandidates(
+        [cowayRule, p4pRule],
+        'user-1',
+      );
+      expect(candidates.length, 4);
+
+      // Candidate 0 matches standard supabase_schema.sql (no 'name' or 'account_id' columns)
+      final standard = candidates[0];
+      expect(standard.first.containsKey('name'), isFalse);
+      expect(standard.first.containsKey('account_id'), isFalse);
+      expect(standard.first['title'], 'Coway - ตัดบัตรเครดิต');
+      expect(standard.first['source_account_id'], 'acc-cc');
+      expect(standard.first['day_of_month'], 5);
+
+      // Candidate 1 preserves legacy fallback keys
+      expect(candidates[1].first['name'], 'Coway - ตัดบัตรเครดิต');
+      expect(candidates[1].first['account_id'], 'acc-cc');
+
+      // Round-trip parse back into Drift Companion preserves exact nextRunDate & dayOfMonth
+      final parsedCoway = SyncService.parseRecurringRuleFromCloud(
+        standard[0],
+        nowOverride: now,
+      );
+      expect(parsedCoway.nextRunDate.value.year, 2026);
+      expect(parsedCoway.nextRunDate.value.month, 12);
+      expect(parsedCoway.nextRunDate.value.day, 5);
+      expect(parsedCoway.dayOfMonth.value, 5);
+      expect(parsedCoway.lastPostedDate.value?.day, 5);
+      expect(parsedCoway.autoPost.value, isTrue);
+
+      final parsedP4p = SyncService.parseRecurringRuleFromCloud(
+        standard[1],
+        nowOverride: now,
+      );
+      expect(parsedP4p.nextRunDate.value.year, 2026);
+      expect(parsedP4p.nextRunDate.value.month, 12);
+      expect(parsedP4p.nextRunDate.value.day, 10);
+      expect(parsedP4p.dayOfMonth.value, 10);
+
+      // Legacy minimal cloud payload (missing day_of_month column) recovers dom from [dom:X] in note
+      final minimalRow = candidates[2][1];
+      expect(minimalRow.containsKey('day_of_month'), isFalse);
+      final parsedFromMinimal = SyncService.parseRecurringRuleFromCloud(
+        minimalRow,
+        nowOverride: now,
+      );
+      expect(parsedFromMinimal.dayOfMonth.value, 10);
+      expect(parsedFromMinimal.nextRunDate.value.day, 10);
     });
   });
 }

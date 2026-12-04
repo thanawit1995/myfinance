@@ -93,6 +93,20 @@ class SyncService extends StateNotifier<SyncState> {
     'balance_snapshots',
   };
 
+  /// รายชื่อตารางบน Supabase ที่ต้องล้างข้อมูลเก่าก่อนอัปโหลดใหม่ 100% ตอน Force Push (เรียงจากลูกไปแม่)
+  static const List<String> forcePushResetTables = [
+    'investment_sales',
+    'investment_lots',
+    'investment_incomes',
+    'foreign_remittances',
+    'tax_deductions',
+    'credit_card_installments',
+    'asset_prices',
+    'balance_snapshots',
+    'transactions',
+    'recurring_rules',
+  ];
+
   StreamSubscription? _connectivitySub;
   StreamSubscription? _authSub;
   StreamSubscription? _dbUpdatesSub;
@@ -644,19 +658,8 @@ class SyncService extends StateNotifier<SyncState> {
       // 0. Push Cloud Master Snapshot (backward compatibility)
       await _pushMasterSnapshot(userId);
 
-      // 1. Wipe old transactional/derived cloud rows safely (child-to-parent) before clean upload
-      const tablesToReset = [
-        'investment_sales',
-        'investment_lots',
-        'investment_incomes',
-        'foreign_remittances',
-        'tax_deductions',
-        'credit_card_installments',
-        'asset_prices',
-        'balance_snapshots',
-        'transactions',
-      ];
-      for (final tbl in tablesToReset) {
+      // 1. Wipe old transactional/derived/recurring cloud rows safely (child-to-parent) before clean upload
+      for (final tbl in forcePushResetTables) {
         try {
           await _supabase.from(tbl).delete().eq('user_id', userId);
         } catch (_) {}
@@ -678,7 +681,7 @@ class SyncService extends StateNotifier<SyncState> {
         _syncLiabilities(userId, null, pushOnly: true),
         _syncAssets(userId, null, pushOnly: true),
         _syncBudgets(userId, null, pushOnly: true),
-        _syncRecurring(userId, null, pushOnly: true),
+        _syncRecurring(userId, null, pushOnly: true, activeOnly: true),
         _syncBalanceSnapshots(userId, null, pushOnly: true),
       ]);
 
@@ -871,6 +874,7 @@ class SyncService extends StateNotifier<SyncState> {
       await prefs.setString(_prefLastAppliedForcePushAt, resolvedForcePushAt.toUtc().toIso8601String());
     }
     await prefs.remove(_prefForcePushNext);
+    await prefs.remove('dismissed_recurring_notification_ids');
 
     final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
         .map((row) => row.read(_db.transactions.id.count()))
@@ -2041,64 +2045,191 @@ class SyncService extends StateNotifier<SyncState> {
     return base.isEmpty ? '[dom:$dayOfMonth]' : '$base [dom:$dayOfMonth]';
   }
 
-  Future<int> _syncRecurring(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  static List<List<Map<String, dynamic>>> buildRecurringRuleUpsertCandidates(
+    List<RecurringRule> localRows,
+    String userId,
+  ) {
+    final standardFull = localRows.map((r) => {
+      'id': r.id,
+      'user_id': userId,
+      'title': r.title,
+      'transaction_type': r.transactionType,
+      'source_account_id': r.sourceAccountId,
+      'destination_account_id': r.destinationAccountId,
+      'category_id': r.categoryId,
+      'amount_satang': r.amountSatang,
+      'currency_code': r.currencyCode,
+      'frequency': r.frequency,
+      'day_of_month': r.dayOfMonth,
+      'next_run_date': r.nextRunDate.toUtc().toIso8601String(),
+      'end_date': r.endDate?.toUtc().toIso8601String(),
+      'is_active': r.isActive,
+      'interval_units': r.intervalUnits,
+      'auto_post': r.autoPost,
+      'last_posted_date': r.lastPostedDate?.toUtc().toIso8601String(),
+      'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
+      'sync_version': 1,
+      'created_at': r.createdAt.toUtc().toIso8601String(),
+      'updated_at': r.updatedAt.toUtc().toIso8601String(),
+      'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
+    }).toList();
+
+    final legacyFull = standardFull
+        .map((m) => {
+              ...m,
+              'name': m['title'],
+              'account_id': m['source_account_id'],
+            })
+        .toList();
+
+    final modernMinimal = localRows.map((r) => {
+      'id': r.id,
+      'user_id': userId,
+      'title': r.title,
+      'transaction_type': r.transactionType,
+      'source_account_id': r.sourceAccountId,
+      'category_id': r.categoryId,
+      'amount_satang': r.amountSatang,
+      'frequency': r.frequency,
+      'next_run_date': r.nextRunDate.toUtc().toIso8601String(),
+      'is_active': r.isActive,
+      'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
+      'created_at': r.createdAt.toUtc().toIso8601String(),
+      'updated_at': r.updatedAt.toUtc().toIso8601String(),
+      'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
+    }).toList();
+
+    final legacyMinimal = modernMinimal
+        .map((m) => {
+              ...m,
+              'name': m['title'],
+              'account_id': m['source_account_id'],
+            })
+        .toList();
+
+    return [standardFull, legacyFull, modernMinimal, legacyMinimal];
+  }
+
+  static RecurringRulesCompanion parseRecurringRuleFromCloud(
+    Map<String, dynamic> row, {
+    RecurringRule? local,
+    DateTime? nowOverride,
+  }) {
+    final id = row['id'] as String;
+    final now = nowOverride ?? DateTime.now();
+    final cloudUpdatedAt = row['updated_at'] != null
+        ? DateTime.parse(row['updated_at'] as String).toLocal()
+        : (local?.updatedAt ?? now);
+    final freq = row['frequency'] as String? ?? (local?.frequency ?? 'monthly');
+    int? dayOfMonth = (row['day_of_month'] as num?)?.toInt() ?? local?.dayOfMonth;
+    final noteStr = (row['note'] as String?) ?? local?.note ?? '';
+    if (dayOfMonth == null && noteStr.isNotEmpty) {
+      final domMatch = RegExp(r'\[(?:dom|day_of_month):(\d+)\]').firstMatch(noteStr);
+      if (domMatch != null) {
+        dayOfMonth = int.tryParse(domMatch.group(1)!);
+      }
+    }
+    final interval = (row['interval_units'] as num?)?.toInt() ?? (local?.intervalUnits ?? 1);
+
+    final DateTime nextRun;
+    if (row['next_run_date'] != null) {
+      final parsed = DateTime.parse(row['next_run_date'] as String).toLocal();
+      nextRun = RecurringEngine.alignToScheduledDay(
+        date: parsed,
+        frequency: freq,
+        dayOfMonth: dayOfMonth,
+      );
+    } else if (local != null) {
+      nextRun = RecurringEngine.alignToScheduledDay(
+        date: local.nextRunDate,
+        frequency: freq,
+        dayOfMonth: dayOfMonth,
+      );
+    } else {
+      nextRun = RecurringEngine.getUpcomingRunDate(
+        fromDate: now,
+        frequency: freq,
+        intervalUnits: interval,
+        dayOfMonth: dayOfMonth,
+      );
+    }
+
+    final DateTime? lastPosted = row['last_posted_date'] != null
+        ? DateTime.parse(row['last_posted_date'] as String).toLocal()
+        : local?.lastPostedDate;
+
+    return RecurringRulesCompanion(
+      id: Value(id),
+      title: Value(row['title'] as String? ?? row['name'] as String? ?? (local?.title ?? '')),
+      transactionType: Value(row['transaction_type'] as String? ?? (local?.transactionType ?? 'expense')),
+      sourceAccountId: Value(
+        row['source_account_id'] as String? ??
+            row['account_id'] as String? ??
+            (local?.sourceAccountId ?? ''),
+      ),
+      destinationAccountId: Value(
+        row['destination_account_id'] as String? ?? local?.destinationAccountId,
+      ),
+      categoryId: Value(row['category_id'] as String? ?? local?.categoryId),
+      amountSatang: Value((row['amount_satang'] as num?)?.toInt() ?? (local?.amountSatang ?? 0)),
+      currencyCode: Value(row['currency_code'] as String? ?? (local?.currencyCode ?? 'THB')),
+      frequency: Value(freq),
+      dayOfMonth: Value(dayOfMonth),
+      nextRunDate: Value(nextRun),
+      endDate: Value(
+        row['end_date'] != null
+            ? DateTime.parse(row['end_date'] as String).toLocal()
+            : local?.endDate,
+      ),
+      isActive: Value(row['is_active'] as bool? ?? (local?.isActive ?? true)),
+      intervalUnits: Value(interval),
+      autoPost: Value(row['auto_post'] as bool? ?? (local?.autoPost ?? true)),
+      lastPostedDate: Value(lastPosted),
+      note: Value(row['note'] as String? ?? local?.note),
+      createdAt: Value(
+        row['created_at'] != null
+            ? DateTime.parse(row['created_at'] as String).toLocal()
+            : (local?.createdAt ?? cloudUpdatedAt),
+      ),
+      updatedAt: Value(cloudUpdatedAt),
+      deletedAt: Value(
+        row['deleted_at'] != null
+            ? DateTime.parse(row['deleted_at'] as String).toLocal()
+            : null,
+      ),
+    );
+  }
+
+  Future<int> _syncRecurring(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool activeOnly = false,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
         final q = _db.select(_db.recurringRules);
+        if (activeOnly) q.where((t) => t.deletedAt.isNull());
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
         final localRows = await q.get();
 
         if (localRows.isNotEmpty) {
-          final payload = localRows.map((r) => {
-            'id': r.id,
-            'user_id': userId,
-            'title': r.title,
-            'name': r.title,
-            'transaction_type': r.transactionType,
-            'source_account_id': r.sourceAccountId,
-            'account_id': r.sourceAccountId,
-            'destination_account_id': r.destinationAccountId,
-            'category_id': r.categoryId,
-            'amount_satang': r.amountSatang,
-            'currency_code': r.currencyCode,
-            'frequency': r.frequency,
-            'day_of_month': r.dayOfMonth,
-            'next_run_date': r.nextRunDate.toUtc().toIso8601String(),
-            'end_date': r.endDate?.toUtc().toIso8601String(),
-            'is_active': r.isActive,
-            'interval_units': r.intervalUnits,
-            'auto_post': r.autoPost,
-            'last_posted_date': r.lastPostedDate?.toUtc().toIso8601String(),
-            'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
-            'created_at': r.createdAt.toUtc().toIso8601String(),
-            'updated_at': r.updatedAt.toUtc().toIso8601String(),
-            'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
-          }).toList();
-
-          try {
-            await _supabase.from('recurring_rules').upsert(payload, onConflict: 'id');
-          } catch (e) {
-            // Fallback for minimal cloud schema
-            final fallbackPayload = localRows.map((r) => {
-              'id': r.id,
-              'user_id': userId,
-              'title': r.title,
-              'name': r.title,
-              'transaction_type': r.transactionType,
-              'source_account_id': r.sourceAccountId,
-              'account_id': r.sourceAccountId,
-              'category_id': r.categoryId,
-              'amount_satang': r.amountSatang,
-              'frequency': r.frequency,
-              'next_run_date': r.nextRunDate.toUtc().toIso8601String(),
-              'is_active': r.isActive,
-              'note': _encodeRuleNoteWithMeta(r.note, r.dayOfMonth),
-              'created_at': r.createdAt.toUtc().toIso8601String(),
-              'updated_at': r.updatedAt.toUtc().toIso8601String(),
-              'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
-            }).toList();
-            await _supabase.from('recurring_rules').upsert(fallbackPayload, onConflict: 'id');
+          final candidates = buildRecurringRuleUpsertCandidates(localRows, userId);
+          Object? lastError;
+          bool uploaded = false;
+          for (final payload in candidates) {
+            try {
+              await _supabase.from('recurring_rules').upsert(payload, onConflict: 'id');
+              uploaded = true;
+              break;
+            } catch (e) {
+              lastError = e;
+            }
+          }
+          if (!uploaded && lastError != null) {
+            debugPrint('[Sync] Recurring rules upsert failed across all schema candidates: $lastError');
           }
         }
       }
@@ -2126,80 +2257,13 @@ class SyncService extends StateNotifier<SyncState> {
             }
             pulled++;
 
-            final freq = row['frequency'] as String? ?? (local?.frequency ?? 'monthly');
-            int? dayOfMonth = row['day_of_month'] as int? ?? local?.dayOfMonth;
-            final noteStr = (row['note'] as String?) ?? local?.note ?? '';
-            if (dayOfMonth == null && noteStr.isNotEmpty) {
-              final domMatch = RegExp(r'\[(?:dom|day_of_month):(\d+)\]').firstMatch(noteStr);
-              if (domMatch != null) {
-                dayOfMonth = int.tryParse(domMatch.group(1)!);
-              }
-            }
-            final interval = (row['interval_units'] as int?) ?? (local?.intervalUnits ?? 1);
-
-            // Never overwrite local nextRunDate or lastPostedDate with null or unaligned today
-            DateTime nextRun;
-            if (row['next_run_date'] != null) {
-              final parsed = DateTime.parse(row['next_run_date'] as String).toLocal();
-              nextRun = RecurringEngine.alignToScheduledDay(
-                date: parsed,
-                frequency: freq,
-                dayOfMonth: dayOfMonth,
-              );
-            } else if (local != null) {
-              nextRun = RecurringEngine.alignToScheduledDay(
-                date: local.nextRunDate,
-                frequency: freq,
-                dayOfMonth: dayOfMonth,
-              );
-            } else {
-              nextRun = RecurringEngine.getUpcomingRunDate(
-                fromDate: DateTime.now(),
-                frequency: freq,
-                intervalUnits: interval,
-                dayOfMonth: dayOfMonth,
-              );
-            }
-
-            DateTime? lastPosted;
-            if (row['last_posted_date'] != null) {
-              lastPosted = DateTime.parse(row['last_posted_date'] as String).toLocal();
-            } else if (local != null) {
-              lastPosted = local.lastPostedDate;
-            }
-
             batch.insert(
               _db.recurringRules,
-              RecurringRulesCompanion(
-                id: Value(id),
-                title: Value(row['title'] as String? ?? row['name'] as String? ?? (local?.title ?? '')),
-                transactionType: Value(row['transaction_type'] as String? ?? (local?.transactionType ?? 'expense')),
-                sourceAccountId: Value(row['source_account_id'] as String? ?? row['account_id'] as String? ?? (local?.sourceAccountId ?? '')),
-                destinationAccountId: Value(row['destination_account_id'] as String? ?? local?.destinationAccountId),
-                categoryId: Value(row['category_id'] as String? ?? local?.categoryId),
-                amountSatang: Value((row['amount_satang'] as num?)?.toInt() ?? (local?.amountSatang ?? 0)),
-                currencyCode: Value(row['currency_code'] as String? ?? (local?.currencyCode ?? 'THB')),
-                frequency: Value(row['frequency'] as String? ?? (local?.frequency ?? 'monthly')),
-                dayOfMonth: Value(row['day_of_month'] as int? ?? local?.dayOfMonth),
-                nextRunDate: Value(nextRun),
-                endDate: Value(row['end_date'] != null ? DateTime.parse(row['end_date'] as String).toLocal() : local?.endDate),
-                isActive: Value(row['is_active'] as bool? ?? (local?.isActive ?? true)),
-                intervalUnits: Value(row['interval_units'] as int? ?? (local?.intervalUnits ?? 1)),
-                autoPost: Value(row['auto_post'] as bool? ?? (local?.autoPost ?? true)),
-                lastPostedDate: Value(lastPosted),
-                note: Value(row['note'] as String? ?? local?.note),
-                createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(cloudUpdatedAt),
-                deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : local?.deletedAt),
-              ),
+              parseRecurringRuleFromCloud(row, local: local),
               mode: InsertMode.insertOrReplace,
             );
           }
         });
-
-        // Trigger repair and deduplication after pulling rules
-        await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
-        await _db.transactionsDao.deduplicateTransactions();
       }
     } catch (e) {
       debugPrint('[Sync] Recurring rules sync info: $e');

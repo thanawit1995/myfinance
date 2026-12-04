@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 4 ธันวาคม 2026 (ปรับโฉมหน้า "สรุปภาพรวม" แบบ Borderless Minimal + แผนภูมิวงกลม Donut + ตารางเปรียบเทียบช่วงเวลาแบบพับเก็บ)
+อัปเดตล่าสุด: 4 ธันวาคม 2026 (แก้ปัญหา Force Push/Force Pull กฎรายการประจำและแจ้งเตือนไม่ตรงกันข้ามเครื่อง)
+
+- [x] **Fix Recurring Rules & Notifications Consistency Across Force Push / Force Pull (`sync_service.dart`, `full_auto_sync_test.dart`) (4 ธ.ค. 2026)**:
+  - **1. ล้างและอัปโหลด `recurring_rules` ให้ตรงสคีมาจริงตอน Force Push (`sync_service.dart`)**:
+    - เพิ่ม `'recurring_rules'` เข้าใน `forcePushResetTables` เพื่อล้างกฎเก่าที่ค้างบน Supabase ก่อนอัปโหลดกฎที่ยังใช้งานจริง (`activeOnly: true`)
+    - เพิ่ม `buildRecurringRuleUpsertCandidates()` และ `parseRecurringRuleFromCloud()` โดยให้ชุดข้อมูลหลักส่งเฉพาะคอลัมน์มาตรฐานของ `supabase_schema.sql` (`title`, `source_account_id`, `day_of_month`, `next_run_date`, `last_posted_date`, `auto_post`) ไม่ส่งคอลัมน์เก่า `name`/`account_id` จนทำให้ PostgREST ปฏิเสธเงียบๆ
+  - **2. แก้ลำดับการทำงานตอน Force Pull และล้างค่าแจ้งเตือนค้างในเครื่อง (`sync_service.dart`)**:
+    - ถอด `repairErroneousAutoPostsAndAlignDates()` ออกจาก `_syncRecurring()` (Tier 2) เพื่อไม่ให้ซ่อมหรือรีเซ็ต `nextRunDate` เป็นวันปัจจุบันขณะที่ธุรกรรม (Tier 3) ยังไม่ถูกดึงลงมา (ให้รันหลัง `_runTieredSync()` ครบแล้วตามปกติ)
+    - ล้าง `dismissed_recurring_notification_ids` ใน `SharedPreferences` เมื่อทำ Force Pull เพื่อให้การแจ้งเตือนอ้างอิงแท็ก `recurring_ack` จากคลาวด์ตรงกันทุกเครื่อง
+  - **3. การทดสอบและการรับรองคุณภาพ**:
+    - เพิ่ม Unit Test ใน `test/core/full_auto_sync_test.dart` (`forcePushResetTables`, `buildRecurringRuleUpsertCandidates`, `parseRecurringRuleFromCloud` round-trip)
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **314/314 tests passed (100%)**
 
 - [x] **Financial Summary ("สรุปภาพรวม") Compact Borderless Redesign, Donut Chart & Collapsible Period Comparison Table (4 ธ.ค. 2026)**:
   - **1. แยก Engine คำนวณและแก้จุดคลาดเคลื่อนช่วงก่อนหน้า (`summary_report_engine.dart`)**:

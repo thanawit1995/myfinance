@@ -8,6 +8,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/investments_dao.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/vault_theme.dart';
 import 'asset_form_dialog.dart';
 import 'buy_sell_trade_dialog.dart';
 import 'dividend_income_dialog.dart';
@@ -17,6 +18,7 @@ import 'price_sync_summary_sheet.dart';
 import '../data/market_price_sync_controller.dart';
 import '../../settings/presentation/trash_bin_screen.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 
 class PortfolioScreen extends ConsumerStatefulWidget {
@@ -834,43 +836,64 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     final descCtrl = TextEditingController(text: portfolioToEdit?.description ?? '');
     final isEdit = portfolioToEdit != null;
 
-    final result = await showDialog<bool>(
+    final result = await showAdaptiveFormModal<bool>(
       context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: Text(isEdit ? (isThai ? 'แก้ไขพอร์ต' : 'Edit Portfolio') : (isThai ? 'สร้างพอร์ตลงทุนใหม่' : 'Create New Portfolio')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: isThai ? 'ชื่อพอร์ต (เช่น DCA เกษียณ, หุ้นปันผล)' : 'Portfolio Name',
-                border: const OutlineInputBorder(),
+      builder: (dlgCtx, isBottomSheet) {
+        final primaryText = VaultTheme.primaryText(dlgCtx);
+        return AdaptiveFormModalShell(
+          isBottomSheet: isBottomSheet,
+          title: isEdit
+              ? (isThai ? 'แก้ไขพอร์ต' : 'Edit Portfolio')
+              : (isThai ? 'สร้างพอร์ตลงทุนใหม่' : 'Create New Portfolio'),
+          leadingIcon: Icons.folder_special_outlined,
+          maxDialogWidth: 460,
+          body: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                autofocus: true,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 14,
+                  color: primaryText,
+                ),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  dlgCtx,
+                  labelText: isThai
+                      ? 'ชื่อพอร์ต (เช่น DCA เกษียณ, หุ้นปันผล)'
+                      : 'Portfolio Name',
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: descCtrl,
-              decoration: InputDecoration(
-                labelText: isThai ? 'คำอธิบาย (ไม่บังคับ)' : 'Description (Optional)',
-                border: const OutlineInputBorder(),
+              const SizedBox(height: 14),
+              TextField(
+                controller: descCtrl,
+                maxLines: 2,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 13.5,
+                  color: primaryText,
+                ),
+                decoration: AdaptiveFormModalShell.inputDecoration(
+                  dlgCtx,
+                  labelText: isThai ? 'คำอธิบาย (ไม่บังคับ)' : 'Description (Optional)',
+                ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dlgCtx, false), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
-          FilledButton(
-            onPressed: () {
+            ],
+          ),
+          footer: AdaptiveFormFooter(
+            cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+            submitLabel: isThai ? 'บันทึก' : 'Save',
+            onCancel: () => Navigator.pop(dlgCtx, false),
+            onSubmit: () {
               if (nameCtrl.text.trim().isNotEmpty) {
                 Navigator.pop(dlgCtx, true);
               }
             },
-            child: Text(isThai ? 'บันทึก' : 'Save'),
           ),
-        ],
-      ),
+        );
+      },
     );
 
     if (result == true) {

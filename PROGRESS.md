@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (วาดเมฆคิวมูลัสแบบ Bézier ในโหมดโครงการพิเศษ, เพิ่มการ์ดงบโครงการพิเศษพร้อมเครื่องบินบนหน้าหลักคล้าย Lumi, ลบสวิตช์โหมดออกจากแท็บโครงการและ VaultAddSheet, และเพิ่มการเลือกไอคอนโครงการพิเศษ)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (Phase 4: ยกเครื่องหน้าจอรองกลุ่มการลงทุน, รายงาน 7 แบบ, นำเข้าข้อมูล, รายละเอียดบัญชี/บัตรเครดิต และรายได้ค้างรับ เป็น Minimal Flat + VaultTheme + SafeArea + Adaptive Modal)
+
+- [x] **Phase 4 Investments Secondary, Reports, Import & Account/Detail Screens Overhaul (`portfolio_screen.dart`, `asset_form_dialog.dart`, `dividend_income_dialog.dart`, `lot_inspection_screen.dart`, `monthly_valuation_screen.dart`, `reports_screen.dart`, `import_wizard_screen.dart`, `import_history_screen.dart`, `account_detail_screen.dart`, `credit_card_summary_screen.dart`, `accrued_income_screen.dart`, `phase4_secondary_screens_test.dart`) (10 ธ.ค. 2026)**:
+  - **1. กลุ่มการลงทุนรอง (`portfolio_screen.dart`, `asset_form_dialog.dart`, `dividend_income_dialog.dart`, `lot_inspection_screen.dart`, `monthly_valuation_screen.dart`)**:
+    - แปลงหน้าต่างสร้าง/แก้ไขพอร์ต (`_showCreateOrEditPortfolioDialog`) และแก้ไข Lot ซื้อ (`_showEditLotDialog`) เป็น `AdaptiveFormModal` ครบ 4 โหมดสี
+    - อัปเกรด `AssetFormDialog`, `DividendIncomeDialog`, `LotInspectionScreen`, `MonthlyValuationScreen` ใช้ `VaultTheme`, `AppBar` ไร้เงา + เส้นแบ่งบาง, `SafeArea`, คุม `maxWidth` บนจอใหญ่ (`720px`/`920px`), ยุบ `Card` เป็นแถว Minimal Flat คั่นเส้นบาง, เปลี่ยนการคำนวณเงินปันผล/ภาษี/ค่าธรรมเนียมจาก `double` เป็น `Decimal` / `Money` หน่วยสตางค์ทั้งหมด, และล้างสีฝังตายตัวออกทั้งหมด
+  - **2. รายงานการเงิน & นำเข้าข้อมูล (`reports_screen.dart`, `import_wizard_screen.dart`, `import_history_screen.dart`)**:
+    - ปรับรายงานทั้ง 7 รูปแบบใน `ReportsScreen` จาก `Card` เป็น Minimal Flat + `SafeArea` + `maxWidth: 960` + ตัวเลข `Money` หน่วยสตางค์ แสดงปี ค.ศ.+พ.ศ. บนรายงานเตรียมยื่นภาษี
+    - รวมศูนย์กล่องยืนยันนำเข้าสำเร็จ 6 จุดใน `ImportWizardScreen` เป็นเมธอดเดียวตาม `VaultTheme`, เพิ่ม `SafeArea` + `maxWidth: 920`, ปรับ `ImportHistoryScreen` เป็นแถว Minimal Flat ล้างสีเทา/ขาวฝังตายตัวทั้งหมด
+  - **3. รายละเอียดบัญชี บัตรเครดิต และรายได้ค้างรับ (`account_detail_screen.dart`, `credit_card_summary_screen.dart`, `accrued_income_screen.dart`)**:
+    - อัปเกรด `AccountDetailScreen` ใช้ `VaultTheme` Minimal Flat + `SafeArea` + `maxWidth: 920` + แปลง `_editAccount` เป็น `AdaptiveFormModal` และป้องกันข้อความสรุปแถวล้นจอมือถือ
+    - เพิ่ม `SafeArea`, `maxWidth: 920` และแปลงหน้าต่างบันทึกชำระหนี้บัตรเครดิตใน `CreditCardSummaryScreen` เป็น `AdaptiveFormModal` + `Money.tryParse`
+    - ปรับ `AccruedIncomeScreen` เป็น Minimal Flat + แปลงหน้าต่างเพิ่ม/รับเงินทั้ง 3 จุดเป็น `AdaptiveFormModal` + ใช้ปี ค.ศ. ในหัวข้อรอบเดือน (`_formatWorkPeriod`) และล้างสีฝังตายตัวทั้งหมด
+  - **4. การทดสอบ**: เพิ่ม `phase4_secondary_screens_test.dart` ทดสอบครบ 4 ธีม × มือถือ/PC (`flutter analyze` **0 issues**, `flutter test` ผ่าน **373/373** tests)
 
 - [x] **Sculpted Cumulus Clouds, Home Special Project Hero Card, Centralized Mode Toggle & Project Icon Picker (`project_icon_helper.dart`, `special_project_flight_overlay.dart`, `special_project_hero_card.dart`, `vault_home_screen.dart`, `lumi_desktop_layout.dart`, `budget_screen.dart`, `vault_add_sheet.dart`, `quick_add_screen.dart`, `budget_exclusion_and_project_mode_ui_test.dart`) (10 ธ.ค. 2026)**:
   - **เมฆคิวมูลัสทรงนุ่มมีมิติ (`special_project_flight_overlay.dart`)**:

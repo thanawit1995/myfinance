@@ -270,36 +270,70 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
     }
   }
 
-  void _showInvestSuccessDialog(NotionInvestImportSummary result) {
+  void _showImportSuccessSummaryDialog({
+    required String title,
+    required String importedLine,
+    int skippedDuplicates = 0,
+    String? skippedDuplicatesLabel,
+    int skippedOther = 0,
+    String? skippedOtherLabel,
+    List<String> extraLines = const [],
+    List<String> errors = const [],
+    required String noteText,
+    bool resetExcelBytes = false,
+  }) {
+    final isDark = VaultTheme.isDark(context);
+    final warningColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
+    final positive = VaultTheme.positive(context);
+    final negative = VaultTheme.negative(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final primaryText = VaultTheme.primaryText(context);
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
+            Icon(Icons.check_circle, color: positive),
             const SizedBox(width: 8),
-            const Text('นำเข้าหุ้นสำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.imported} lot'),
-            if (result.skippedDuplicates > 0)
-              Text('• ข้าม lot ซ้ำ: ${result.skippedDuplicates}',
-                  style: const TextStyle(color: Colors.orange)),
-            if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(color: Colors.red)),
-              ...result.errors.map((e) => Text('  • $e', style: const TextStyle(fontSize: 12))),
-            ],
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            Expanded(
+              child: Text(
+                title,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  color: primaryText,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(importedLine, style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText)),
+              if (skippedDuplicates > 0 && skippedDuplicatesLabel != null)
+                Text(skippedDuplicatesLabel, style: TextStyle(fontFamily: VaultTheme.fontFamily, color: warningColor)),
+              if (skippedOther > 0 && skippedOtherLabel != null)
+                Text(skippedOtherLabel, style: TextStyle(fontFamily: VaultTheme.fontFamily, color: secondaryText)),
+              for (final line in extraLines)
+                Text(line, style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText)),
+              if (errors.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(fontFamily: VaultTheme.fontFamily, color: negative, fontWeight: FontWeight.w700)),
+                ...errors.map((e) => Text('  • $e', style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12, color: secondaryText))),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                noteText,
+                style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12, color: secondaryText),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -307,6 +341,9 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
               Navigator.of(ctx).pop();
               setState(() {
                 _pickedFileName = null;
+                if (resetExcelBytes) {
+                  _excelBytes = null;
+                }
                 _rawCsvRows = [];
                 _currentMapping = null;
               });
@@ -314,7 +351,10 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
             child: const Text('เสร็จสิ้น'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
+            style: FilledButton.styleFrom(
+              backgroundColor: VaultTheme.accent(context),
+              foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
+            ),
             onPressed: () {
               Navigator.of(ctx).pop();
               Navigator.of(context).push(
@@ -325,6 +365,17 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showInvestSuccessDialog(NotionInvestImportSummary result) {
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้าหุ้นสำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.imported} lot',
+      skippedDuplicates: result.skippedDuplicates,
+      skippedDuplicatesLabel: '• ข้าม lot ซ้ำ: ${result.skippedDuplicates}',
+      errors: result.errors,
+      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
     );
   }
 
@@ -372,60 +423,13 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
   }
 
   void _showFundsSuccessDialog(NotionFundsImportResult result) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
-            const SizedBox(width: 8),
-            const Text('นำเข้ากองทุนรวมสำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.imported} กองทุน'),
-            if (result.skippedDuplicates > 0)
-              Text('• ข้ามกองทุนซ้ำ: ${result.skippedDuplicates}',
-                  style: const TextStyle(color: Colors.orange)),
-            if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(color: Colors.red)),
-              ...result.errors.map((e) => Text('  • $e', style: const TextStyle(fontSize: 12))),
-            ],
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _pickedFileName = null;
-                _rawCsvRows = [];
-                _currentMapping = null;
-              });
-            },
-            child: const Text('เสร็จสิ้น'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportHistoryScreen()),
-              );
-            },
-            child: const Text('ดูประวัติการนำเข้า'),
-          ),
-        ],
-      ),
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้ากองทุนรวมสำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.imported} กองทุน',
+      skippedDuplicates: result.skippedDuplicates,
+      skippedDuplicatesLabel: '• ข้ามกองทุนซ้ำ: ${result.skippedDuplicates}',
+      errors: result.errors,
+      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
     );
   }
 
@@ -473,60 +477,13 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
   }
 
   void _showGoldSuccessDialog(NotionGoldImportResult result) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
-            const SizedBox(width: 8),
-            const Text('นำเข้าทองคำสำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.imported} รายการ'),
-            if (result.skippedDuplicates > 0)
-              Text('• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
-                  style: const TextStyle(color: Colors.orange)),
-            if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(color: Colors.red)),
-              ...result.errors.map((e) => Text('  • $e', style: const TextStyle(fontSize: 12))),
-            ],
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _pickedFileName = null;
-                _rawCsvRows = [];
-                _currentMapping = null;
-              });
-            },
-            child: const Text('เสร็จสิ้น'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportHistoryScreen()),
-              );
-            },
-            child: const Text('ดูประวัติการนำเข้า'),
-          ),
-        ],
-      ),
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้าทองคำสำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.imported} รายการ',
+      skippedDuplicates: result.skippedDuplicates,
+      skippedDuplicatesLabel: '• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
+      errors: result.errors,
+      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
     );
   }
 
@@ -574,61 +531,14 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
   }
 
   void _showBigPlanSuccessDialog(MoneyBigPlanImportResult result) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
-            const SizedBox(width: 8),
-            const Text('นำเข้า Money BIG PLAN สำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.imported} รายการ'),
-            if (result.skippedDuplicates > 0)
-              Text('• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
-                  style: const TextStyle(color: Colors.orange)),
-            if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(color: Colors.red)),
-              ...result.errors.map((e) => Text('  • $e', style: const TextStyle(fontSize: 12))),
-            ],
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: ข้อมูลทั้งหมดถูกลงบัญชี SCB และเบี้ยประกันออมทรัพย์จะถูกบันทึกโอนเข้าสินทรัพย์ประกัน สามารถตรวจสอบหรือยกเลิกการนำเข้าได้ในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _pickedFileName = null;
-                _excelBytes = null;
-                _rawCsvRows = [];
-                _currentMapping = null;
-              });
-            },
-            child: const Text('เสร็จสิ้น'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportHistoryScreen()),
-              );
-            },
-            child: const Text('ดูประวัติการนำเข้า'),
-          ),
-        ],
-      ),
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้า Money BIG PLAN สำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.imported} รายการ',
+      skippedDuplicates: result.skippedDuplicates,
+      skippedDuplicatesLabel: '• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
+      errors: result.errors,
+      resetExcelBytes: true,
+      noteText: 'หมายเหตุ: ข้อมูลทั้งหมดถูกลงบัญชี SCB และเบี้ยประกันออมทรัพย์จะถูกบันทึกโอนเข้าสินทรัพย์ประกัน สามารถตรวจสอบหรือยกเลิกการนำเข้าได้ในหน้าประวัติ',
     );
   }
 
@@ -676,136 +586,64 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
   }
 
   void _showDividendSuccessDialog(DividendExcelImportSummary result) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
-            const SizedBox(width: 8),
-            const Text('นำเข้าเงินปันผลสำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.imported} รายการ'),
-            if (result.skippedDuplicates > 0)
-              Text('• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
-                  style: const TextStyle(color: Colors.orange)),
-            if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('⚠️ มีข้อผิดพลาด:', style: TextStyle(color: Colors.red)),
-              ...result.errors.map((e) => Text('  • $e', style: const TextStyle(fontSize: 12))),
-            ],
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: รายการเงินปันผลถูกบันทึกเข้าบัญชี Dime! USD หมวดหมู่ดอกเบี้ยและเงินปันผล พร้อมประเภทภาษี 40(4) ต่างประเทศ และอัปเดตอัตราแลกเปลี่ยนอัตโนมัติ สามารถตรวจสอบหรือยกเลิกการนำเข้าได้ในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _pickedFileName = null;
-                _excelBytes = null;
-                _rawCsvRows = [];
-                _currentMapping = null;
-              });
-            },
-            child: const Text('เสร็จสิ้น'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportHistoryScreen()),
-              );
-            },
-            child: const Text('ดูประวัติการนำเข้า'),
-          ),
-        ],
-      ),
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้าเงินปันผลสำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.imported} รายการ',
+      skippedDuplicates: result.skippedDuplicates,
+      skippedDuplicatesLabel: '• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
+      errors: result.errors,
+      resetExcelBytes: true,
+      noteText: 'หมายเหตุ: รายการเงินปันผลถูกบันทึกเข้าบัญชี Dime! USD หมวดหมู่ดอกเบี้ยและเงินปันผล พร้อมประเภทภาษี 40(4) ต่างประเทศ และอัปเดตอัตราแลกเปลี่ยนอัตโนมัติ สามารถตรวจสอบหรือยกเลิกการนำเข้าได้ในหน้าประวัติ',
     );
   }
 
   void _showSuccessDialog(CsvImportBatchResult result) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: VaultTheme.positive(context)),
-            const SizedBox(width: 8),
-            const Text('นำเข้าข้อมูลสำเร็จ!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('• นำเข้าสำเร็จ: ${result.importedCount} รายการ'),
-            if (result.duplicateCount > 0)
-              Text('• ข้ามรายการซ้ำ: ${result.duplicateCount} รายการ', style: const TextStyle(color: Colors.orange)),
-            if (result.skippedCount > 0)
-              Text('• ข้ามแถวสรุปยอด: ${result.skippedCount} แถว', style: const TextStyle(color: Colors.grey)),
-            if (result.createdCategories.isNotEmpty)
-              Text('• สร้างหมวดหมู่ใหม่: ${result.createdCategories.join(", ")}'),
-            if (result.createdAccounts.isNotEmpty)
-              Text('• สร้างบัญชีใหม่: ${result.createdAccounts.join(", ")}'),
-            const SizedBox(height: 12),
-            const Text(
-              'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _pickedFileName = null;
-                _rawCsvRows = [];
-                _currentMapping = null;
-              });
-            },
-            child: const Text('เสร็จสิ้น'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context)),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ImportHistoryScreen()),
-              );
-            },
-            child: const Text('ดูประวัติการนำเข้า'),
-          ),
-        ],
-      ),
+    final extraLines = <String>[
+      if (result.createdCategories.isNotEmpty)
+        '• สร้างหมวดหมู่ใหม่: ${result.createdCategories.join(", ")}',
+      if (result.createdAccounts.isNotEmpty)
+        '• สร้างบัญชีใหม่: ${result.createdAccounts.join(", ")}',
+    ];
+    _showImportSuccessSummaryDialog(
+      title: 'นำเข้าข้อมูลสำเร็จ!',
+      importedLine: '• นำเข้าสำเร็จ: ${result.importedCount} รายการ',
+      skippedDuplicates: result.duplicateCount,
+      skippedDuplicatesLabel: '• ข้ามรายการซ้ำ: ${result.duplicateCount} รายการ',
+      skippedOther: result.skippedCount,
+      skippedOtherLabel: '• ข้ามแถวสรุปยอด: ${result.skippedCount} แถว',
+      extraLines: extraLines,
+      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
+    final accent = VaultTheme.accent(context);
+    final positive = VaultTheme.positive(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
 
     return Scaffold(
-      backgroundColor: VaultTheme.background(context),
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: VaultTheme.surface(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
         title: Text(
           'นำเข้าข้อมูลจาก Notion CSV',
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
+            fontSize: 16.5,
             fontWeight: FontWeight.bold,
-            color: VaultTheme.primaryText(context),
+            color: primaryText,
           ),
         ),
         actions: [
@@ -819,318 +657,361 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
             },
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
-      body: _isProcessing
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                // Header description
-                Card(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  color: VaultTheme.surface(context),
-                  child: Padding(
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: _isProcessing
+                ? Center(child: CircularProgressIndicator(color: accent))
+                : ListView(
                     padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.auto_awesome, color: VaultTheme.accent(context), size: 28),
-                        const SizedBox(width: 14),
-                        Expanded(
+                    children: [
+                      // Header description (Minimal Flat Block)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.45),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: border.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.auto_awesome, color: accent, size: 26),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Notion Personal Wealth Tracker Import Wizard',
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'นำเข้าไฟล์ CSV ที่ Export มาจาก Notion โดยตรง ระบบจะตัดข้อความ Relation ลิงก์ให้อัตโนมัติ, ข้ามแถวสรุปยอดรวมประจำเดือน, ตรวจสอบรายการซ้ำ และจัดหมวดหมู่ภาษีการแพทย์ 40(1)/40(2) ให้อัตโนมัติ พร้อมระบบ Rollback 1 คลิก',
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12.5,
+                                      color: secondaryText,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Step 1: Select Template
+                      Text(
+                        'ขั้นตอนที่ 1: เลือกรูปแบบข้อมูล',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: primaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_expense',
+                              title: 'Notion รายจ่าย',
+                              subtitle: 'ตัด _OCT23, ละเว้นยอดรวม',
+                              icon: Icons.shopping_bag_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_income',
+                              title: 'Notion รายรับการแพทย์',
+                              subtitle: 'สธ. 40(1)/40(2)/Top up/P4P',
+                              icon: Icons.local_hospital_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_bills',
+                              title: 'Notion บิลรายจ่ายประจำ',
+                              subtitle: 'บิลคงที่, กบข., ประกันออมทรัพย์',
+                              icon: Icons.receipt_long_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_invest_stocks',
+                              title: 'Notion ซื้อหุ้น US',
+                              subtitle: 'Invest-Stocks (O, JEPQ, NVDA…)',
+                              icon: Icons.show_chart,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_invest_funds',
+                              title: 'Notion กองทุนรวม',
+                              subtitle: 'K-SET50, SSF, กบข. ฯลฯ',
+                              icon: Icons.pie_chart_outline,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'notion_invest_gold',
+                              title: 'Notion ทองคำ',
+                              subtitle: 'MST-GOLD 99.99%',
+                              icon: Icons.savings_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'money_big_plan',
+                              title: 'Money BIG PLAN (Excel)',
+                              subtitle: 'สรุปรายเดือน 2020-2023 (.xlsx)',
+                              icon: Icons.table_chart_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'dividend_foreign_excel',
+                              title: 'เงินปันผล US (ปันผล.xlsx)',
+                              subtitle: 'Dime! USD, ภาษี 15%, FX',
+                              icon: Icons.payments_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildTemplateOption(
+                              id: 'custom',
+                              title: 'CSV ทั่วไป',
+                              subtitle: 'กำหนดคอลัมน์เอง',
+                              icon: Icons.tune_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Step 2: Upload File
+                      Text(
+                        'ขั้นตอนที่ 2: เลือกไฟล์ CSV หรือ Excel',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          color: primaryText,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: _pickCsvFile,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 136),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: _pickedFileName != null ? accent : border,
+                              width: _pickedFileName != null ? 1.8 : 0.9,
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            color: _pickedFileName != null
+                                ? accent.withValues(alpha: isDark ? 0.10 : 0.06)
+                                : surfaceSubtle.withValues(alpha: isDark ? 0.45 : 0.55),
+                          ),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _pickedFileName != null
+                                      ? (_selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel' ? Icons.table_chart : Icons.check_circle)
+                                      : Icons.upload_file_outlined,
+                                  size: 42,
+                                  color: _pickedFileName != null ? accent : mutedText,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _pickedFileName ?? 'แตะเพื่อเลือกไฟล์ .csv หรือ .xlsx จากคอมพิวเตอร์ของคุณ',
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 13.5,
+                                    fontWeight: _pickedFileName != null ? FontWeight.bold : FontWeight.normal,
+                                    color: _pickedFileName != null ? primaryText : secondaryText,
+                                  ),
+                                ),
+                                if ((_selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel') && _excelBytes != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _selectedTemplate == 'dividend_foreign_excel'
+                                        ? 'พร้อมประมวลผลไฟล์ Excel เงินปันผลต่างประเทศ (${(_excelBytes!.length / 1024).toStringAsFixed(1)} KB)'
+                                        : 'พร้อมประมวลผลไฟล์ Excel Money BIG PLAN (${(_excelBytes!.length / 1024).toStringAsFixed(1)} KB)',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 12, color: accent),
+                                  ),
+                                ] else if (_rawCsvRows.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'ตรวจพบ ${_rawCsvRows.length} แถว (คอลัมน์: ${_rawCsvRows.first.length})',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(fontSize: 12, color: accent),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Step 3: Column Mapping Status & Preview Button
+                      if (_pickedFileName != null && (_currentMapping != null || _isInvestTemplate || _selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel')) ...[
+                        Text(
+                          'ขั้นตอนที่ 3: ตรวจสอบและนำเข้า',
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.45),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: border.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'Notion Personal Wealth Tracker Import Wizard',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  color: VaultTheme.primaryText(context),
+                              if (_selectedTemplate == 'dividend_foreign_excel') ...[
+                                Row(
+                                  children: [
+                                    Icon(Icons.check, color: positive, size: 20),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'รูปแบบเงินปันผลหุ้นต่างประเทศ (บันทึกเข้าบัญชี Dime! USD, หมวดหมู่ดอกเบี้ยและเงินปันผล, ภาษี 40(4) ต่างประเทศ, อัปเดต FX Rate)',
+                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'นำเข้าไฟล์ CSV ที่ Export มาจาก Notion โดยตรง ระบบจะตัดข้อความ Relation ลิงก์ให้อัตโนมัติ, ข้ามแถวสรุปยอดรวมประจำเดือน, ตรวจสอบรายการซ้ำ และจัดหมวดหมู่ภาษีการแพทย์ 40(1)/40(2) ให้อัตโนมัติ พร้อมระบบ Rollback 1 คลิก',
-                                style: TextStyle(fontSize: 13, color: Colors.grey.shade600, height: 1.4),
+                              ] else if (_selectedTemplate == 'money_big_plan') ...[
+                                Row(
+                                  children: [
+                                    Icon(Icons.check, color: positive, size: 20),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'รูปแบบ Money BIG PLAN (สรุปรายเดือน มิ.ย. 2020 – ส.ค. 2023, ข้ามการลงทุน, บันทึกเข้า SCB พร้อมประกันออมทรัพย์)',
+                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ] else if (_isInvestTemplate) ...[
+                                Row(
+                                  children: [
+                                    Icon(Icons.check, color: positive, size: 20),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _selectedTemplate == 'notion_invest_stocks'
+                                            ? 'รูปแบบ Invest-Stocks (ตรวจจับคอลัมน์ Stock, Date, Shares, Invested อัตโนมัติ)'
+                                            : _selectedTemplate == 'notion_invest_funds'
+                                                ? 'รูปแบบ Mutual Funds (ตรวจจับคอลัมน์ กองทุน, Shares, Current NAV, Invest อัตโนมัติ)'
+                                                : 'รูปแบบ Gold (ตรวจจับคอลัมน์ Total gold, Total invest, USDTHB price อัตโนมัติ)',
+                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ] else ...[
+                                Row(
+                                  children: [
+                                    Icon(Icons.check, color: positive, size: 20),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'จับคู่คอลัมน์สำเร็จ (Date: #${_currentMapping!.dateCol}, Name: #${_currentMapping!.nameCol}, Cat: #${_currentMapping!.categoryCol}, Amount: #${_currentMapping!.amountCol})',
+                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      icon: const Icon(Icons.tune, size: 16),
+                                      label: const Text('ปรับแต่งคอลัมน์'),
+                                      onPressed: _adjustMapping,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              Divider(height: 20, thickness: 0.6, color: hairlineColor),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: accent,
+                                    foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  icon: const Icon(Icons.preview_outlined),
+                                  label: const Text('ตรวจสอบข้อมูลและยืนยันนำเข้า'),
+                                  onPressed: _proceedToPreview,
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 20),
-
-                // Step 1: Select Template
-                const Text(
-                  'ขั้นตอนที่ 1: เลือกรูปแบบข้อมูล',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_expense',
-                        title: 'Notion รายจ่าย',
-                        subtitle: 'ตัด _OCT23, ละเว้นยอดรวม',
-                        icon: Icons.shopping_bag_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_income',
-                        title: 'Notion รายรับการแพทย์',
-                        subtitle: 'สธ. 40(1)/40(2)/Top up/P4P',
-                        icon: Icons.local_hospital_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_bills',
-                        title: 'Notion บิลรายจ่ายประจำ',
-                        subtitle: 'บิลคงที่, กบข., ประกันออมทรัพย์',
-                        icon: Icons.receipt_long_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_invest_stocks',
-                        title: 'Notion ซื้อหุ้น US',
-                        subtitle: 'Invest-Stocks (O, JEPQ, NVDA…)',
-                        icon: Icons.show_chart,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_invest_funds',
-                        title: 'Notion กองทุนรวม',
-                        subtitle: 'K-SET50, SSF, กบข. ฯลฯ',
-                        icon: Icons.pie_chart_outline,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'notion_invest_gold',
-                        title: 'Notion ทองคำ',
-                        subtitle: 'MST-GOLD 99.99%',
-                        icon: Icons.savings_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'money_big_plan',
-                        title: 'Money BIG PLAN (Excel)',
-                        subtitle: 'สรุปรายเดือน 2020-2023 (.xlsx)',
-                        icon: Icons.table_chart_outlined,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'dividend_foreign_excel',
-                        title: 'เงินปันผล US (ปันผล.xlsx)',
-                        subtitle: 'Dime! USD, ภาษี 15%, FX',
-                        icon: Icons.payments_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildTemplateOption(
-                        id: 'custom',
-                        title: 'CSV ทั่วไป',
-                        subtitle: 'กำหนดคอลัมน์เอง',
-                        icon: Icons.tune_outlined,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // Step 2: Upload File
-                const Text(
-                  'ขั้นตอนที่ 2: เลือกไฟล์ CSV หรือ Excel',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-                const SizedBox(height: 10),
-                InkWell(
-                  onTap: _pickCsvFile,
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    height: 140,
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: _pickedFileName != null ? VaultTheme.accent(context) : Colors.grey.shade400,
-                        width: _pickedFileName != null ? 2 : 1,
-                        style: BorderStyle.solid,
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      color: _pickedFileName != null
-                          ? VaultTheme.accent(context).withValues(alpha: 0.05)
-                          : (isDark ? Colors.white10 : Colors.grey.shade50),
-                    ),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _pickedFileName != null
-                                ? (_selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel' ? Icons.table_chart : Icons.check_circle)
-                                : Icons.upload_file_outlined,
-                            size: 44,
-                            color: _pickedFileName != null ? VaultTheme.accent(context) : Colors.grey,
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _pickedFileName ?? 'แตะเพื่อเลือกไฟล์ .csv หรือ .xlsx จากคอมพิวเตอร์ของคุณ',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: _pickedFileName != null ? FontWeight.bold : FontWeight.normal,
-                              color: _pickedFileName != null ? VaultTheme.primaryText(context) : Colors.grey.shade600,
-                            ),
-                          ),
-                          if ((_selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel') && _excelBytes != null) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              _selectedTemplate == 'dividend_foreign_excel'
-                                  ? 'พร้อมประมวลผลไฟล์ Excel เงินปันผลต่างประเทศ (${(_excelBytes!.length / 1024).toStringAsFixed(1)} KB)'
-                                  : 'พร้อมประมวลผลไฟล์ Excel Money BIG PLAN (${(_excelBytes!.length / 1024).toStringAsFixed(1)} KB)',
-                              style: TextStyle(fontSize: 12, color: VaultTheme.accent(context)),
-                            ),
-                          ] else if (_rawCsvRows.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'ตรวจพบ ${_rawCsvRows.length} แถว (คอลัมน์: ${_rawCsvRows.first.length})',
-                              style: TextStyle(fontSize: 12, color: VaultTheme.accent(context)),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Step 3: Column Mapping Status & Preview Button
-                if (_pickedFileName != null && (_currentMapping != null || _isInvestTemplate || _selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel')) ...[
-                  const Text(
-                    'ขั้นตอนที่ 3: ตรวจสอบและนำเข้า',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
-                  const SizedBox(height: 10),
-                  Card(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    color: VaultTheme.surface(context),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_selectedTemplate == 'dividend_foreign_excel') ...[
-                            const Row(
-                              children: [
-                                Icon(Icons.check, color: Colors.green, size: 20),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'รูปแบบเงินปันผลหุ้นต่างประเทศ (บันทึกเข้าบัญชี Dime! USD, หมวดหมู่ดอกเบี้ยและเงินปันผล, ภาษี 40(4) ต่างประเทศ, อัปเดต FX Rate)',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ] else if (_selectedTemplate == 'money_big_plan') ...[
-                            const Row(
-                              children: [
-                                Icon(Icons.check, color: Colors.green, size: 20),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'รูปแบบ Money BIG PLAN (สรุปรายเดือน มิ.ย. 2020 – ส.ค. 2023, ข้ามการลงทุน, บันทึกเข้า SCB พร้อมประกันออมทรัพย์)',
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ] else if (_isInvestTemplate) ...[
-                            Row(
-                              children: [
-                                const Icon(Icons.check, color: Colors.green, size: 20),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    _selectedTemplate == 'notion_invest_stocks'
-                                        ? 'รูปแบบ Invest-Stocks (ตรวจจับคอลัมน์ Stock, Date, Shares, Invested อัตโนมัติ)'
-                                        : _selectedTemplate == 'notion_invest_funds'
-                                            ? 'รูปแบบ Mutual Funds (ตรวจจับคอลัมน์ กองทุน, Shares, Current NAV, Invest อัตโนมัติ)'
-                                            : 'รูปแบบ Gold (ตรวจจับคอลัมน์ Total gold, Total invest, USDTHB price อัตโนมัติ)',
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ] else ...[
-                            Row(
-                              children: [
-                                const Icon(Icons.check, color: Colors.green, size: 20),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'จับคู่คอลัมน์สำเร็จ (Date: #${_currentMapping!.dateCol}, Name: #${_currentMapping!.nameCol}, Cat: #${_currentMapping!.categoryCol}, Amount: #${_currentMapping!.amountCol})',
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  icon: const Icon(Icons.tune, size: 16),
-                                  label: const Text('ปรับแต่งคอลัมน์'),
-                                  onPressed: _adjustMapping,
-                                ),
-                              ],
-                            ),
-                          ],
-                          const Divider(height: 20),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: VaultTheme.accent(context),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                              icon: const Icon(Icons.preview_outlined),
-                              label: const Text('ตรวจสอบข้อมูลและยืนยันนำเข้า'),
-                              onPressed: _proceedToPreview,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1141,7 +1022,12 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
     required IconData icon,
   }) {
     final isSelected = _selectedTemplate == id;
+    final isDark = VaultTheme.isDark(context);
     final accent = VaultTheme.accent(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
 
     return InkWell(
       onTap: () {
@@ -1159,28 +1045,37 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? accent : Colors.grey.shade300,
-            width: isSelected ? 2 : 1,
+            color: isSelected ? accent : border.withValues(alpha: isDark ? 0.55 : 0.75),
+            width: isSelected ? 1.8 : 0.85,
           ),
-          color: isSelected ? accent.withValues(alpha: 0.08) : VaultTheme.surface(context),
+          color: isSelected
+              ? accent.withValues(alpha: isDark ? 0.14 : 0.08)
+              : VaultTheme.surface(context),
         ),
         child: Column(
           children: [
-            Icon(icon, color: isSelected ? accent : Colors.grey, size: 28),
+            Icon(icon, color: isSelected ? accent : mutedText, size: 26),
             const SizedBox(height: 8),
             Text(
               title,
               style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
-                color: isSelected ? accent : VaultTheme.primaryText(context),
+                color: isSelected ? accent : primaryText,
               ),
               textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 11,
+                color: secondaryText,
+              ),
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

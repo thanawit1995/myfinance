@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -225,337 +227,474 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.assetToEdit != null;
+    final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final hairline = Divider(
+      height: 1,
+      thickness: 0.6,
+      color: border.withValues(alpha: isDark ? 0.45 : 0.7),
+    );
+
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: Text(isEditing ? 'แก้ไขข้อมูลสินทรัพย์' : 'เพิ่มสินทรัพย์ใหม่'),
-      ),
-      body: _isLoadingInitialData
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Form(
-                  key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Icon Selector & Info
-                Row(
-                  children: [
-                    InkWell(
-                      onTap: () async {
-                        final chosen = await AppIconSelector.show(context, currentIcon: _selectedIcon);
-                        if (chosen != null) {
-                          setState(() => _selectedIcon = chosen);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Theme.of(context).colorScheme.primary),
-                        ),
-                        child: Center(
-                          child: _selectedIcon != null
-                              ? CategoryIconHelper.buildIconWidget(
-                                  _selectedIcon,
-                                  size: 26,
-                                  color: Theme.of(context).colorScheme.onPrimaryContainer,
-                                )
-                              : Icon(
-                                  Icons.pie_chart,
-                                  size: 26,
-                                  color: Theme.of(context).colorScheme.onPrimaryContainer,
-                                ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'ไอคอนสินทรัพย์',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                          ),
-                          Text(
-                            'แตะที่กล่องเพื่อเลือกไอคอนที่ต้องการ',
-                            style: TextStyle(fontSize: 11.5, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // 1. Symbol & Name
-                TextFormField(
-                  controller: _symbolController,
-                  decoration: const InputDecoration(
-                    labelText: 'สัญลักษณ์ / ตัวย่อ (Symbol) *',
-                    hintText: 'เช่น PTT, VOO, BTC, ทองแท่ง 96.5%',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุสัญลักษณ์' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'ชื่อเต็มของสินทรัพย์ *',
-                    hintText: 'เช่น บริษัท ปตท. จำกัด (มหาชน)',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุชื่อสินทรัพย์' : null,
-                ),
-                const SizedBox(height: 12),
-
-                // 2. Asset Type Dropdown
-                DropdownButtonFormField<String>(
-                  decoration: const InputDecoration(labelText: 'ประเภทสินทรัพย์', border: OutlineInputBorder()),
-                  initialValue: _selectedAssetType,
-                  items: _assetTypes.map((t) => DropdownMenuItem(value: t['key'], child: Text(t['label']!))).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() {
-                        _selectedAssetType = val;
-                        // Auto-suggest currency
-                        if (val == 'foreign_stock' || val == 'etf') {
-                          _selectedCurrency = 'USD';
-                        } else if (val == 'thai_stock' || val == 'mutual_fund' || val == 'gold') {
-                          _selectedCurrency = 'THB';
-                        }
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // 3. Currency & Market
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 1,
-                      child: DropdownButtonFormField<String>(
-                        decoration: const InputDecoration(labelText: 'สกุลเงิน', border: OutlineInputBorder()),
-                        initialValue: _selectedCurrency,
-                        items: const [
-                          DropdownMenuItem(value: 'THB', child: Text('THB (฿)')),
-                          DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) setState(() => _selectedCurrency = val);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: TextFormField(
-                        controller: _marketController,
-                        decoration: const InputDecoration(
-                          labelText: 'ตลาด / Exchange',
-                          hintText: 'เช่น SET, NYSE, Binance',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                // 4. Default Holding Account
-                DropdownButtonFormField<String>(
-                  decoration: const InputDecoration(labelText: 'บัญชีที่ถือครอง *', border: OutlineInputBorder()),
-                  initialValue: _selectedAccountId,
-                  items: _accounts.map((a) {
-                    return DropdownMenuItem(
-                      value: a.id,
-                      child: Text('${a.name} (${a.currencyCode}) [${a.isDomestic ? "ไทย" : "ต่างประเทศ"}]'),
-                    );
-                  }).toList(),
-                  onChanged: (val) => setState(() => _selectedAccountId = val),
-                ),
-                const SizedBox(height: 12),
-
-                // 4.5 Custom Portfolio Grouping
-                DropdownButtonFormField<String?>(
-                  decoration: const InputDecoration(
-                    labelText: 'จัดเข้าพอร์ตลงทุน (Portfolio)',
-                    hintText: 'ไม่ระบุพอร์ต (ค่าเริ่มต้น)',
-                    border: OutlineInputBorder(),
-                    prefixIcon: Icon(Icons.pie_chart_outline_rounded),
-                  ),
-                  initialValue: _selectedPortfolioId,
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('ไม่จัดเข้าพอร์ต (ทั่วไป)'),
-                    ),
-                    ..._portfolios.map((p) {
-                      return DropdownMenuItem<String?>(
-                        value: p.id,
-                        child: Row(
-                          children: [
-                            Icon(Icons.folder_rounded, size: 18, color: Theme.of(context).colorScheme.primary),
-                            const SizedBox(width: 8),
-                            Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
-                  onChanged: (val) => setState(() => _selectedPortfolioId = val),
-                ),
-                const SizedBox(height: 12),
-
-                // 5. If Bond: extra fields
-                if (_selectedAssetType == 'bond') ...[
-                  TextFormField(
-                    controller: _couponRateController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'อัตราดอกเบี้ยหน้าตั๋ว (% ต่อปี)',
-                      hintText: 'เช่น 3.5',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(_maturityDate == null
-                        ? 'วันครบกำหนดไถ่ถอน (แตะเพื่อเลือก)'
-                        : 'วันครบกำหนด: ${_maturityDate!.day}/${_maturityDate!.month}/${_maturityDate!.year}'),
-                    trailing: const Icon(Icons.calendar_today),
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _maturityDate ?? DateTime.now().add(const Duration(days: 365)),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2050),
-                      );
-                      if (picked != null) {
-                        setState(() => _maturityDate = picked);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                ],
-
-                // 6. Auto Price Sync Settings
-                Builder(
-                  builder: (context) {
-                    final l10n = AppLocalizations.of(context)!;
-                    String modeLabel(PriceSyncMode mode) {
-                      switch (mode) {
-                        case PriceSyncMode.auto:
-                          return l10n.priceSyncModeAuto;
-                        case PriceSyncMode.yahoo:
-                          return l10n.priceSyncModeYahoo;
-                        case PriceSyncMode.thaiMutualFund:
-                          return l10n.priceSyncModeThaiMutualFund;
-                        case PriceSyncMode.goldSpotUsd:
-                          return l10n.priceSyncModeGoldSpotUsd;
-                        case PriceSyncMode.goldTh965:
-                          return l10n.priceSyncModeGoldTh965;
-                        case PriceSyncMode.binance:
-                          return l10n.priceSyncModeBinance;
-                        case PriceSyncMode.manual:
-                          return l10n.priceSyncModeManual;
-                      }
-                    }
-
-                    final showCustomSymbol = _priceSyncMode == PriceSyncMode.auto ||
-                        _priceSyncMode == PriceSyncMode.yahoo ||
-                        _priceSyncMode == PriceSyncMode.thaiMutualFund ||
-                        _priceSyncMode == PriceSyncMode.binance;
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          l10n.priceSyncSectionTitle,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<PriceSyncMode>(
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: l10n.priceSyncModeLabel,
-                            border: const OutlineInputBorder(),
-                          ),
-                          initialValue: _priceSyncMode,
-                          items: PriceSyncMode.values
-                              .map(
-                                (m) => DropdownMenuItem<PriceSyncMode>(
-                                  value: m,
-                                  child: Text(
-                                    modeLabel(m),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _priceSyncMode = val);
-                            }
-                          },
-                        ),
-                        if (showCustomSymbol) ...[
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _priceSyncSymbolController,
-                            textCapitalization: TextCapitalization.characters,
-                            decoration: InputDecoration(
-                              labelText: l10n.priceSyncSymbolLabel,
-                              hintText: l10n.priceSyncSymbolHint,
-                              border: const OutlineInputBorder(),
-                            ),
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // 7. Note
-                TextFormField(
-                  controller: _noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'บันทึกช่วยจำ (Note)',
-                    hintText: 'เช่น พอร์ตระยะยาวปันผล',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 24),
-              ],
-            ),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
+        title: Text(
+          isEditing ? 'แก้ไขข้อมูลสินทรัพย์' : 'เพิ่มสินทรัพย์ใหม่',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: primaryText,
           ),
         ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: hairline,
+        ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton(
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
+      body: _isLoadingInitialData
+          ? Center(child: CircularProgressIndicator(color: accent))
+          : SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Icon Selector & Info
+                          Row(
+                            children: [
+                              InkWell(
+                                onTap: () async {
+                                  final chosen = await AppIconSelector.show(context, currentIcon: _selectedIcon);
+                                  if (chosen != null) {
+                                    setState(() => _selectedIcon = chosen);
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: isDark ? 0.6 : 0.45),
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: _selectedIcon != null
+                                        ? CategoryIconHelper.buildIconWidget(
+                                            _selectedIcon,
+                                            size: 26,
+                                            color: accent,
+                                          )
+                                        : Icon(
+                                            Icons.pie_chart,
+                                            size: 26,
+                                            color: accent,
+                                          ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'ไอคอนสินทรัพย์',
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: primaryText,
+                                      ),
+                                    ),
+                                    Text(
+                                      'แตะที่กล่องเพื่อเลือกไอคอนที่ต้องการ',
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 11.5,
+                                        color: secondaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+
+                          // 1. Symbol & Name
+                          TextFormField(
+                            controller: _symbolController,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'สัญลักษณ์ / ตัวย่อ (Symbol) *',
+                              hintText: 'เช่น PTT, VOO, BTC, ทองแท่ง 96.5%',
+                            ),
+                            validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุสัญลักษณ์' : null,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _nameController,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'ชื่อเต็มของสินทรัพย์ *',
+                              hintText: 'เช่น บริษัท ปตท. จำกัด (มหาชน)',
+                            ),
+                            validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุชื่อสินทรัพย์' : null,
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 2. Asset Type Dropdown
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            dropdownColor: surface,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'ประเภทสินทรัพย์',
+                            ),
+                            initialValue: _selectedAssetType,
+                            items: _assetTypes
+                                .map((t) => DropdownMenuItem(
+                                      value: t['key'],
+                                      child: Text(t['label']!, overflow: TextOverflow.ellipsis),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedAssetType = val;
+                                  if (val == 'foreign_stock' || val == 'etf') {
+                                    _selectedCurrency = 'USD';
+                                  } else if (val == 'thai_stock' || val == 'mutual_fund' || val == 'gold') {
+                                    _selectedCurrency = 'THB';
+                                  }
+                                });
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 3. Currency & Market
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  dropdownColor: surface,
+                                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                  decoration: AdaptiveFormModalShell.inputDecoration(
+                                    context,
+                                    labelText: 'สกุลเงิน',
+                                  ),
+                                  initialValue: _selectedCurrency,
+                                  items: const [
+                                    DropdownMenuItem(value: 'THB', child: Text('THB (฿)')),
+                                    DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
+                                  ],
+                                  onChanged: (val) {
+                                    if (val != null) setState(() => _selectedCurrency = val);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: TextFormField(
+                                  controller: _marketController,
+                                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                  decoration: AdaptiveFormModalShell.inputDecoration(
+                                    context,
+                                    labelText: 'ตลาด / Exchange',
+                                    hintText: 'เช่น SET, NYSE, Binance',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 4. Default Holding Account
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            dropdownColor: surface,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'บัญชีที่ถือครอง *',
+                            ),
+                            initialValue: _selectedAccountId,
+                            items: _accounts.map((a) {
+                              return DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  '${a.name} (${a.currencyCode}) [${a.isDomestic ? "ไทย" : "ต่างประเทศ"}]',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (val) => setState(() => _selectedAccountId = val),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 4.5 Custom Portfolio Grouping
+                          DropdownButtonFormField<String?>(
+                            isExpanded: true,
+                            dropdownColor: surface,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'จัดเข้าพอร์ตลงทุน (Portfolio)',
+                              hintText: 'ไม่ระบุพอร์ต (ค่าเริ่มต้น)',
+                              prefixIcon: Icon(Icons.pie_chart_outline_rounded, color: accent),
+                            ),
+                            initialValue: _selectedPortfolioId,
+                            items: [
+                              DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text(
+                                  'ไม่จัดเข้าพอร์ต (ทั่วไป)',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText),
+                                ),
+                              ),
+                              ..._portfolios.map((p) {
+                                return DropdownMenuItem<String?>(
+                                  value: p.id,
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.folder_rounded, size: 18, color: accent),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          p.name,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontWeight: FontWeight.w600,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                            onChanged: (val) => setState(() => _selectedPortfolioId = val),
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 5. If Bond: extra fields
+                          if (_selectedAssetType == 'bond') ...[
+                            TextFormField(
+                              controller: _couponRateController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                              ],
+                              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                              decoration: AdaptiveFormModalShell.inputDecoration(
+                                context,
+                                labelText: 'อัตราดอกเบี้ยหน้าตั๋ว (% ต่อปี)',
+                                hintText: 'เช่น 3.5',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _maturityDate ?? DateTime.now().add(const Duration(days: 365)),
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2050),
+                                );
+                                if (picked != null) {
+                                  setState(() => _maturityDate = picked);
+                                }
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                decoration: BoxDecoration(
+                                  color: surfaceSubtle.withValues(alpha: isDark ? 0.50 : 0.45),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _maturityDate == null
+                                            ? 'วันครบกำหนดไถ่ถอน (แตะเพื่อเลือก)'
+                                            : 'วันครบกำหนด: ${_maturityDate!.day}/${_maturityDate!.month}/${_maturityDate!.year}',
+                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                                      ),
+                                    ),
+                                    Icon(Icons.calendar_today, size: 18, color: accent),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+
+                          // 6. Auto Price Sync Settings
+                          Builder(
+                            builder: (context) {
+                              final l10n = AppLocalizations.of(context)!;
+                              String modeLabel(PriceSyncMode mode) {
+                                switch (mode) {
+                                  case PriceSyncMode.auto:
+                                    return l10n.priceSyncModeAuto;
+                                  case PriceSyncMode.yahoo:
+                                    return l10n.priceSyncModeYahoo;
+                                  case PriceSyncMode.thaiMutualFund:
+                                    return l10n.priceSyncModeThaiMutualFund;
+                                  case PriceSyncMode.goldSpotUsd:
+                                    return l10n.priceSyncModeGoldSpotUsd;
+                                  case PriceSyncMode.goldTh965:
+                                    return l10n.priceSyncModeGoldTh965;
+                                  case PriceSyncMode.binance:
+                                    return l10n.priceSyncModeBinance;
+                                  case PriceSyncMode.manual:
+                                    return l10n.priceSyncModeManual;
+                                }
+                              }
+
+                              final showCustomSymbol = _priceSyncMode == PriceSyncMode.auto ||
+                                  _priceSyncMode == PriceSyncMode.yahoo ||
+                                  _priceSyncMode == PriceSyncMode.thaiMutualFund ||
+                                  _priceSyncMode == PriceSyncMode.binance;
+
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    l10n.priceSyncSectionTitle,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  DropdownButtonFormField<PriceSyncMode>(
+                                    isExpanded: true,
+                                    dropdownColor: surface,
+                                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                    decoration: AdaptiveFormModalShell.inputDecoration(
+                                      context,
+                                      labelText: l10n.priceSyncModeLabel,
+                                    ),
+                                    initialValue: _priceSyncMode,
+                                    items: PriceSyncMode.values
+                                        .map(
+                                          (m) => DropdownMenuItem<PriceSyncMode>(
+                                            value: m,
+                                            child: Text(
+                                              modeLabel(m),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setState(() => _priceSyncMode = val);
+                                      }
+                                    },
+                                  ),
+                                  if (showCustomSymbol) ...[
+                                    const SizedBox(height: 12),
+                                    TextFormField(
+                                      controller: _priceSyncSymbolController,
+                                      textCapitalization: TextCapitalization.characters,
+                                      style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                      decoration: AdaptiveFormModalShell.inputDecoration(
+                                        context,
+                                        labelText: l10n.priceSyncSymbolLabel,
+                                        hintText: l10n.priceSyncSymbolHint,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 12),
+
+                          // 7. Note
+                          TextFormField(
+                            controller: _noteController,
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            decoration: AdaptiveFormModalShell.inputDecoration(
+                              context,
+                              labelText: 'บันทึกช่วยจำ (Note)',
+                              hintText: 'เช่น พอร์ตระยะยาวปันผล',
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            onPressed: _submit,
-            child: Text(
-              isEditing ? 'บันทึกการแก้ไข' : 'บันทึกสินทรัพย์',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          decoration: BoxDecoration(
+            color: surface,
+            border: Border(top: BorderSide(color: border.withValues(alpha: 0.65), width: 0.6)),
+          ),
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _submit,
+                    child: Text(
+                      isEditing ? 'บันทึกการแก้ไข' : 'บันทึกสินทรัพย์',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

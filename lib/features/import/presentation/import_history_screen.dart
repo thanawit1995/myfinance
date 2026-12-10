@@ -68,157 +68,204 @@ class _ImportHistoryScreenState extends ConsumerState<ImportHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final dateFormat = DateFormat('dd MMM yyyy, HH:mm', 'th');
+    final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
+    final accent = VaultTheme.accent(context);
+    final positive = VaultTheme.positive(context);
+    final negative = VaultTheme.negative(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
 
     return Scaffold(
-      backgroundColor: VaultTheme.background(context),
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: VaultTheme.surface(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
         title: Text(
           'ประวัติการนำเข้าไฟล์ CSV',
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
+            fontSize: 16.5,
             fontWeight: FontWeight.bold,
-            color: VaultTheme.primaryText(context),
+            color: primaryText,
           ),
         ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : FutureBuilder(
-              future: ref.read(importBatchesDaoProvider).getAllBatches(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final batches = snapshot.data ?? [];
-                if (batches.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.history, size: 64, color: Colors.grey.shade400),
-                        const SizedBox(height: 16),
-                        Text(
-                          'ยังไม่มีประวัติการนำเข้าไฟล์',
-                          style: TextStyle(color: Colors.grey.shade600, fontSize: 16),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: batches.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final batch = batches[index];
-                    final isRolledBack = batch.isRolledBack;
-
-                    return Card(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      color: isRolledBack
-                          ? (VaultTheme.isDark(context) ? Colors.white10 : Colors.grey.shade100)
-                          : VaultTheme.surface(context),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  isRolledBack ? Icons.undo : Icons.insert_drive_file_outlined,
-                                  color: isRolledBack ? Colors.grey : VaultTheme.accent(context),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    batch.fileName,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                      decoration: isRolledBack ? TextDecoration.lineThrough : null,
-                                      color: isRolledBack ? Colors.grey : VaultTheme.primaryText(context),
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: isRolledBack
-                                        ? Colors.grey.withValues(alpha: 0.2)
-                                        : VaultTheme.positive(context).withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    isRolledBack ? 'ยกเลิกแล้ว (Rolled Back)' : 'สำเร็จ',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: isRolledBack ? Colors.grey : VaultTheme.positive(context),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Text(
-                                  'รูปแบบ: ${batch.templateType}',
-                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  'นำเข้า: ${batch.totalImported} รายการ',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: VaultTheme.primaryText(context),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'วันที่นำเข้า: ${dateFormat.format(batch.importedAt)}',
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                            ),
-                            if (isRolledBack && batch.rolledBackAt != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 2),
-                                child: Text(
-                                  'ยกเลิกเมื่อ: ${dateFormat.format(batch.rolledBackAt!)}',
-                                  style: const TextStyle(fontSize: 12, color: Colors.redAccent),
-                                ),
-                              ),
-                            if (!isRolledBack && batch.totalImported > 0) ...[
-                              const SizedBox(height: 12),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: OutlinedButton.icon(
-                                  icon: const Icon(Icons.undo, size: 16, color: Colors.redAccent),
-                                  label: const Text(
-                                    'ยกเลิกการนำเข้าชุดนี้ (Rollback 1 คลิก)',
-                                    style: TextStyle(color: Colors.redAccent),
-                                  ),
-                                  onPressed: () => _rollbackBatch(
-                                    batch.id,
-                                    batch.fileName,
-                                    batch.totalImported,
-                                  ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: _isLoading
+                ? Center(child: CircularProgressIndicator(color: accent))
+                : FutureBuilder(
+                    future: ref.read(importBatchesDaoProvider).getAllBatches(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return Center(child: CircularProgressIndicator(color: accent));
+                      }
+                      final batches = snapshot.data ?? [];
+                      if (batches.isEmpty) {
+                        return Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.history, size: 64, color: mutedText),
+                              const SizedBox(height: 16),
+                              Text(
+                                'ยังไม่มีประวัติการนำเข้าไฟล์',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  color: secondaryText,
+                                  fontSize: 16,
                                 ),
                               ),
                             ],
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
+                          ),
+                        );
+                      }
+
+                      return ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        itemCount: batches.length,
+                        separatorBuilder: (_, _) => Divider(height: 20, thickness: 0.65, color: hairlineColor),
+                        itemBuilder: (context, index) {
+                          final batch = batches[index];
+                          final isRolledBack = batch.isRolledBack;
+                          final badgeColor = isRolledBack ? mutedText : positive;
+
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      isRolledBack ? Icons.undo : Icons.insert_drive_file_outlined,
+                                      size: 20,
+                                      color: isRolledBack ? mutedText : accent,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        batch.fileName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          decoration: isRolledBack ? TextDecoration.lineThrough : null,
+                                          color: isRolledBack ? mutedText : primaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: badgeColor.withValues(alpha: isDark ? 0.2 : 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        isRolledBack ? 'ยกเลิกแล้ว (Rolled Back)' : 'สำเร็จ',
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: badgeColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'รูปแบบ: ${batch.templateType}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 12.5,
+                                          color: secondaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'นำเข้า: ${batch.totalImported} รายการ',
+                                      style: VaultTheme.tabular(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: primaryText,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'วันที่นำเข้า: ${dateFormat.format(batch.importedAt)}',
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 12,
+                                    color: mutedText,
+                                  ),
+                                ),
+                                if (isRolledBack && batch.rolledBackAt != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      'ยกเลิกเมื่อ: ${dateFormat.format(batch.rolledBackAt!)}',
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 12,
+                                        color: negative,
+                                      ),
+                                    ),
+                                  ),
+                                if (!isRolledBack && batch.totalImported > 0) ...[
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: negative,
+                                        side: BorderSide(color: negative.withValues(alpha: 0.45)),
+                                      ),
+                                      icon: Icon(Icons.undo, size: 16, color: negative),
+                                      label: const Text('ยกเลิกการนำเข้าชุดนี้ (Rollback 1 คลิก)'),
+                                      onPressed: () => _rollbackBatch(
+                                        batch.id,
+                                        batch.fileName,
+                                        batch.totalImported,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

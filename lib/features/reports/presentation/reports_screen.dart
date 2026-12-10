@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../../core/money/money.dart';
 import '../../../core/services/export_excel_service.dart';
 import '../../../core/services/export_pdf_service.dart';
 import '../../../core/services/financial_reports_service.dart';
@@ -16,7 +17,6 @@ class ReportsScreen extends ConsumerStatefulWidget {
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   int _selectedReportIndex = 0;
-  final _currencyFormat = NumberFormat('#,##0.00', 'en_US');
 
   // Filter parameters
   int _selectedYear = DateTime.now().year;
@@ -194,9 +194,32 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
+
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text('ระบบรายงานการเงิน (7 Reports)'),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
+        title: Text(
+          'ระบบรายงานการเงิน (7 Reports)',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: primaryText,
+          ),
+        ),
         actions: [
           IconButton(
             icon: Icon(Icons.table_chart_outlined, color: VaultTheme.positive(context)),
@@ -213,47 +236,86 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             onPressed: _loadSelectedReport,
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
-      body: Column(
-        children: [
-          // Report Selector Tabs
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            color: VaultTheme.surfaceSubtle(context),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: List.generate(_reportTitles.length, (index) {
-                  final isSelected = _selectedReportIndex == index;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(_reportTitles[index]),
-                      selected: isSelected,
-                      onSelected: (val) {
-                        if (val) {
-                          setState(() => _selectedReportIndex = index);
-                          _loadSelectedReport();
-                        }
-                      },
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: Column(
+              children: [
+                // Report Selector Tabs (Compact Minimal Pills)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    border: Border(bottom: BorderSide(color: hairlineColor, width: 0.6)),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: List.generate(_reportTitles.length, (index) {
+                        final isSelected = _selectedReportIndex == index;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(20),
+                            onTap: () {
+                              if (_selectedReportIndex != index) {
+                                setState(() => _selectedReportIndex = index);
+                                _loadSelectedReport();
+                              }
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? accent.withValues(alpha: isDark ? 0.22 : 0.14)
+                                    : surfaceSubtle.withValues(alpha: isDark ? 0.45 : 0.6),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? accent.withValues(alpha: isDark ? 0.7 : 0.6)
+                                      : border.withValues(alpha: 0.5),
+                                  width: isSelected ? 1.0 : 0.6,
+                                ),
+                              ),
+                              child: Text(
+                                _reportTitles[index],
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 12.5,
+                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                  color: isSelected ? accent : secondaryText,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
                     ),
-                  );
-                }),
-              ),
+                  ),
+                ),
+
+                // Date Filter Toolbar
+                _buildFilterToolbar(),
+
+                // Main Report Content
+                Expanded(
+                  child: _isLoading
+                      ? Center(child: CircularProgressIndicator(color: accent))
+                      : _buildReportContent(),
+                ),
+              ],
             ),
           ),
-
-          // Date Filter Toolbar
-          _buildFilterToolbar(),
-
-          // Main Report Content
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _buildReportContent(),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -313,7 +375,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               },
             ),
           ] else if (_selectedReportIndex == 1 || _selectedReportIndex == 5) ...[
-            // Year only filter
+            // Year only filter (Tax report shows CE + BE)
             Icon(Icons.calendar_today, size: 16, color: muted),
             const SizedBox(width: 8),
             DropdownButton<int>(
@@ -322,11 +384,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               style: TextStyle(color: textColor, fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w600),
               underline: const SizedBox.shrink(),
               isDense: true,
-              items: const [
-                DropdownMenuItem(value: 2024, child: Text('ปี 2024')),
-                DropdownMenuItem(value: 2025, child: Text('ปี 2025')),
-                DropdownMenuItem(value: 2026, child: Text('ปี 2026')),
-              ],
+              items: [2024, 2025, 2026].map((y) {
+                final label = _selectedReportIndex == 5
+                    ? 'ปี $y (พ.ศ. ${y + 543})'
+                    : 'ปี $y';
+                return DropdownMenuItem(value: y, child: Text(label));
+              }).toList(),
               onChanged: (y) {
                 if (y != null) {
                   setState(() => _selectedYear = y);
@@ -338,11 +401,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             // Arbitrary Date Range Filter
             Icon(Icons.date_range, size: 16, color: muted),
             const SizedBox(width: 8),
-            Text(
-              '${DateFormat('dd/MM/yy').format(_startDate)} - ${DateFormat('dd/MM/yy').format(_endDate)}',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor),
+            Expanded(
+              child: Text(
+                '${DateFormat('dd/MM/yy').format(_startDate)} - ${DateFormat('dd/MM/yy').format(_endDate)}',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textColor),
+              ),
             ),
-            const Spacer(),
             TextButton.icon(
               icon: Icon(Icons.edit_calendar, size: 16, color: VaultTheme.accent(context)),
               label: Text('เลือกช่วงเวลา', style: TextStyle(color: VaultTheme.accent(context))),
@@ -365,9 +430,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ] else ...[
             Icon(Icons.info_outline, size: 16, color: muted),
             const SizedBox(width: 8),
-            Text(
-              'ข้อมูลสถานะปัจจุบัน ณ วันที่ ${DateFormat('dd/MM/yyyy').format(DateTime.now())}',
-              style: TextStyle(fontSize: 12.5, color: VaultTheme.secondaryText(context)),
+            Expanded(
+              child: Text(
+                'ข้อมูลสถานะปัจจุบัน ณ วันที่ ${DateFormat('dd/MM/yyyy').format(DateTime.now())}',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: VaultTheme.secondaryText(context)),
+              ),
             ),
           ],
         ],
@@ -396,6 +464,87 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
   }
 
+  String _fmtSatang(int satang) => Money(satang).format(symbol: '฿');
+
+  Widget _buildFlatListSection(List<Widget> rows) {
+    final hairline = VaultTheme.border(context)
+        .withValues(alpha: VaultTheme.isDark(context) ? 0.45 : 0.7);
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: Text(
+            'ไม่มีรายการ',
+            style: TextStyle(
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 12.5,
+              color: VaultTheme.mutedText(context),
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < rows.length; i++) ...[
+          rows[i],
+          if (i < rows.length - 1) Divider(height: 1, thickness: 0.6, color: hairline),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFlatReportRow({
+    Widget? leading,
+    required String title,
+    String? subtitle,
+    required Widget trailing,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 10),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            leading,
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    color: VaultTheme.primaryText(context),
+                  ),
+                ),
+                if (subtitle != null && subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12,
+                      color: VaultTheme.secondaryText(context),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          trailing,
+        ],
+      ),
+    );
+  }
+
   Widget _buildMonthlyView() {
     final r = _monthlyReport;
     if (r == null) return const Center(child: Text('ไม่มีข้อมูล'));
@@ -404,34 +553,36 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         _buildMetricCards(
-          'รายได้รวม: ฿${_currencyFormat.format(r.totalIncomeSatang / 100.0)}',
-          'รายจ่ายรวม: ฿${_currencyFormat.format(r.totalExpenseSatang / 100.0)}',
-          'เงินออมสุทธิ: ฿${_currencyFormat.format(r.netSavingsSatang / 100.0)} (${r.savingsRatePercent.toStringAsFixed(1)}%)',
+          'รายได้รวม: ${_fmtSatang(r.totalIncomeSatang)}',
+          'รายจ่ายรวม: ${_fmtSatang(r.totalExpenseSatang)}',
+          'เงินออมสุทธิ: ${_fmtSatang(r.netSavingsSatang)} (${r.savingsRatePercent.toStringAsFixed(1)}%)',
         ),
-        const SizedBox(height: 16),
-        const Text('เปรียบเทียบค่าใช้จ่ายกับงบประมาณรายหมวดหมู่', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
+        const SizedBox(height: 18),
+        Text(
+          'เปรียบเทียบค่าใช้จ่ายกับงบประมาณรายหมวดหมู่',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontWeight: FontWeight.bold,
+            fontSize: 14.5,
+            color: VaultTheme.primaryText(context),
           ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: r.categories.map((c) {
-              return ListTile(
-                title: Text(c.categoryName, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('งบประมาณ: ฿${_currencyFormat.format(c.budgetSatang / 100.0)} (${c.percentOfBudget.toStringAsFixed(0)}%)'),
-                trailing: Text(
-                  '฿${_currencyFormat.format(c.actualSatang / 100.0)}',
-                  style: VaultTheme.tabular(
-                    fontWeight: FontWeight.bold,
-                    color: c.varianceSatang < 0 ? VaultTheme.negative(context) : VaultTheme.positive(context),
-                  ),
+        ),
+        const SizedBox(height: 6),
+        _buildFlatListSection(
+          r.categories.map((c) {
+            return _buildFlatReportRow(
+              title: c.categoryName,
+              subtitle: 'งบประมาณ: ${_fmtSatang(c.budgetSatang)} (${c.percentOfBudget.toStringAsFixed(0)}%)',
+              trailing: Text(
+                _fmtSatang(c.actualSatang),
+                style: VaultTheme.tabular(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5,
+                  color: c.varianceSatang < 0 ? VaultTheme.negative(context) : VaultTheme.positive(context),
                 ),
-              );
-            }).toList(),
-          ),
+              ),
+            );
+          }).toList(),
         ),
       ],
     );
@@ -445,38 +596,48 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         _buildMetricCards(
-          'รายได้ทั้งปี: ฿${_currencyFormat.format(r.totalIncomeSatang / 100.0)}',
-          'รายจ่ายทั้งปี: ฿${_currencyFormat.format(r.totalExpenseSatang / 100.0)}',
-          'เงินออมสุทธิ: ฿${_currencyFormat.format(r.netSavingsSatang / 100.0)}',
+          'รายได้ทั้งปี: ${_fmtSatang(r.totalIncomeSatang)}',
+          'รายจ่ายทั้งปี: ${_fmtSatang(r.totalExpenseSatang)}',
+          'เงินออมสุทธิ: ${_fmtSatang(r.netSavingsSatang)}',
         ),
-        const SizedBox(height: 16),
-        const Text('สรุป 12 เดือนเรียงกัน', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
+        const SizedBox(height: 18),
+        Text(
+          'สรุป 12 เดือนเรียงกัน',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontWeight: FontWeight.bold,
+            fontSize: 14.5,
+            color: VaultTheme.primaryText(context),
           ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: r.months.map((m) {
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: VaultTheme.surfaceSubtle(context),
-                  child: Text('${m.month}', style: TextStyle(color: VaultTheme.primaryText(context), fontWeight: FontWeight.bold)),
-                ),
-                title: Text('เดือนที่ ${m.month}'),
-                subtitle: Text('รายได้: ฿${_currencyFormat.format(m.incomeSatang / 100.0)} | จ่าย: ฿${_currencyFormat.format(m.expenseSatang / 100.0)}'),
-                trailing: Text(
-                  '฿${_currencyFormat.format(m.netSatang / 100.0)}',
-                  style: VaultTheme.tabular(
+        ),
+        const SizedBox(height: 6),
+        _buildFlatListSection(
+          r.months.map((m) {
+            return _buildFlatReportRow(
+              leading: CircleAvatar(
+                radius: 15,
+                backgroundColor: VaultTheme.surfaceSubtle(context),
+                child: Text(
+                  '${m.month}',
+                  style: TextStyle(
+                    color: VaultTheme.primaryText(context),
                     fontWeight: FontWeight.bold,
-                    color: m.netSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
+                    fontSize: 12,
                   ),
                 ),
-              );
-            }).toList(),
-          ),
+              ),
+              title: 'เดือนที่ ${m.month}',
+              subtitle: 'รายได้: ${_fmtSatang(m.incomeSatang)} | จ่าย: ${_fmtSatang(m.expenseSatang)}',
+              trailing: Text(
+                _fmtSatang(m.netSatang),
+                style: VaultTheme.tabular(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13.5,
+                  color: m.netSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
+                ),
+              ),
+            );
+          }).toList(),
         ),
       ],
     );
@@ -486,15 +647,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final r = _cashFlowReport;
     if (r == null) return const Center(child: Text('ไม่มีข้อมูล'));
 
+    final hairline = VaultTheme.border(context)
+        .withValues(alpha: VaultTheme.isDark(context) ? 0.45 : 0.7);
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: VaultTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: VaultTheme.border(context), width: 0.75),
+            color: VaultTheme.surfaceSubtle(context)
+                .withValues(alpha: VaultTheme.isDark(context) ? 0.55 : 0.45),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: VaultTheme.border(context), width: 0.7),
           ),
           child: Column(
             children: [
@@ -503,22 +668,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: VaultTheme.secondaryText(context)),
               ),
               const SizedBox(height: 8),
-              Text(
-                '฿${_currencyFormat.format(r.netCashFlowSatang / 100.0)}',
-                style: VaultTheme.tabular(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: r.netCashFlowSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _fmtSatang(r.netCashFlowSatang),
+                  style: VaultTheme.tabular(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: r.netCashFlowSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
+                  ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         _buildSectionCard('กิจกรรมดำเนินงาน (Operating Activities)', r.netOperatingSatang, r.operatingItems),
-        const SizedBox(height: 12),
+        Divider(height: 1, thickness: 0.6, color: hairline),
         _buildSectionCard('กิจกรรมลงทุน (Investing Activities)', r.netInvestingSatang, r.investingItems),
-        const SizedBox(height: 12),
+        Divider(height: 1, thickness: 0.6, color: hairline),
         _buildSectionCard('กิจกรรมจัดหาเงิน (Financing Activities)', r.netFinancingSatang, r.financingItems),
       ],
     );
@@ -534,9 +702,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: VaultTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: VaultTheme.border(context), width: 0.75),
+            color: VaultTheme.surfaceSubtle(context)
+                .withValues(alpha: VaultTheme.isDark(context) ? 0.55 : 0.45),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: VaultTheme.border(context), width: 0.7),
           ),
           child: Column(
             children: [
@@ -545,55 +714,55 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: VaultTheme.secondaryText(context)),
               ),
               const SizedBox(height: 8),
-              Text(
-                '฿${_currencyFormat.format(r.netWorthSatang / 100.0)}',
-                style: VaultTheme.tabular(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: VaultTheme.accent(context),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _fmtSatang(r.netWorthSatang),
+                  style: VaultTheme.tabular(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                    color: VaultTheme.accent(context),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'สินทรัพย์รวม: ฿${_currencyFormat.format(r.totalAssetsSatang / 100.0)} | หนี้สินรวม: ฿${_currencyFormat.format(r.totalLiabilitiesSatang / 100.0)}',
+                'สินทรัพย์รวม: ${_fmtSatang(r.totalAssetsSatang)} | หนี้สินรวม: ${_fmtSatang(r.totalLiabilitiesSatang)}',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Text('สินทรัพย์ (Assets)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: VaultTheme.positive(context))),
-        const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-          ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: r.assetItems.map((a) => ListTile(
-              title: Text(a.name),
-              subtitle: Text(a.category),
-              trailing: Text('฿${_currencyFormat.format(a.valueSatang / 100.0)}', style: VaultTheme.tabular(fontWeight: FontWeight.bold)),
-            )).toList(),
-          ),
+        const SizedBox(height: 6),
+        _buildFlatListSection(
+          r.assetItems
+              .map((a) => _buildFlatReportRow(
+                    title: a.name,
+                    subtitle: a.category,
+                    trailing: Text(
+                      _fmtSatang(a.valueSatang),
+                      style: VaultTheme.tabular(fontWeight: FontWeight.bold, color: VaultTheme.primaryText(context)),
+                    ),
+                  ))
+              .toList(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Text('หนี้สิน (Liabilities)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: VaultTheme.negative(context))),
-        const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-          ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: r.liabilityItems.map((l) => ListTile(
-              title: Text(l.name),
-              subtitle: Text(l.category),
-              trailing: Text('฿${_currencyFormat.format(l.valueSatang / 100.0)}', style: VaultTheme.tabular(fontWeight: FontWeight.bold)),
-            )).toList(),
-          ),
+        const SizedBox(height: 6),
+        _buildFlatListSection(
+          r.liabilityItems
+              .map((l) => _buildFlatReportRow(
+                    title: l.name,
+                    subtitle: l.category,
+                    trailing: Text(
+                      _fmtSatang(l.valueSatang),
+                      style: VaultTheme.tabular(fontWeight: FontWeight.bold, color: VaultTheme.primaryText(context)),
+                    ),
+                  ))
+              .toList(),
         ),
       ],
     );
@@ -607,41 +776,45 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         _buildMetricCards(
-          'มูลค่าตลาดรวม: ฿${_currencyFormat.format(r.totalMarketValueSatang / 100.0)}',
-          'ต้นทุนรวม: ฿${_currencyFormat.format(r.totalCostSatang / 100.0)}',
-          'กำไร/ขาดทุนพอร์ต: ฿${_currencyFormat.format(r.unrealizedGainLossSatang / 100.0)} (${r.unrealizedReturnPercent.toStringAsFixed(2)}%)',
+          'มูลค่าตลาดรวม: ${_fmtSatang(r.totalMarketValueSatang)}',
+          'ต้นทุนรวม: ${_fmtSatang(r.totalCostSatang)}',
+          'กำไร/ขาดทุนพอร์ต: ${_fmtSatang(r.unrealizedGainLossSatang)} (${r.unrealizedReturnPercent.toStringAsFixed(2)}%)',
         ),
-        const SizedBox(height: 16),
-        const Text('รายการสินทรัพย์ที่ถือครอง', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        const SizedBox(height: 8),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
+        const SizedBox(height: 18),
+        Text(
+          'รายการสินทรัพย์ที่ถือครอง',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontWeight: FontWeight.bold,
+            fontSize: 14.5,
+            color: VaultTheme.primaryText(context),
           ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: r.holdings.map((h) {
-              return ListTile(
-                title: Text('${h.symbol} — ${h.name}'),
-                subtitle: Text('${h.units} หน่วย (${h.assetType})'),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('฿${_currencyFormat.format(h.marketValueSatang / 100.0)}', style: VaultTheme.tabular(fontWeight: FontWeight.bold)),
-                    Text(
-                      '${h.returnPercent >= 0 ? "+" : ""}${h.returnPercent.toStringAsFixed(1)}%',
-                      style: VaultTheme.tabular(
-                        fontSize: 12,
-                        color: h.returnPercent >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
-                      ),
+        ),
+        const SizedBox(height: 6),
+        _buildFlatListSection(
+          r.holdings.map((h) {
+            return _buildFlatReportRow(
+              title: '${h.symbol} — ${h.name}',
+              subtitle: '${h.units} หน่วย (${h.assetType})',
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _fmtSatang(h.marketValueSatang),
+                    style: VaultTheme.tabular(fontWeight: FontWeight.bold, color: VaultTheme.primaryText(context)),
+                  ),
+                  Text(
+                    '${h.returnPercent >= 0 ? "+" : ""}${h.returnPercent.toStringAsFixed(1)}%',
+                    style: VaultTheme.tabular(
+                      fontSize: 12,
+                      color: h.returnPercent >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
                     ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
         ),
       ],
     );
@@ -657,8 +830,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: VaultTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
+            color: VaultTheme.surfaceSubtle(context)
+                .withValues(alpha: VaultTheme.isDark(context) ? 0.55 : 0.45),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: r.isRefund
                   ? VaultTheme.positive(context).withValues(alpha: 0.5)
@@ -669,39 +843,56 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           child: Column(
             children: [
               Text(
+                'ปีภาษี ${r.taxYear} (พ.ศ. ${r.taxYear + 543})',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VaultTheme.secondaryText(context)),
+              ),
+              const SizedBox(height: 4),
+              Text(
                 r.isRefund ? 'ยอดภาษีที่ขอคืนได้' : 'ยอดภาษีที่ต้องชำระเพิ่ม',
                 style: TextStyle(fontWeight: FontWeight.bold, color: VaultTheme.primaryText(context)),
               ),
               const SizedBox(height: 6),
-              Text(
-                '฿${_currencyFormat.format(r.netTaxDueSatang.abs() / 100.0)}',
-                style: VaultTheme.tabular(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: r.isRefund ? VaultTheme.positive(context) : VaultTheme.negative(context),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _fmtSatang(r.netTaxDueSatang.abs()),
+                  style: VaultTheme.tabular(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    color: r.isRefund ? VaultTheme.positive(context) : VaultTheme.negative(context),
+                  ),
                 ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
-        Card(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: VaultTheme.border(context), width: 0.75),
+        _buildFlatListSection([
+          _buildFlatReportRow(
+            title: 'เงินได้พึงประเมินรวม',
+            trailing: Text(_fmtSatang(r.totalGrossIncomeSatang), style: VaultTheme.tabular(color: VaultTheme.primaryText(context))),
           ),
-          color: VaultTheme.surface(context),
-          child: Column(
-            children: [
-              ListTile(title: const Text('เงินได้พึงประเมินรวม'), trailing: Text('฿${_currencyFormat.format(r.totalGrossIncomeSatang / 100.0)}', style: VaultTheme.tabular())),
-              ListTile(title: const Text('หักค่าใช้จ่ายตามกฎหมาย'), trailing: Text('- ฿${_currencyFormat.format(r.totalExpenseDeductionsSatang / 100.0)}', style: VaultTheme.tabular())),
-              ListTile(title: const Text('หักค่าลดหย่อนรวม'), trailing: Text('- ฿${_currencyFormat.format(r.totalAllowancesSatang / 100.0)}', style: VaultTheme.tabular())),
-              ListTile(title: const Text('เงินได้สุทธิ (Net Taxable)'), trailing: Text('฿${_currencyFormat.format(r.netTaxableIncomeSatang / 100.0)}', style: VaultTheme.tabular(fontWeight: FontWeight.bold))),
-              ListTile(title: const Text('ภาษีขั้นบันได'), trailing: Text('฿${_currencyFormat.format(r.computedTaxSatang / 100.0)}', style: VaultTheme.tabular())),
-              ListTile(title: const Text('หักภาษี ณ ที่จ่าย (WHT)'), trailing: Text('- ฿${_currencyFormat.format(r.totalWithholdingTaxSatang / 100.0)}', style: VaultTheme.tabular())),
-            ],
+          _buildFlatReportRow(
+            title: 'หักค่าใช้จ่ายตามกฎหมาย',
+            trailing: Text('- ${_fmtSatang(r.totalExpenseDeductionsSatang)}', style: VaultTheme.tabular(color: VaultTheme.secondaryText(context))),
           ),
-        ),
+          _buildFlatReportRow(
+            title: 'หักค่าลดหย่อนรวม',
+            trailing: Text('- ${_fmtSatang(r.totalAllowancesSatang)}', style: VaultTheme.tabular(color: VaultTheme.secondaryText(context))),
+          ),
+          _buildFlatReportRow(
+            title: 'เงินได้สุทธิ (Net Taxable)',
+            trailing: Text(_fmtSatang(r.netTaxableIncomeSatang), style: VaultTheme.tabular(fontWeight: FontWeight.bold, color: VaultTheme.primaryText(context))),
+          ),
+          _buildFlatReportRow(
+            title: 'ภาษีขั้นบันได',
+            trailing: Text(_fmtSatang(r.computedTaxSatang), style: VaultTheme.tabular(color: VaultTheme.primaryText(context))),
+          ),
+          _buildFlatReportRow(
+            title: 'หักภาษี ณ ที่จ่าย (WHT)',
+            trailing: Text('- ${_fmtSatang(r.totalWithholdingTaxSatang)}', style: VaultTheme.tabular(color: VaultTheme.positive(context))),
+          ),
+        ]),
       ],
     );
   }
@@ -716,9 +907,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: VaultTheme.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: VaultTheme.border(context), width: 0.75),
+            color: VaultTheme.surfaceSubtle(context)
+                .withValues(alpha: VaultTheme.isDark(context) ? 0.55 : 0.45),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: VaultTheme.border(context), width: 0.7),
           ),
           child: Column(
             children: [
@@ -752,20 +944,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        ...r.metrics.map((m) {
-          return Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-            ),
-            color: VaultTheme.surface(context),
-            child: ListTile(
-              title: Text('${m.metricIndex}. ${m.title}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text('${m.subtitle}\nเป้าหมาย: ${m.targetThreshold}'),
-              trailing: Text('${m.score} / ${m.maxScore} คะแนน', style: VaultTheme.tabular(fontWeight: FontWeight.bold)),
-            ),
-          );
-        }),
+        _buildFlatListSection(
+          r.metrics.map((m) {
+            return _buildFlatReportRow(
+              title: '${m.metricIndex}. ${m.title}',
+              subtitle: '${m.subtitle}\nเป้าหมาย: ${m.targetThreshold}',
+              trailing: Text(
+                '${m.score} / ${m.maxScore} คะแนน',
+                style: VaultTheme.tabular(
+                  fontWeight: FontWeight.bold,
+                  color: VaultTheme.accent(context),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
       ],
     );
   }
@@ -773,9 +966,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget _buildMetricCards(String c1, String c2, String c3) {
     return Container(
       decoration: BoxDecoration(
-        color: VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: VaultTheme.border(context), width: 0.75),
+        color: VaultTheme.surfaceSubtle(context)
+            .withValues(alpha: VaultTheme.isDark(context) ? 0.55 : 0.45),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: VaultTheme.border(context), width: 0.7),
       ),
       padding: const EdgeInsets.all(14),
       child: Column(
@@ -792,28 +986,34 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Widget _buildSectionCard(String title, int netSatang, List<CashFlowItem> items) {
-    return Card(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: VaultTheme.border(context), width: 0.75),
-      ),
-      color: VaultTheme.surface(context),
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        childrenPadding: const EdgeInsets.only(bottom: 8),
+        title: Text(
+          title,
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontWeight: FontWeight.bold,
+            fontSize: 13.5,
+            color: VaultTheme.primaryText(context),
+          ),
+        ),
         subtitle: Text(
-          'สุทธิ: ฿${_currencyFormat.format(netSatang / 100.0)}',
+          'สุทธิ: ${_fmtSatang(netSatang)}',
           style: VaultTheme.tabular(
             fontWeight: FontWeight.w600,
             color: netSatang >= 0 ? VaultTheme.positive(context) : VaultTheme.negative(context),
           ),
         ),
         children: items.map((i) {
-          return ListTile(
-            dense: true,
-            title: Text(i.label),
+          return _buildFlatReportRow(
+            title: i.label,
             trailing: Text(
-              '${i.isInflow ? "+" : "-"}฿${_currencyFormat.format(i.amountSatang / 100.0)}',
+              '${i.isInflow ? "+" : "-"}${_fmtSatang(i.amountSatang)}',
               style: VaultTheme.tabular(
+                fontWeight: FontWeight.w600,
                 color: i.isInflow ? VaultTheme.positive(context) : VaultTheme.negative(context),
               ),
             ),

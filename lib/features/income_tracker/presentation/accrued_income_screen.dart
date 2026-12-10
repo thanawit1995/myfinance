@@ -9,6 +9,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../import/domain/csv_import_parser.dart';
 
 class AccruedIncomeScreen extends ConsumerStatefulWidget {
@@ -49,21 +50,37 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
           'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
           'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
         ];
-        return '${thaiMonths[month - 1]} $year (${year + 543})';
+        return '${thaiMonths[month - 1]} $year';
       }
     }
     return period;
+  }
+
+  Color _pendingAmberColor(BuildContext context) {
+    return VaultTheme.isDark(context)
+        ? const Color(0xFFFBBF24)
+        : Colors.amber.shade800;
   }
 
   @override
   Widget build(BuildContext context) {
     final txDao = ref.watch(transactionsDaoProvider);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final accent = VaultTheme.accent(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
 
     return Scaffold(
-      backgroundColor: VaultTheme.background(context),
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: VaultTheme.surface(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
         title: Text(
           isThai ? 'ติดตามรายได้ค้างรับ & เงินตกเบิก' : 'Accrued Income & Arrears Tracker',
           maxLines: 2,
@@ -73,128 +90,135 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
             fontSize: 16,
             fontWeight: FontWeight.w700,
             height: 1.2,
-            color: VaultTheme.primaryText(context),
+            color: primaryText,
           ),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle_outline),
             tooltip: isThai ? 'บันทึกรายได้ค้างรับใหม่' : 'Add Accrued Income',
-            color: VaultTheme.accent(context),
+            color: accent,
             onPressed: () => _showAddAccruedIncomeDialog(context),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
-      body: StreamBuilder<List<Transaction>>(
-        stream: txDao.watchAccruedIncomes(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return Center(
-              child: CircularProgressIndicator(color: VaultTheme.accent(context)),
-            );
-          }
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: StreamBuilder<List<Transaction>>(
+              stream: txDao.watchAccruedIncomes(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(
+                    child: CircularProgressIndicator(color: accent),
+                  );
+                }
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                'เกิดข้อผิดพลาด: ${snapshot.error}',
-                style: TextStyle(color: VaultTheme.negative(context)),
-              ),
-            );
-          }
-
-          final allItems = snapshot.data ?? [];
-
-          // Filter by search
-          final items = allItems.where((tx) {
-            if (_searchQuery.isEmpty) return true;
-            final q = _searchQuery.toLowerCase();
-            final note = (tx.note ?? '').toLowerCase();
-            final tag = (tx.tag ?? '').toLowerCase();
-            final period = (tx.workPeriod ?? '').toLowerCase();
-            return note.contains(q) || tag.contains(q) || period.contains(q);
-          }).toList();
-
-          // Summary Stats
-          final totalPendingSatang = allItems.fold<int>(
-            0,
-            (sum, tx) => sum + (tx.expectedAmountSatang ?? tx.amountThbSatang),
-          );
-
-          // Group by workPeriod
-          final grouped = <String, List<Transaction>>{};
-          for (final tx in items) {
-            final period = tx.workPeriod ?? '';
-            grouped.putIfAbsent(period, () => []).add(tx);
-          }
-
-          final sortedPeriods = grouped.keys.toList()
-            ..sort((a, b) => b.compareTo(a));
-
-          return Column(
-            children: [
-              // Summary Banner
-              _buildSummaryHeader(
-                context,
-                totalPendingSatang: totalPendingSatang,
-                totalItemsCount: allItems.length,
-                pendingMonthsCount: grouped.keys.where((k) => k.isNotEmpty).length,
-                isThai: isThai,
-              ),
-
-              // Search Filter Bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: TextField(
-                  controller: _searchController,
-                  decoration: InputDecoration(
-                    hintText: isThai
-                        ? 'ค้นหาชื่อรายการ, ค่าเวร, รอบเดือน...'
-                        : 'Search item, shift, period...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    filled: true,
-                    fillColor: VaultTheme.surface(context),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none,
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'เกิดข้อผิดพลาด: ${snapshot.error}',
+                      style: TextStyle(color: VaultTheme.negative(context)),
                     ),
-                  ),
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                ),
-              ),
+                  );
+                }
 
-              // List of Accrued Incomes
-              Expanded(
-                child: items.isEmpty
-                    ? _buildEmptyState(context, isThai)
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        itemCount: sortedPeriods.length,
-                        itemBuilder: (context, index) {
-                          final periodKey = sortedPeriods[index];
-                          final periodItems = grouped[periodKey]!;
-                          return _buildPeriodSection(
-                            context,
-                            periodKey: periodKey,
-                            items: periodItems,
-                            isThai: isThai,
-                          );
-                        },
+                final allItems = snapshot.data ?? [];
+
+                final items = allItems.where((tx) {
+                  if (_searchQuery.isEmpty) return true;
+                  final q = _searchQuery.toLowerCase();
+                  final note = (tx.note ?? '').toLowerCase();
+                  final tag = (tx.tag ?? '').toLowerCase();
+                  final period = (tx.workPeriod ?? '').toLowerCase();
+                  return note.contains(q) || tag.contains(q) || period.contains(q);
+                }).toList();
+
+                final totalPendingSatang = allItems.fold<int>(
+                  0,
+                  (sum, tx) => sum + (tx.expectedAmountSatang ?? tx.amountThbSatang),
+                );
+
+                final grouped = <String, List<Transaction>>{};
+                for (final tx in items) {
+                  final period = tx.workPeriod ?? '';
+                  grouped.putIfAbsent(period, () => []).add(tx);
+                }
+
+                final sortedPeriods = grouped.keys.toList()
+                  ..sort((a, b) => b.compareTo(a));
+
+                return Column(
+                  children: [
+                    _buildSummaryHeader(
+                      context,
+                      totalPendingSatang: totalPendingSatang,
+                      totalItemsCount: allItems.length,
+                      pendingMonthsCount: grouped.keys.where((k) => k.isNotEmpty).length,
+                      isThai: isThai,
+                    ),
+
+                    // Search Filter Bar
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: TextField(
+                        controller: _searchController,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13.5,
+                          color: primaryText,
+                        ),
+                        decoration: AdaptiveFormModalShell.inputDecoration(
+                          context,
+                          labelText: isThai
+                              ? 'ค้นหาชื่อรายการ, ค่าเวร, รอบเดือน...'
+                              : 'Search item, shift, period...',
+                          prefixIcon: Icon(Icons.search, size: 19, color: VaultTheme.mutedText(context)),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: Icon(Icons.clear, size: 18, color: VaultTheme.mutedText(context)),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onChanged: (val) => setState(() => _searchQuery = val.trim()),
                       ),
-              ),
-            ],
-          );
-        },
+                    ),
+
+                    // List of Accrued Incomes
+                    Expanded(
+                      child: items.isEmpty
+                          ? _buildEmptyState(context, isThai)
+                          : ListView.builder(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              itemCount: sortedPeriods.length,
+                              itemBuilder: (context, index) {
+                                final periodKey = sortedPeriods[index];
+                                final periodItems = grouped[periodKey]!;
+                                return _buildPeriodSection(
+                                  context,
+                                  periodKey: periodKey,
+                                  items: periodItems,
+                                  isThai: isThai,
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -206,55 +230,48 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
     required int pendingMonthsCount,
     required bool isThai,
   }) {
+    final isDark = VaultTheme.isDark(context);
     final currencyText = Money.fromSatang(totalPendingSatang).format();
+    final pendingCol = _pendingAmberColor(context);
+    final positive = VaultTheme.positive(context);
+    final highlightColor = totalItemsCount > 0 ? pendingCol : positive;
 
     return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(16),
+        color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.45),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: totalItemsCount > 0 ? Colors.amber.withValues(alpha: 0.3) : VaultTheme.accent(context).withValues(alpha: 0.2),
+          color: highlightColor.withValues(alpha: isDark ? 0.35 : 0.28),
+          width: 0.75,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.pending_actions_rounded,
-                    color: totalItemsCount > 0 ? Colors.amber.shade700 : VaultTheme.positive(context),
-                    size: 22,
+              Icon(Icons.pending_actions_rounded, color: highlightColor, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isThai ? 'ยอดเงินค้างรับทั้งหมด' : 'Total Pending Income',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: VaultTheme.secondaryText(context),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isThai ? 'ยอดเงินค้างรับทั้งหมด' : 'Total Pending Income',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: VaultTheme.secondaryText(context),
-                    ),
-                  ),
-                ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: totalItemsCount > 0
-                      ? Colors.amber.withValues(alpha: 0.15)
-                      : VaultTheme.positive(context).withValues(alpha: 0.15),
+                  color: highlightColor.withValues(alpha: isDark ? 0.2 : 0.14),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -262,32 +279,37 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                       ? (isThai ? 'ค้างจ่าย $pendingMonthsCount รอบเดือน' : '$pendingMonthsCount months pending')
                       : (isThai ? 'รับครบถ้วน' : 'All cleared'),
                   style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: totalItemsCount > 0 ? Colors.amber.shade800 : VaultTheme.positive(context),
+                    color: highlightColor,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            currencyText,
-            style: TextStyle(
-              fontFamily: VaultTheme.fontFamily,
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: totalItemsCount > 0 ? Colors.amber.shade900 : VaultTheme.positive(context),
-              letterSpacing: 0.5,
+          const SizedBox(height: 8),
+          FittedBox(
+            alignment: Alignment.centerLeft,
+            fit: BoxFit.scaleDown,
+            child: Text(
+              currencyText,
+              style: VaultTheme.tabular(
+                fontSize: 27,
+                fontWeight: FontWeight.w800,
+                color: highlightColor,
+                letterSpacing: 0.3,
+              ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             isThai
                 ? 'ยอดเงินยังไม่รวมในยอดเงินสดคงเหลือ จนกว่าจะบันทึกรับเงินจริง'
                 : 'Not counted in cash balance until marked as received.',
             style: TextStyle(
-              fontSize: 12,
+              fontFamily: VaultTheme.fontFamily,
+              fontSize: 11.5,
               color: VaultTheme.secondaryText(context),
             ),
           ),
@@ -302,6 +324,8 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
     required List<Transaction> items,
     required bool isThai,
   }) {
+    final isDark = VaultTheme.isDark(context);
+    final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.7);
     final periodSatang = items.fold<int>(
       0,
       (sum, tx) => sum + (tx.expectedAmountSatang ?? tx.amountThbSatang),
@@ -309,115 +333,103 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
     final periodFormatted = Money.fromSatang(periodSatang).format();
     final periodTitle = _formatWorkPeriod(periodKey);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: VaultTheme.surface(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.15)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Period Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: VaultTheme.background(context).withValues(alpha: 0.6),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.calendar_month_outlined, size: 18, color: VaultTheme.accent(context)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        periodTitle,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          child: Row(
+            children: [
+              Icon(Icons.calendar_month_outlined, size: 18, color: VaultTheme.accent(context)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      periodTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: VaultTheme.primaryText(context),
                       ),
-                      Text(
-                        '${items.length} ${isThai ? "รายการ" : "items"} • $periodFormatted',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: VaultTheme.secondaryText(context),
-                        ),
+                    ),
+                    Text(
+                      '${items.length} ${isThai ? "รายการ" : "items"} • $periodFormatted',
+                      style: VaultTheme.tabular(
+                        fontSize: 12,
+                        color: VaultTheme.secondaryText(context),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.done_all, size: 16),
-                  label: Text(isThai ? 'รับทั้งรอบ' : 'Receive All', style: const TextStyle(fontSize: 12)),
-                  style: TextButton.styleFrom(
-                    foregroundColor: VaultTheme.positive(context),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  ),
-                  onPressed: () => _showBatchReceiveDialog(context, periodTitle, items, isThai),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.done_all, size: 16),
+                label: Text(isThai ? 'รับทั้งรอบ' : 'Receive All', style: const TextStyle(fontSize: 12)),
+                style: TextButton.styleFrom(
+                  foregroundColor: VaultTheme.positive(context),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 ),
-              ],
-            ),
+                onPressed: () => _showBatchReceiveDialog(context, periodTitle, items, isThai),
+              ),
+            ],
           ),
-          const Divider(height: 1, thickness: 1),
-
-          // Transaction Items
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: items.length,
-            separatorBuilder: (context, index) => Divider(
-              height: 1,
-              indent: 16,
-              endIndent: 16,
-              color: Colors.grey.withValues(alpha: 0.1),
-            ),
-            itemBuilder: (context, idx) {
-              final tx = items[idx];
-              return _buildTransactionRow(context, tx, isThai);
-            },
-          ),
-        ],
-      ),
+        ),
+        Divider(height: 1, thickness: 0.7, color: hairlineColor),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => Divider(height: 1, thickness: 0.6, color: hairlineColor),
+          itemBuilder: (context, idx) => _buildTransactionRow(context, items[idx], isThai),
+        ),
+        const SizedBox(height: 10),
+      ],
     );
   }
 
   Widget _buildTransactionRow(BuildContext context, Transaction tx, bool isThai) {
+    final isDark = VaultTheme.isDark(context);
     final expectedSatang = tx.expectedAmountSatang ?? tx.amountThbSatang;
     final amountText = Money.fromSatang(expectedSatang).format();
     final dateFormat = DateFormat('dd/MM/yyyy');
     final title = tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้แพทย์ค้างรับ' : 'Accrued Income');
+    final pendingCol = _pendingAmberColor(context);
+    final positive = VaultTheme.positive(context);
+    final negative = VaultTheme.negative(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Icon badge
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.12),
+              color: pendingCol.withValues(alpha: isDark ? 0.18 : 0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.schedule_rounded, color: Colors.amber, size: 20),
+            child: Icon(Icons.schedule_rounded, color: pendingCol, size: 18),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
 
-          // Details
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 13.5,
+                    color: VaultTheme.primaryText(context),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -444,29 +456,29 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                                 !t.startsWith('รายได้รอบ '))
                             .toList();
                         if (cleanTags.isEmpty) return const SizedBox.shrink();
-                        return Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              cleanTags.join(', '),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: VaultTheme.secondaryText(context),
+                        return Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  cleanTags.join(', '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 11, color: secondaryText),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text('•', style: TextStyle(fontSize: 11, color: Colors.grey.shade400)),
-                            const SizedBox(width: 6),
-                          ],
+                              const SizedBox(width: 5),
+                              Text('•', style: TextStyle(fontSize: 11, color: mutedText)),
+                              const SizedBox(width: 5),
+                            ],
+                          ),
                         );
                       },
                     ),
                     Text(
                       dateFormat.format(tx.transactionDate),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: VaultTheme.secondaryText(context),
-                      ),
+                      style: TextStyle(fontSize: 11, color: secondaryText),
                     ),
                   ],
                 ),
@@ -474,17 +486,16 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
             ),
           ),
 
-          // Amount & Action
+          const SizedBox(width: 8),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 amountText,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
+                style: VaultTheme.tabular(
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: Colors.amber.shade900,
+                  fontSize: 13.5,
+                  color: pendingCol,
                 ),
               ),
               const SizedBox(height: 4),
@@ -494,21 +505,22 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: VaultTheme.positive(context).withValues(alpha: 0.12),
+                    color: positive.withValues(alpha: isDark ? 0.18 : 0.12),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: VaultTheme.positive(context).withValues(alpha: 0.35)),
+                    border: Border.all(color: positive.withValues(alpha: 0.35)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.check_circle_rounded, size: 13, color: VaultTheme.positive(context)),
+                      Icon(Icons.check_circle_rounded, size: 13, color: positive),
                       const SizedBox(width: 4),
                       Text(
                         isThai ? 'รับแล้ว' : 'Received',
                         style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: VaultTheme.positive(context),
+                          color: positive,
                         ),
                       ),
                     ],
@@ -518,10 +530,15 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
             ],
           ),
 
-          // Options Menu
           PopupMenuButton<String>(
-            icon: Icon(Icons.more_vert, size: 18, color: Colors.grey.shade500),
             padding: EdgeInsets.zero,
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: Center(
+                child: Icon(Icons.more_vert, size: 18, color: mutedText),
+              ),
+            ),
             onSelected: (action) async {
               if (action == 'delete') {
                 final confirm = await showDialog<bool>(
@@ -533,7 +550,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                       TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
                       TextButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(isThai ? 'ลบ' : 'Delete', style: const TextStyle(color: Colors.red)),
+                        child: Text(isThai ? 'ลบ' : 'Delete', style: TextStyle(color: negative)),
                       ),
                     ],
                   ),
@@ -553,9 +570,16 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 value: 'delete',
                 child: Row(
                   children: [
-                    const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                    Icon(Icons.delete_outline, size: 18, color: negative),
                     const SizedBox(width: 8),
-                    Text(isThai ? 'ลบรายการ' : 'Delete', style: const TextStyle(color: Colors.red, fontSize: 13)),
+                    Flexible(
+                      child: Text(
+                        isThai ? 'ลบรายการ' : 'Delete',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: negative, fontSize: 13),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -616,59 +640,64 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
 
     String selectedAccountId = accounts.first.id;
     DateTime receivedDate = DateTime.now();
-    final defaultAmount = (tx.expectedAmountSatang ?? tx.amountThbSatang) / 100.0;
-    final amountController = TextEditingController(text: defaultAmount.toStringAsFixed(2));
+    final defaultAmountSatang = tx.expectedAmountSatang ?? tx.amountThbSatang;
+    final amountController = TextEditingController(
+      text: Money(defaultAmountSatang).toDecimal.toStringAsFixed(2),
+    );
 
-    await showDialog(
+    await showAdaptiveFormModal<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Icon(Icons.account_balance_wallet, color: VaultTheme.positive(ctx), size: 24),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
+      builder: (ctx, isBottomSheet) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = VaultTheme.isDark(ctx);
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final border = VaultTheme.border(ctx);
+          final surface = VaultTheme.surface(ctx);
+          final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+          final accent = VaultTheme.accent(ctx);
+
+          return AdaptiveFormModalShell(
+            isBottomSheet: isBottomSheet,
+            title: isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
+            leadingIcon: Icons.account_balance_wallet,
+            accentColor: VaultTheme.positive(ctx),
+            maxDialogWidth: 480,
+            body: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
                   tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้ค้างรับ' : 'Income'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14.5,
+                    color: primaryText,
+                  ),
                 ),
                 if (tx.workPeriod != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
                       '${isThai ? "รอบการทำงาน" : "Period"}: ${_formatWorkPeriod(tx.workPeriod)}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 12, color: secondaryText),
                     ),
                   ),
-                const SizedBox(height: 16),
-
-                // Select Account
-                Text(isThai ? 'บัญชีที่เงินเข้า' : 'Target Account', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
+                const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  dropdownColor: surface,
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
                   initialValue: selectedAccountId,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'บัญชีที่เงินเข้า' : 'Target Account',
                   ),
                   items: accounts.map((a) {
                     return DropdownMenuItem(
                       value: a.id,
-                      child: Text('${a.name} (${a.currencyCode})', style: const TextStyle(fontSize: 13)),
+                      child: Text('${a.name} (${a.currencyCode})', overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (val) {
@@ -676,34 +705,20 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   },
                 ),
                 const SizedBox(height: 12),
-
-                // Actual Amount Received
-                Text(isThai ? 'จำนวนเงินที่ได้รับจริง (บาท)' : 'Actual Amount (THB)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
                 TextField(
                   controller: amountController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
+                  style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'จำนวนเงินที่ได้รับจริง (บาท)' : 'Actual Amount (THB)',
                     prefixText: '฿ ',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // Received Date
-                Text(isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(DateFormat('dd/MM/yyyy').format(receivedDate), style: const TextStyle(fontSize: 13)),
-                  style: OutlinedButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: () async {
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
                     final picked = await showDatePicker(
                       context: ctx,
                       initialDate: receivedDate,
@@ -714,22 +729,36 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                       setDialogState(() => receivedDate = picked);
                     }
                   },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                      border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today, size: 17, color: accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date'}: ${DateFormat('dd/MM/yyyy').format(receivedDate)}',
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13.5, color: primaryText),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, size: 18, color: secondaryText),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: VaultTheme.positive(ctx),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final moneyParsed = Money.tryParse(amountController.text);
+            footer: AdaptiveFormFooter(
+              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+              submitLabel: isThai ? 'ยืนยันรับเงิน' : 'Confirm',
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
+                final moneyParsed = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
                 final actualSatang = moneyParsed != null ? moneyParsed.satang : tx.amountThbSatang;
 
                 await ref.read(transactionsDaoProvider).markIncomeAsReceived(
@@ -749,10 +778,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   );
                 }
               },
-              child: Text(isThai ? 'ยืนยันรับเงิน' : 'Confirm'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -779,85 +807,100 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
 
     final totalSatang = items.fold<int>(0, (sum, t) => sum + (t.expectedAmountSatang ?? t.amountThbSatang));
 
-    await showDialog(
+    await showAdaptiveFormModal<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            isThai ? 'รับเงินทั้งรอบเดือน' : 'Receive Whole Period',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'รอบ: $periodTitle',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              ),
-              Text(
-                'รวม ${items.length} รายการ: ${Money.fromSatang(totalSatang).format()}',
-                style: TextStyle(fontSize: 13, color: VaultTheme.positive(ctx), fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 16),
+      builder: (ctx, isBottomSheet) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = VaultTheme.isDark(ctx);
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final border = VaultTheme.border(ctx);
+          final surface = VaultTheme.surface(ctx);
+          final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+          final accent = VaultTheme.accent(ctx);
 
-              Text(isThai ? 'บัญชีที่เงินเข้า' : 'Target Account', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              DropdownButtonFormField<String>(
-                initialValue: selectedAccountId,
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          return AdaptiveFormModalShell(
+            isBottomSheet: isBottomSheet,
+            title: isThai ? 'รับเงินทั้งรอบเดือน' : 'Receive Whole Period',
+            leadingIcon: Icons.done_all_rounded,
+            accentColor: VaultTheme.positive(ctx),
+            maxDialogWidth: 480,
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'รอบ: $periodTitle',
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, fontWeight: FontWeight.bold, fontSize: 13.5, color: primaryText),
                 ),
-                items: accounts.map((a) {
-                  return DropdownMenuItem(
-                    value: a.id,
-                    child: Text('${a.name} (${a.currencyCode})', style: const TextStyle(fontSize: 13)),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) setDialogState(() => selectedAccountId = val);
-                },
-              ),
-              const SizedBox(height: 12),
-
-              Text(isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: Text(DateFormat('dd/MM/yyyy').format(receivedDate), style: const TextStyle(fontSize: 13)),
-                style: OutlinedButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                const SizedBox(height: 4),
+                Text(
+                  'รวม ${items.length} รายการ: ${Money.fromSatang(totalSatang).format()}',
+                  style: VaultTheme.tabular(fontSize: 13.5, color: VaultTheme.positive(ctx), fontWeight: FontWeight.w700),
                 ),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: receivedDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (picked != null) {
-                    setDialogState(() => receivedDate = picked);
-                  }
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  dropdownColor: surface,
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                  initialValue: selectedAccountId,
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'บัญชีที่เงินเข้า' : 'Target Account',
+                  ),
+                  items: accounts.map((a) {
+                    return DropdownMenuItem(
+                      value: a.id,
+                      child: Text('${a.name} (${a.currencyCode})', overflow: TextOverflow.ellipsis),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) setDialogState(() => selectedAccountId = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: receivedDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (picked != null) {
+                      setDialogState(() => receivedDate = picked);
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                      border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today, size: 17, color: accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date'}: ${DateFormat('dd/MM/yyyy').format(receivedDate)}',
+                            style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13.5, color: primaryText),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right, size: 18, color: secondaryText),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: VaultTheme.positive(ctx),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
+            footer: AdaptiveFormFooter(
+              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+              submitLabel: isThai ? 'ยืนยันรับทั้งหมด' : 'Receive All',
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
                 final txDao = ref.read(transactionsDaoProvider);
                 for (final item in items) {
                   await txDao.markIncomeAsReceived(
@@ -877,10 +920,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   );
                 }
               },
-              child: Text(isThai ? 'ยืนยันรับทั้งหมด' : 'Receive All'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -922,114 +964,122 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
       });
     }
 
-    await showDialog(
+    await showAdaptiveFormModal<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            isThai ? 'เพิ่มรายได้ค้างรับ / ค่าเวร' : 'Add Accrued Income',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
+      builder: (ctx, isBottomSheet) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final isDark = VaultTheme.isDark(ctx);
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final border = VaultTheme.border(ctx);
+          final surface = VaultTheme.surface(ctx);
+          final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+          final accent = VaultTheme.accent(ctx);
+
+          return AdaptiveFormModalShell(
+            isBottomSheet: isBottomSheet,
+            title: isThai ? 'เพิ่มรายได้ค้างรับ / ค่าเวร' : 'Add Accrued Income',
+            leadingIcon: Icons.pending_actions_rounded,
+            maxDialogWidth: 520,
+            body: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Name
-                Text(isThai ? 'ชื่อรายการ (เช่น ค่าเวร รพ.ศูนย์, เงินหมื่น)' : 'Title', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
                 TextField(
                   controller: nameController,
-                  decoration: InputDecoration(
-                    hintText: isThai ? 'เช่น เวรเหมา 1หมื่น' : 'e.g. On-duty shift',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'ชื่อรายการ *' : 'Title *',
+                    hintText: isThai ? 'เช่น ค่าเวร รพ.ศูนย์, เวรเหมา 1หมื่น' : 'e.g. On-duty shift',
                   ),
                   onChanged: (val) => updateInferredTax(val, selectedCategoryId, setDialogState),
                 ),
                 const SizedBox(height: 12),
 
-                // Amount
-                Text(isThai ? 'จำนวนเงินคาดหวัง (บาท)' : 'Expected Amount (THB)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
                 TextField(
                   controller: amountController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
+                  style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'จำนวนเงินคาดหวัง (บาท) *' : 'Expected Amount (THB) *',
                     prefixText: '฿ ',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
                 const SizedBox(height: 12),
 
-                // Work Period (YYYY-MM)
-                Text(isThai ? 'รอบเดือนทำงาน (YYYY-MM)' : 'Work Period (YYYY-MM)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: Colors.grey.shade400),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          _formatWorkPeriod(period),
-                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: DateTime(
+                        int.parse(period.split('-')[0]),
+                        int.parse(period.split('-')[1]),
                       ),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2035),
+                    );
+                    if (picked != null) {
+                      setDialogState(() {
+                        period = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
+                      });
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                      border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filledTonal(
-                      icon: const Icon(Icons.edit_calendar, size: 20),
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: DateTime(
-                            int.parse(period.split('-')[0]),
-                            int.parse(period.split('-')[1]),
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_calendar, size: 18, color: accent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isThai ? 'รอบเดือนทำงาน' : 'Work Period',
+                                style: TextStyle(fontSize: 11, color: secondaryText),
+                              ),
+                              Text(
+                                _formatWorkPeriod(period),
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: primaryText,
+                                ),
+                              ),
+                            ],
                           ),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2035),
-                        );
-                        if (picked != null) {
-                          setDialogState(() {
-                            period = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
-                          });
-                        }
-                      },
+                        ),
+                        Icon(Icons.chevron_right, size: 18, color: secondaryText),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 12),
 
-                // Tax Category (Auto inferred + editable)
-                Row(
-                  children: [
-                    Text(isThai ? 'ประเภทเงินได้พึงประเมิน' : 'Tax Category', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    const SizedBox(width: 6),
-                    Text(isThai ? '(ระบบเลือกให้อัตโนมัติ เปลี่ยนได้)' : '(Auto-selected)', style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
-                  ],
-                ),
-                const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   key: ValueKey('tax_$selectedTaxType'),
+                  isExpanded: true,
+                  dropdownColor: surface,
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
                   initialValue: selectedTaxType,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'ประเภทเงินได้พึงประเมิน (ปรับได้)' : 'Tax Category',
                   ),
                   items: const [
-                    DropdownMenuItem(value: '40(1)', child: Text('40(1) เงินเดือน / พตส. / ไม่ทำเวชฯ')),
-                    DropdownMenuItem(value: '40(2)', child: Text('40(2) ค่าเวรเหมา / รายชั่วโมง / เบี้ยเลี้ยง')),
-                    DropdownMenuItem(value: '40(6)', child: Text('40(6) ค่าแพทย์อิสระ / DF')),
-                    DropdownMenuItem(value: 'non_taxable', child: Text('ยกเว้นภาษี (Non-taxable / Top up)')),
+                    DropdownMenuItem(value: '40(1)', child: Text('40(1) เงินเดือน / พตส. / ไม่ทำเวชฯ', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: '40(2)', child: Text('40(2) ค่าเวรเหมา / รายชั่วโมง / เบี้ยเลี้ยง', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: '40(6)', child: Text('40(6) ค่าแพทย์อิสระ / DF', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem(value: 'non_taxable', child: Text('ยกเว้นภาษี (Non-taxable / Top up)', overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (val) {
                     if (val != null) setDialogState(() => selectedTaxType = val);
@@ -1037,21 +1087,20 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Category
                 if (categories.isNotEmpty) ...[
-                  Text(isThai ? 'หมวดหมู่' : 'Category', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    dropdownColor: surface,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
                     initialValue: selectedCategoryId,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: isThai ? 'หมวดหมู่' : 'Category',
                     ),
                     items: categories.map((c) {
                       return DropdownMenuItem(
                         value: c.id,
-                        child: Text(c.nameTh, style: const TextStyle(fontSize: 13)),
+                        child: Text(c.nameTh, overflow: TextOverflow.ellipsis),
                       );
                     }).toList(),
                     onChanged: (val) {
@@ -1061,34 +1110,41 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                 ],
 
-                // Recurring Checkbox & Day of Month
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
+                  activeColor: accent,
                   title: Text(
                     isThai ? 'ตั้งเป็นรายการเกิดซ้ำประจำเดือน (Recurring)' : 'Repeat monthly (Recurring)',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w600, color: primaryText),
                   ),
                   subtitle: Text(
                     isThai ? 'สร้างรายการค้างรับอัตโนมัติในทุกๆ เดือน' : 'Automatically create accrued item monthly',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 11, color: secondaryText),
                   ),
                   value: isRecurring,
                   onChanged: (val) => setDialogState(() => isRecurring = val ?? false),
                 ),
                 if (isRecurring)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 10),
                     child: Row(
                       children: [
-                        Text(isThai ? 'รอบวันที่เงินมักจะออก:' : 'Target day of month:', style: const TextStyle(fontSize: 12)),
+                        Text(
+                          isThai ? 'รอบวันที่เงินมักจะออก:' : 'Target day of month:',
+                          style: TextStyle(fontSize: 12, color: secondaryText),
+                        ),
                         const SizedBox(width: 8),
                         DropdownButton<int>(
                           value: recurringDayOfMonth,
-                          items: List.generate(31, (i) => i + 1).map((d) => DropdownMenuItem(value: d, child: Text('วันที่ $d'))).toList(),
+                          dropdownColor: surface,
+                          style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13),
+                          items: List.generate(31, (i) => i + 1)
+                              .map((d) => DropdownMenuItem(value: d, child: Text('วันที่ $d')))
+                              .toList(),
                           onChanged: (d) {
                             if (d != null) setDialogState(() => recurringDayOfMonth = d);
                           },
@@ -1097,34 +1153,24 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                     ),
                   ),
 
-                // Tag
-                Text(isThai ? 'แท็ก / ป้ายกำกับ' : 'Tag', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
                 TextField(
                   controller: tagController,
-                  decoration: InputDecoration(
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    ctx,
+                    labelText: isThai ? 'แท็ก / ป้ายกำกับ' : 'Tag',
                     hintText: isThai ? 'เช่น ค่าเวร รพ.ศูนย์, เวรบ่ายดึก' : 'e.g. Hospital shift',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: VaultTheme.accent(ctx),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
+            footer: AdaptiveFormFooter(
+              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+              submitLabel: isThai ? 'บันทึก' : 'Save',
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
                 final name = nameController.text.trim();
-                final moneyParsed = Money.tryParse(amountController.text);
+                final moneyParsed = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
                 if (name.isEmpty || moneyParsed == null || moneyParsed.isZero) {
                   ScaffoldMessenger.of(ctx).showSnackBar(
                     SnackBar(content: Text(isThai ? 'กรุณากรอกชื่อและจำนวนเงินที่ถูกต้อง' : 'Please enter valid name and amount.')),
@@ -1148,49 +1194,48 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                     id: txId,
                     transactionType: 'income',
                     sourceAccountId: const drift.Value(null),
-                        categoryId: drift.Value(selectedCategoryId),
-                        amountOriginalSatang: moneyParsed.satang,
-                        amountThbSatang: moneyParsed.satang,
-                        currencyCode: 'THB',
-                        fxRate: const drift.Value('1.0'),
-                        feeThbSatang: const drift.Value(0),
-                        taxCategory: drift.Value(selectedTaxType),
-                        withholdingTaxSatang: const drift.Value(0),
-                        transactionDate: nowTime,
-                        workPeriod: drift.Value(period),
-                        expectedAmountSatang: drift.Value(moneyParsed.satang),
-                        isCleared: const drift.Value(false),
-                        note: drift.Value(name),
-                        tag: drift.Value(effectiveTag),
-                        createdAt: nowTime,
-                        updatedAt: nowTime,
-                      ),
-                    );
+                    categoryId: drift.Value(selectedCategoryId),
+                    amountOriginalSatang: moneyParsed.satang,
+                    amountThbSatang: moneyParsed.satang,
+                    currencyCode: 'THB',
+                    fxRate: const drift.Value('1.0'),
+                    feeThbSatang: const drift.Value(0),
+                    taxCategory: drift.Value(selectedTaxType),
+                    withholdingTaxSatang: const drift.Value(0),
+                    transactionDate: nowTime,
+                    workPeriod: drift.Value(period),
+                    expectedAmountSatang: drift.Value(moneyParsed.satang),
+                    isCleared: const drift.Value(false),
+                    note: drift.Value(name),
+                    tag: drift.Value(effectiveTag),
+                    createdAt: nowTime,
+                    updatedAt: nowTime,
+                  ),
+                );
 
-                    // If recurring is enabled, register Recurring Rule
-                    if (isRecurring) {
-                      final recurDao = ref.read(recurringTransactionsDaoProvider);
-                      final nextRun = DateTime(nowTime.year, nowTime.month + 1, recurringDayOfMonth);
-                      await recurDao.createRule(
-                        RecurringRulesCompanion.insert(
-                          id: const Uuid().v4(),
-                          title: name,
-                          transactionType: 'income',
-                          sourceAccountId: defaultAccId,
-                          categoryId: drift.Value(selectedCategoryId),
-                          amountSatang: moneyParsed.satang,
-                          currencyCode: 'THB',
-                          frequency: 'monthly',
-                          dayOfMonth: drift.Value(recurringDayOfMonth),
-                          nextRunDate: nextRun,
-                          isActive: const drift.Value(true),
-                          autoPost: const drift.Value(false),
-                          note: drift.Value('[accrued] $effectiveTag'),
-                          createdAt: nowTime,
-                          updatedAt: nowTime,
-                        ),
-                      );
-                    }
+                if (isRecurring) {
+                  final recurDao = ref.read(recurringTransactionsDaoProvider);
+                  final nextRun = DateTime(nowTime.year, nowTime.month + 1, recurringDayOfMonth);
+                  await recurDao.createRule(
+                    RecurringRulesCompanion.insert(
+                      id: const Uuid().v4(),
+                      title: name,
+                      transactionType: 'income',
+                      sourceAccountId: defaultAccId,
+                      categoryId: drift.Value(selectedCategoryId),
+                      amountSatang: moneyParsed.satang,
+                      currencyCode: 'THB',
+                      frequency: 'monthly',
+                      dayOfMonth: drift.Value(recurringDayOfMonth),
+                      nextRunDate: nextRun,
+                      isActive: const drift.Value(true),
+                      autoPost: const drift.Value(false),
+                      note: drift.Value('[accrued] $effectiveTag'),
+                      createdAt: nowTime,
+                      updatedAt: nowTime,
+                    ),
+                  );
+                }
 
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (context.mounted) {
@@ -1206,10 +1251,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   );
                 }
               },
-              child: Text(isThai ? 'บันทึก' : 'Save'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

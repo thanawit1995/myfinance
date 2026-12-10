@@ -6,6 +6,8 @@ import 'package:intl/intl.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/investments_dao.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../data/market_price_sync_controller.dart';
 import '../domain/market_price_models.dart';
@@ -154,220 +156,326 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
+    final isDark = VaultTheme.isDark(context);
+    final bg = VaultTheme.background(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
 
     return Scaffold(
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text(
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: surface,
+        foregroundColor: primaryText,
+        title: Text(
           'อัปเดตราคาตลาดประจำเดือน',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, height: 1.2),
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 16.5,
+            fontWeight: FontWeight.bold,
+            height: 1.2,
+            color: primaryText,
+          ),
           maxLines: 2,
           softWrap: true,
         ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
       body: SafeArea(
-        child: FutureBuilder<PortfolioSummary>(
-          future: _summaryFuture,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: FutureBuilder<PortfolioSummary>(
+              future: _summaryFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(child: CircularProgressIndicator(color: accent));
+                }
 
-            final summary = snapshot.data;
-            final holdings = summary?.holdings ?? [];
+                final summary = snapshot.data;
+                final holdings = summary?.holdings ?? [];
 
-            if (holdings.isEmpty) {
-              return const Center(
-                child: Text('ยังไม่มีสินทรัพย์คงเหลือในพอร์ตที่ต้องประเมินราคา'),
-              );
-            }
+                if (holdings.isEmpty) {
+                  return Center(
+                    child: Text(
+                      'ยังไม่มีสินทรัพย์คงเหลือในพอร์ตที่ต้องประเมินราคา',
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, color: secondaryText),
+                    ),
+                  );
+                }
 
-            // Initialize controllers for each holding if not already
-            for (final h in holdings) {
-              if (!_priceControllers.containsKey(h.asset.id)) {
-                final currentDec = h.currentPriceOriginal;
-                final currentDouble = h.currentPriceOriginalSatang / 100.0;
-                _priceControllers[h.asset.id] = TextEditingController(
-                  text: currentDec != null
-                      ? currentDec.toString()
-                      : (currentDouble > 0 ? currentDouble.toStringAsFixed(2) : ''),
-                );
-              }
-            }
+                // Initialize controllers for each holding if not already
+                for (final h in holdings) {
+                  if (!_priceControllers.containsKey(h.asset.id)) {
+                    final currentDec = h.currentPriceOriginal;
+                    _priceControllers[h.asset.id] = TextEditingController(
+                      text: currentDec != null
+                          ? currentDec.toString()
+                          : (h.currentPriceOriginalSatang > 0
+                              ? Money(h.currentPriceOriginalSatang).toDecimal.toStringAsFixed(2)
+                              : ''),
+                    );
+                  }
+                }
 
-            final hasUsdAsset = holdings.any((h) => h.asset.currencyCode == 'USD');
+                final hasUsdAsset = holdings.any((h) => h.asset.currencyCode == 'USD');
 
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                // 1. Month Header & FX Rate
-                Card(
-                  elevation: 0,
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            Text(
-                              'ประจำเดือน: ${DateFormat("MMMM yyyy", "th").format(_selectedMonth)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                            ),
-                            OutlinedButton.icon(
-                              icon: const Icon(Icons.calendar_month, size: 18),
-                              label: const Text('เปลี่ยนเดือน'),
-                              onPressed: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: _selectedMonth,
-                                  firstDate: DateTime(2020),
-                                  lastDate: DateTime(2030),
-                                );
-                                if (picked != null) {
-                                  setState(() => _selectedMonth = DateTime(picked.year, picked.month, 1));
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.tonalIcon(
-                            icon: _isFetchingPrices
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.sync_rounded, size: 18),
-                            label: Text(
-                              _isFetchingPrices ? l10n.syncingMarketPrices : l10n.fetchCurrentPricesAuto,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onPressed: _isFetchingPrices || _isSaving ? null : _fetchAutoPrices,
-                          ),
-                        ),
-                        if (hasUsdAsset) ...[
-                        const Divider(height: 24),
-                        Row(
-                          children: [
-                            const Expanded(
-                              flex: 3,
-                              child: Text(
-                                'อัตราแลกเปลี่ยน USD/THB ประจำเดือนนี้:',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 2,
-                              child: TextField(
-                                controller: _usdFxController,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                                decoration: const InputDecoration(
-                                  isDense: true,
-                                  border: OutlineInputBorder(),
-                                  suffixText: '฿',
+                return ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    // 1. Month Header & FX Rate (Minimal Flat Block)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.45),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: border.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Text(
+                                'ประจำเดือน: ${DateFormat("MMMM yyyy", "th").format(_selectedMonth)}',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15.5,
+                                  color: primaryText,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // 2. Table of Holdings to enter prices
-              Text(
-                'กรอกราคาปิดสิ้นงวดของแต่ละสินทรัพย์',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-
-              ...holdings.map((h) {
-                final ctrl = _priceControllers[h.asset.id]!;
-                final costMoney = Money(h.totalCostThbSatang);
-
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(h.asset.symbol, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: Colors.blue.shade50,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(h.asset.currencyCode, style: TextStyle(fontSize: 11, color: Colors.blue.shade800)),
-                                  ),
-                                ],
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: accent,
+                                  side: BorderSide(color: border),
+                                ),
+                                icon: const Icon(Icons.calendar_month, size: 18),
+                                label: const Text('เปลี่ยนเดือน'),
+                                onPressed: () async {
+                                  final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: _selectedMonth,
+                                    firstDate: DateTime(2020),
+                                    lastDate: DateTime(2030),
+                                  );
+                                  if (picked != null) {
+                                    setState(() => _selectedMonth = DateTime(picked.year, picked.month, 1));
+                                  }
+                                },
                               ),
-                              Text(h.asset.name, style: TextStyle(fontSize: 13, color: Colors.grey.shade600), maxLines: 1),
-                              const SizedBox(height: 4),
-                              Text('ถืออยู่: ${h.totalQuantity} หน่วย | ต้นทุนรวม: ${costMoney.format(symbol: '฿')}',
-                                  style: const TextStyle(fontSize: 12)),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        SizedBox(
-                          width: 140,
-                          child: TextField(
-                            controller: ctrl,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                            textAlign: TextAlign.end,
-                            decoration: InputDecoration(
-                              labelText: 'ราคา (${h.asset.currencyCode})',
-                              border: const OutlineInputBorder(),
-                              isDense: true,
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                                foregroundColor: accent,
+                              ),
+                              icon: _isFetchingPrices
+                                  ? SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                                    )
+                                  : const Icon(Icons.sync_rounded, size: 18),
+                              label: Text(
+                                _isFetchingPrices ? l10n.syncingMarketPrices : l10n.fetchCurrentPricesAuto,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: _isFetchingPrices || _isSaving ? null : _fetchAutoPrices,
                             ),
                           ),
-                        ),
-                      ],
+                          if (hasUsdAsset) ...[
+                            Divider(height: 24, thickness: 0.6, color: hairlineColor),
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(
+                                    'อัตราแลกเปลี่ยน USD/THB ประจำเดือนนี้:',
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextField(
+                                    controller: _usdFxController,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                                    style: VaultTheme.tabular(fontSize: 14, color: primaryText),
+                                    decoration: AdaptiveFormModalShell.inputDecoration(
+                                      context,
+                                      labelText: 'FX (฿)',
+                                      suffixText: '฿',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              }),
+                    const SizedBox(height: 18),
 
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                ),
-                icon: _isSaving
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                    : const Icon(Icons.check_circle_outline),
-                label: Text(_isSaving ? 'กำลังบันทึก...' : 'บันทึกราคาตลาดทั้งหมด (${holdings.length} รายการ)'),
-                onPressed: _isSaving ? null : () => _saveAll(holdings),
-              ),
-                const SizedBox(height: 32),
-              ],
-            );
-          },
+                    // 2. Holdings List (Minimal Flat with hairlines)
+                    Text(
+                      'กรอกราคาปิดสิ้นงวดของแต่ละสินทรัพย์',
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                        color: primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
+                    ...List.generate(holdings.length, (idx) {
+                      final h = holdings[idx];
+                      final ctrl = _priceControllers[h.asset.id]!;
+                      final costMoney = Money(h.totalCostThbSatang);
+
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              h.asset.symbol,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: VaultTheme.fontFamily,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15.5,
+                                                color: primaryText,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: accent.withValues(alpha: isDark ? 0.18 : 0.12),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              h.asset.currencyCode,
+                                              style: TextStyle(
+                                                fontFamily: VaultTheme.fontFamily,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: accent,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        h.asset.name,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 12.5,
+                                          color: secondaryText,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'ถืออยู่: ${h.totalQuantity} หน่วย · ต้นทุน ${costMoney.format(symbol: '฿')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: VaultTheme.tabular(fontSize: 11.5, color: secondaryText),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                SizedBox(
+                                  width: 132,
+                                  child: TextField(
+                                    controller: ctrl,
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                                    textAlign: TextAlign.end,
+                                    style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w600, color: primaryText),
+                                    decoration: AdaptiveFormModalShell.inputDecoration(
+                                      context,
+                                      labelText: 'ราคา (${h.asset.currencyCode})',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (idx < holdings.length - 1)
+                            Divider(height: 1, thickness: 0.6, color: hairlineColor),
+                        ],
+                      );
+                    }),
+
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: _isSaving
+                          ? SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: isDark ? const Color(0xFF161311) : Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.check_circle_outline),
+                      label: Text(_isSaving ? 'กำลังบันทึก...' : 'บันทึกราคาตลาดทั้งหมด (${holdings.length} รายการ)'),
+                      onPressed: _isSaving ? null : () => _saveAll(holdings),
+                    ),
+                    const SizedBox(height: 32),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import '../../../../core/database/daos/credit_card_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import 'edit_credit_card_dialog.dart';
 
 class CreditCardSummaryScreen extends ConsumerStatefulWidget {
@@ -56,17 +57,22 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
     final accent = VaultTheme.accent(context);
     final negative = VaultTheme.negative(context);
     final positive = VaultTheme.positive(context);
+    final isDark = VaultTheme.isDark(context);
+    final hairlineColor = border.withValues(alpha: isDark ? 0.45 : 0.7);
+    final onAccent = isDark ? const Color(0xFF161311) : Colors.white;
 
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
         backgroundColor: surface,
+        foregroundColor: primaryText,
         elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           _currentAccount.name,
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
-            fontSize: 16,
+            fontSize: 16.5,
             fontWeight: FontWeight.bold,
             color: primaryText,
           ),
@@ -83,481 +89,511 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
             onPressed: () => setState(() {}),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 0.6, color: hairlineColor),
+        ),
       ),
-      body: FutureBuilder<CreditCardSummary?>(
-        future: ccDao.getSummary(_currentAccount.id),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return Center(child: CircularProgressIndicator(color: accent));
-          }
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 920),
+            child: FutureBuilder<CreditCardSummary?>(
+              future: ccDao.getSummary(_currentAccount.id),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(child: CircularProgressIndicator(color: accent));
+                }
 
-          final summary = snapshot.data;
-          if (summary == null) {
-            return Center(
-              child: Text(
-                isThai ? 'ไม่พบข้อมูลบัตรเครดิต' : 'Credit card not found',
-                style: TextStyle(color: secondaryText),
-              ),
-            );
-          }
+                final summary = snapshot.data;
+                if (summary == null) {
+                  return Center(
+                    child: Text(
+                      isThai ? 'ไม่พบข้อมูลบัตรเครดิต' : 'Credit card not found',
+                      style: TextStyle(color: secondaryText),
+                    ),
+                  );
+                }
 
-          final cycle = summary.cycle;
-          final prevStatementMoney = Money(summary.previousStatementDebtSatang);
-          final currentCycleMoney = Money(summary.currentCycleDebtSatang);
-          final totalDebtMoney = Money(summary.totalDebtSatang);
+                final cycle = summary.cycle;
+                final prevStatementMoney = Money(summary.previousStatementDebtSatang);
+                final currentCycleMoney = Money(summary.currentCycleDebtSatang);
+                final totalDebtMoney = Money(summary.totalDebtSatang);
 
-          final cycles = summary.statementCycles;
-          final isViewingAll = _selectedCycleIndex >= cycles.length;
-          final selectedCycle = !isViewingAll && _selectedCycleIndex < cycles.length
-              ? cycles[_selectedCycleIndex]
-              : null;
-          final displayedTxs = isViewingAll
-              ? summary.allTransactions
-              : (selectedCycle?.transactions ?? summary.currentCycleTransactions);
+                final cycles = summary.statementCycles;
+                final isViewingAll = _selectedCycleIndex >= cycles.length;
+                final selectedCycle = !isViewingAll && _selectedCycleIndex < cycles.length
+                    ? cycles[_selectedCycleIndex]
+                    : null;
+                final displayedTxs = isViewingAll
+                    ? summary.allTransactions
+                    : (selectedCycle?.transactions ?? summary.currentCycleTransactions);
 
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // 1. Cycle & Cutoff Banner
-              Container(
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: border, width: 0.75),
-                ),
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                return ListView(
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(Icons.credit_card, size: 20, color: accent),
-                            const SizedBox(width: 8),
-                            Text(
-                              isThai ? 'รอบบิลปัจจุบัน' : 'Current Billing Cycle',
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: primaryText,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            IconButton(
-                              icon: Icon(Icons.edit_calendar_outlined, size: 18, color: accent),
-                              tooltip: isThai ? 'แก้ไขวันตัดรอบและวันครบกำหนด' : 'Edit cycle dates',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                              onPressed: _openEditDialog,
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: cycle.daysRemaining == 0
-                                ? negative.withValues(alpha: 0.15)
-                                : accent.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: cycle.daysRemaining == 0 ? negative : accent,
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Text(
-                            cycle.daysRemaining == 0
-                                ? (isThai ? 'ตัดรอบวันนี้!' : 'Closes today!')
-                                : (isThai
-                                    ? 'เหลืออีก ${cycle.daysRemaining} วัน'
-                                    : '${cycle.daysRemaining} days left'),
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: cycle.daysRemaining == 0 ? negative : accent,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      '${dateFormat.format(cycle.cycleStart)} - ${dateFormat.format(cycle.cycleEnd)}',
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: secondaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      isThai
-                          ? 'วันครบกำหนดชำระ: วันที่ ${cycle.dueDay} ของเดือนถัดไป'
-                          : 'Payment due: day ${cycle.dueDay} of next month',
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 12,
-                        color: secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // 2. Breakdown Cards: Previous Statement vs Current Cycle
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
+                    // 1. Cycle & Cutoff Banner
+                    Container(
                       decoration: BoxDecoration(
-                        color: surface,
+                        color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.45),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: summary.previousStatementDebtSatang > 0 ? negative.withValues(alpha: 0.5) : border,
-                          width: 0.75,
-                        ),
+                        border: Border.all(color: border.withValues(alpha: isDark ? 0.45 : 0.65), width: 0.7),
                       ),
+                      padding: const EdgeInsets.all(14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            isThai ? 'ยอดรอบที่แล้ว\n(ต้องชำระรอบนี้)' : 'Previous Statement\n(Due this cycle)',
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: summary.previousStatementDebtSatang > 0 ? negative : secondaryText,
-                            ),
+                          Row(
+                            children: [
+                              Icon(Icons.credit_card, size: 20, color: accent),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  isThai ? 'รอบบิลปัจจุบัน' : 'Current Billing Cycle',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                    color: primaryText,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                icon: Icon(Icons.edit_calendar_outlined, size: 18, color: accent),
+                                tooltip: isThai ? 'แก้ไขวันตัดรอบและวันครบกำหนด' : 'Edit cycle dates',
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                onPressed: _openEditDialog,
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: cycle.daysRemaining == 0
+                                      ? negative.withValues(alpha: 0.15)
+                                      : accent.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: cycle.daysRemaining == 0 ? negative : accent,
+                                    width: 0.75,
+                                  ),
+                                ),
+                                child: Text(
+                                  cycle.daysRemaining == 0
+                                      ? (isThai ? 'ตัดรอบวันนี้!' : 'Closes today!')
+                                      : (isThai
+                                          ? 'เหลืออีก ${cycle.daysRemaining} วัน'
+                                          : '${cycle.daysRemaining} days left'),
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: cycle.daysRemaining == 0 ? negative : accent,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            prevStatementMoney.format(symbol: '฿'),
+                            '${dateFormat.format(cycle.cycleStart)} - ${dateFormat.format(cycle.cycleEnd)}',
                             style: TextStyle(
                               fontFamily: VaultTheme.fontFamily,
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: summary.previousStatementDebtSatang > 0 ? negative : primaryText,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            isThai
+                                ? 'วันครบกำหนดชำระ: วันที่ ${cycle.dueDay} ของเดือนถัดไป'
+                                : 'Payment due: day ${cycle.dueDay} of next month',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 12,
+                              color: secondaryText,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Container(
+                    const SizedBox(height: 12),
+
+                    // 2. Breakdown Cards: Previous Statement vs Current Cycle
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: summary.previousStatementDebtSatang > 0
+                                    ? negative.withValues(alpha: 0.5)
+                                    : border,
+                                width: 0.75,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isThai ? 'ยอดรอบที่แล้ว\n(ต้องชำระรอบนี้)' : 'Previous Statement\n(Due this cycle)',
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: summary.previousStatementDebtSatang > 0 ? negative : secondaryText,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                FittedBox(
+                                  alignment: Alignment.centerLeft,
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    prevStatementMoney.format(symbol: '฿'),
+                                    style: VaultTheme.tabular(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                      color: summary.previousStatementDebtSatang > 0 ? negative : primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: border, width: 0.75),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isThai ? 'ยอดรอบปัจจุบัน\n(กำลังสะสม)' : 'Current Cycle\n(Unbilled)',
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                FittedBox(
+                                  alignment: Alignment.centerLeft,
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    currentCycleMoney.format(symbol: '฿'),
+                                    style: VaultTheme.tabular(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
+                    // 3. Total Debt Row + Pay Button
+                    Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: surface,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: border, width: 0.75),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            isThai ? 'ยอดรอบปัจจุบัน\n(กำลังสะสม)' : 'Current Cycle\n(Unbilled)',
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: secondaryText,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isThai ? 'หนี้ค้างชำระรวมทั้งหมด' : 'Total Outstanding Balance',
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 12.5,
+                                    color: secondaryText,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                FittedBox(
+                                  alignment: Alignment.centerLeft,
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    totalDebtMoney.format(symbol: '฿'),
+                                    style: VaultTheme.tabular(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 20,
+                                      color: summary.totalDebtSatang > 0 ? negative : positive,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            currentCycleMoney.format(symbol: '฿'),
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: primaryText,
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: positive,
+                              foregroundColor: onAccent,
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
+                            icon: const Icon(Icons.payments_outlined, size: 18),
+                            label: Text(
+                              isThai ? 'ชำระหนี้' : 'Pay Card',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            onPressed: () => _showPaymentSheet(summary, isThai),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
+                    const SizedBox(height: 16),
 
-              // 3. Total Debt Card + Pay Button
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: border, width: 0.75),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    // 4. Billing Cycle Selector Pills
+                    Text(
+                      isThai ? 'เลือกรอบบิลที่ต้องการดู' : 'Select Statement Cycle',
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
                         children: [
-                          Text(
-                            isThai ? 'หนี้ค้างชำระรวมทั้งหมด' : 'Total Outstanding Balance',
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12.5,
-                              color: secondaryText,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            totalDebtMoney.format(symbol: '฿'),
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 20,
-                              color: summary.totalDebtSatang > 0 ? negative : positive,
+                          ...List.generate(cycles.length, (idx) {
+                            final c = cycles[idx];
+                            final isSelected = _selectedCycleIndex == idx;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(18),
+                                onTap: () => setState(() => _selectedCycleIndex = idx),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: isSelected ? accent : surface,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: isSelected ? accent : border,
+                                      width: 0.75,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    c.label,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                      color: isSelected ? onAccent : primaryText,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => setState(() => _selectedCycleIndex = cycles.length),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: isViewingAll ? accent : surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: isViewingAll ? accent : border,
+                                  width: 0.75,
+                                ),
+                              ),
+                              child: Text(
+                                isThai ? 'ทั้งหมด (${summary.allTransactions.length})' : 'All (${summary.allTransactions.length})',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 12,
+                                  fontWeight: isViewingAll ? FontWeight.bold : FontWeight.normal,
+                                  color: isViewingAll ? onAccent : primaryText,
+                                ),
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: positive,
-                        foregroundColor: Colors.white,
+                    const SizedBox(height: 14),
+
+                    // 5. Selected Cycle Summary Details
+                    if (!isViewingAll && selectedCycle != null) ...[
+                      Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.payments_outlined, size: 18),
-                      label: Text(
-                        isThai ? 'ชำระหนี้' : 'Pay Card',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      onPressed: () => _showPaymentSheet(summary, isThai),
-                    ),
-                  ],
-                ),
-              ),
-
-
-
-
-              // 4. Billing Cycle Selector Chips
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    isThai ? 'เลือกรอบบิลที่ต้องการดู' : 'Select Statement Cycle',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: primaryText,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ...List.generate(cycles.length, (idx) {
-                      final c = cycles[idx];
-                      final isSelected = _selectedCycleIndex == idx;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          selectedColor: accent,
-                          backgroundColor: surface,
-                          side: BorderSide(color: isSelected ? accent : border, width: 0.75),
-                          label: Text(
-                            c.label,
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                              color: isSelected ? Colors.white : primaryText,
+                        decoration: BoxDecoration(
+                          color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: border.withValues(alpha: 0.7), width: 0.7),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${dateFormat.format(selectedCycle.cycleStart)} - ${dateFormat.format(selectedCycle.cycleEnd)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: secondaryText),
+                              ),
                             ),
-                          ),
-                          selected: isSelected,
-                          onSelected: (val) {
-                            if (val) setState(() => _selectedCycleIndex = idx);
-                          },
-                        ),
-                      );
-                    }),
-                    ChoiceChip(
-                      selectedColor: accent,
-                      backgroundColor: surface,
-                      side: BorderSide(
-                        color: isViewingAll ? accent : border,
-                        width: 0.75,
-                      ),
-                      label: Text(
-                        isThai ? 'ทั้งหมด (${summary.allTransactions.length})' : 'All (${summary.allTransactions.length})',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 12,
-                          fontWeight: isViewingAll ? FontWeight.bold : FontWeight.normal,
-                          color: isViewingAll ? Colors.white : primaryText,
+                            const SizedBox(width: 8),
+                            Text(
+                              '${isThai ? "ยอดใช้จ่าย" : "Charges"}: ${Money(selectedCycle.chargesSatang).format(symbol: '฿')}',
+                              style: VaultTheme.tabular(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                                color: primaryText,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      selected: isViewingAll,
-                      onSelected: (val) {
-                        if (val) setState(() => _selectedCycleIndex = cycles.length);
-                      },
+                      const SizedBox(height: 12),
+                    ],
+
+                    // 6. Transactions List Header
+                    Text(
+                      isThai
+                          ? 'รายการใช้จ่าย (${displayedTxs.length} รายการ)'
+                          : 'Transactions (${displayedTxs.length})',
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: primaryText,
+                      ),
                     ),
+                    const SizedBox(height: 6),
+
+                    if (displayedTxs.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 36),
+                        alignment: Alignment.center,
+                        child: Column(
+                          children: [
+                            Icon(Icons.receipt_long_outlined, size: 36, color: secondaryText),
+                            const SizedBox(height: 8),
+                            Text(
+                              isThai ? 'ไม่มีรายการในรอบนี้' : 'No transactions in this cycle',
+                              style: TextStyle(fontSize: 13, color: secondaryText),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ...List.generate(displayedTxs.length, (idx) {
+                        final tx = displayedTxs[idx];
+                        final isExpense = tx.transactionType == 'expense';
+                        final cost = tx.amountThbSatang + tx.feeThbSatang;
+                        final money = Money(cost);
+
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 9),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 18,
+                                    backgroundColor: (isExpense ? negative : positive).withValues(alpha: 0.12),
+                                    child: Icon(
+                                      isExpense ? Icons.shopping_bag_outlined : Icons.check_circle_outline,
+                                      color: isExpense ? negative : positive,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          tx.note?.isNotEmpty == true
+                                              ? tx.note!
+                                              : (isExpense
+                                                  ? (isThai ? 'รูดบัตรเครดิต' : 'Credit Card Charge')
+                                                  : (isThai ? 'ชำระหนี้บัตรเครดิต' : 'Payment')),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13.5,
+                                            color: primaryText,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          DateFormat('d MMM yyyy, HH:mm').format(tx.transactionDate),
+                                          style: TextStyle(fontSize: 11.5, color: secondaryText),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    isExpense
+                                        ? '-${money.format(symbol: '฿')}'
+                                        : '+${money.format(symbol: '฿')}',
+                                    style: VaultTheme.tabular(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                      color: isExpense ? negative : positive,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (idx < displayedTxs.length - 1)
+                              Divider(height: 1, thickness: 0.6, color: hairlineColor),
+                          ],
+                        );
+                      }),
+                    const SizedBox(height: 30),
                   ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // 5. Selected Cycle Summary Details
-              if (!isViewingAll && selectedCycle != null) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: surfaceSubtle,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: border, width: 0.75),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        '${dateFormat.format(selectedCycle.cycleStart)} - ${dateFormat.format(selectedCycle.cycleEnd)}',
-                        style: TextStyle(fontSize: 12, color: secondaryText),
-                      ),
-                      Text(
-                        '${isThai ? "ยอดใช้จ่าย" : "Charges"}: ฿${(selectedCycle.chargesSatang / 100.0).toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: primaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
-
-              // 6. Transactions List Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    isThai
-                        ? 'รายการใช้จ่าย (${displayedTxs.length} รายการ)'
-                        : 'Transactions (${displayedTxs.length})',
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: primaryText,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              if (displayedTxs.isEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 36),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: border, width: 0.75),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(Icons.receipt_long_outlined, size: 36, color: secondaryText),
-                      const SizedBox(height: 8),
-                      Text(
-                        isThai ? 'ไม่มีรายการในรอบนี้' : 'No transactions in this cycle',
-                        style: TextStyle(fontSize: 13, color: secondaryText),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                ...displayedTxs.map((tx) {
-                  final isExpense = tx.transactionType == 'expense';
-                  final cost = tx.amountThbSatang + tx.feeThbSatang;
-                  final money = Money(cost);
-
-                  return Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: border, width: 0.75),
-                    ),
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: isExpense
-                            ? negative.withValues(alpha: 0.12)
-                            : positive.withValues(alpha: 0.12),
-                        child: Icon(
-                          isExpense ? Icons.shopping_bag_outlined : Icons.check_circle_outline,
-                          color: isExpense ? negative : positive,
-                          size: 20,
-                        ),
-                      ),
-                      title: Text(
-                        tx.note?.isNotEmpty == true
-                            ? tx.note!
-                            : (isExpense
-                                ? (isThai ? 'รูดบัตรเครดิต' : 'Credit Card Charge')
-                                : (isThai ? 'ชำระหนี้บัตรเครดิต' : 'Payment')),
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: primaryText,
-                        ),
-                      ),
-                      subtitle: Text(
-                        DateFormat('d MMM yyyy, HH:mm').format(tx.transactionDate),
-                        style: TextStyle(fontSize: 12, color: secondaryText),
-                      ),
-                      trailing: Text(
-                        isExpense
-                            ? '-${money.format(symbol: '฿')}'
-                            : '+${money.format(symbol: '฿')}',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14.5,
-                          color: isExpense ? negative : positive,
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              const SizedBox(height: 30),
-            ],
-          );
-        },
+                );
+              },
+            ),
+          ),
+        ),
       ),
     );
   }
 
-
-
-
   Future<void> _showPaymentSheet(CreditCardSummary summary, bool isThai) async {
-
     final accDao = ref.read(accountsDaoProvider);
     final allAccounts = await accDao.getActiveAccounts();
-    // Only bank/deposit/cash accounts that are not credit cards
     final bankAccounts = allAccounts.where((a) => a.accountType != 'credit_card').toList();
 
     if (bankAccounts.isEmpty) {
@@ -573,69 +609,46 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
     }
 
     String selectedBankId = bankAccounts.first.id;
-    // Default to unpaid previous statement if available, else total debt
     final defaultSatang = summary.previousStatementDebtSatang > 0
         ? summary.previousStatementDebtSatang
         : summary.totalDebtSatang;
     final amountController = TextEditingController(
-      text: defaultSatang > 0 ? (defaultSatang / 100.0).toStringAsFixed(2) : '',
+      text: defaultSatang > 0 ? Money(defaultSatang).toDecimal.toStringAsFixed(2) : '',
     );
     DateTime paymentDate = DateTime.now();
 
     if (!mounted) return;
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showAdaptiveFormModal<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: VaultTheme.surface(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) {
+      builder: (sheetCtx, isBottomSheet) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final primaryText = VaultTheme.primaryText(context);
-            final secondaryText = VaultTheme.secondaryText(context);
-            final border = VaultTheme.border(context);
+            final isDark = VaultTheme.isDark(ctx);
+            final primaryText = VaultTheme.primaryText(ctx);
+            final secondaryText = VaultTheme.secondaryText(ctx);
+            final border = VaultTheme.border(ctx);
+            final surface = VaultTheme.surface(ctx);
+            final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+            final accent = VaultTheme.accent(ctx);
 
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: Column(
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai ? 'บันทึกชำระหนี้บัตรเครดิต' : 'Record Credit Card Payment',
+              leadingIcon: Icons.payments_outlined,
+              maxDialogWidth: 480,
+              body: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        isThai ? 'บันทึกชำระหนี้บัตรเครดิต' : 'Record Credit Card Payment',
-                        style: TextStyle(
-                          fontFamily: VaultTheme.fontFamily,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: primaryText,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // From Bank Account Selector
                   DropdownButtonFormField<String>(
-                    decoration: InputDecoration(
-                      labelText: isThai ? 'หักเงินจากบัญชี' : 'Pay from Account',
-                      border: const OutlineInputBorder(),
-                    ),
                     isExpanded: true,
+                    dropdownColor: surface,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: isThai ? 'หักเงินจากบัญชี' : 'Pay from Account',
+                    ),
                     initialValue: selectedBankId,
                     items: bankAccounts.map((a) {
                       return DropdownMenuItem(
@@ -651,24 +664,22 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
                     },
                   ),
                   const SizedBox(height: 14),
-
-                  // Amount
                   TextField(
                     controller: amountController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
                     ],
-                    decoration: InputDecoration(
+                    style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
                       labelText: isThai ? 'จำนวนเงินที่ชำระ (บาท)' : 'Payment Amount (THB)',
                       prefixText: '฿ ',
-                      border: const OutlineInputBorder(),
                     ),
                   ),
                   const SizedBox(height: 14),
-
-                  // Date
                   InkWell(
+                    borderRadius: BorderRadius.circular(12),
                     onTap: () async {
                       final picked = await showDatePicker(
                         context: ctx,
@@ -681,47 +692,45 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
                       }
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
-                        border: Border.all(color: border),
-                        borderRadius: BorderRadius.circular(4),
+                        color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                        border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            '${isThai ? "วันที่ชำระ" : "Payment Date"}: ${DateFormat("d MMM yyyy").format(paymentDate)}',
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 14,
-                              color: primaryText,
-                            ),
+                          Row(
+                            children: [
+                              Icon(Icons.calendar_today, size: 17, color: accent),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${isThai ? "วันที่ชำระ" : "Payment Date"}: ${DateFormat("d MMM yyyy").format(paymentDate)}',
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 13.5,
+                                  color: primaryText,
+                                ),
+                              ),
+                            ],
                           ),
-                          Icon(Icons.calendar_today, size: 18, color: secondaryText),
+                          Icon(Icons.chevron_right, size: 18, color: secondaryText),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-
-                  // Submit Button
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: VaultTheme.positive(context),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      final amountDouble = double.tryParse(amountController.text.trim()) ?? 0.0;
-                      if (amountDouble <= 0) return;
-                      Navigator.of(ctx).pop(true);
-                    },
-                    child: Text(
-                      isThai ? 'ยืนยันบันทึกชำระหนี้' : 'Confirm Payment',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                  ),
                 ],
+              ),
+              footer: AdaptiveFormFooter(
+                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+                submitLabel: isThai ? 'ยืนยันบันทึกชำระหนี้' : 'Confirm Payment',
+                onCancel: () => Navigator.of(ctx).pop(false),
+                onSubmit: () {
+                  final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+                  if (money == null || money.satang <= 0) return;
+                  Navigator.of(ctx).pop(true);
+                },
               ),
             );
           },
@@ -730,14 +739,13 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
     );
 
     if (confirmed == true) {
-      final amountDouble = double.tryParse(amountController.text.trim()) ?? 0.0;
-      final satang = (amountDouble * 100).round();
-      if (satang <= 0) return;
+      final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+      if (money == null || money.satang <= 0) return;
 
       await ref.read(creditCardDaoProvider).recordCreditCardPayment(
         fromAccountId: selectedBankId,
         creditCardAccountId: widget.account.id,
-        amountSatang: satang,
+        amountSatang: money.satang,
         paymentDate: paymentDate,
       );
 
@@ -751,8 +759,8 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
             backgroundColor: VaultTheme.positive(context),
             content: Text(
               isThai
-                  ? 'บันทึกการชำระหนี้บัตร ${widget.account.name} จำนวน ฿${amountDouble.toStringAsFixed(2)} เรียบร้อยแล้ว'
-                  : 'Successfully recorded payment of ฿${amountDouble.toStringAsFixed(2)}',
+                  ? 'บันทึกการชำระหนี้บัตร ${widget.account.name} จำนวน ${money.format(symbol: '฿')} เรียบร้อยแล้ว'
+                  : 'Successfully recorded payment of ${money.format(symbol: '฿')}',
             ),
           ),
         );

@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับระยะบรรทัด `2px` เท่ารายการปกติ, ปุ่มเครื่องบินการ์ตูนลอยขยับเบาๆ + เครื่องบินลำโตสีขาว-ฟ้าพร้อมเมฆและโทนฟ้าขาวใน Quick Add, และถอดแบนเนอร์หน้าหลักออก)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (วาดเมฆคิวมูลัสแบบ Bézier ในโหมดโครงการพิเศษ, เพิ่มการ์ดงบโครงการพิเศษพร้อมเครื่องบินบนหน้าหลักคล้าย Lumi, ลบสวิตช์โหมดออกจากแท็บโครงการและ VaultAddSheet, และเพิ่มการเลือกไอคอนโครงการพิเศษ)
+
+- [x] **Sculpted Cumulus Clouds, Home Special Project Hero Card, Centralized Mode Toggle & Project Icon Picker (`project_icon_helper.dart`, `special_project_flight_overlay.dart`, `special_project_hero_card.dart`, `vault_home_screen.dart`, `lumi_desktop_layout.dart`, `budget_screen.dart`, `vault_add_sheet.dart`, `quick_add_screen.dart`, `budget_exclusion_and_project_mode_ui_test.dart`) (10 ธ.ค. 2026)**:
+  - **เมฆคิวมูลัสทรงนุ่มมีมิติ (`special_project_flight_overlay.dart`)**:
+    - เปลี่ยนวิธีวาดเมฆจากวงกลมซ้อนกันมาใช้เส้นโค้ง Bézier ต่อเนื่อง (`_buildCumulusCloudPath` + `_drawSculptedCumulusCloud`) พร้อมฐานเมฆโค้งเรียบ ไล่เฉดแสง-เงา เงาฟุ้งอ่อน และขอบแสงด้านบน ทั้งในฉากหลัง 2 ชั้น (`SkyCloudsBackground`) และอนิเมชั่นเครื่องบินบินผ่าน (`_FlightSkyCloudsPainter`) รวมถึงเพิ่มจุดดาวอ่อนๆ ใน Dark Mode
+  - **การ์ดงบโครงการพิเศษบนหน้าหลัก (`special_project_hero_card.dart`, `vault_home_screen.dart`, `lumi_desktop_layout.dart`)**:
+    - แสดงการ์ดงบโครงการพิเศษโทนฟ้า-ขาวเฉพาะเมื่อเปิดโหมดโครงการพิเศษอยู่ พร้อมภาพเครื่องบินสีขาว-ฟ้าและปุยเมฆ (`SpecialProjectHeroAirplaneIllustration`) วางฝั่งขวาหลังแถบความคืบหน้าคล้ายตำแหน่งน้อง Lumi รองรับทั้งหน้าหลัก Lumi และ VAULT ทั้ง Light/Dark และแตะเพื่อเปิดแท็บ "โครงการพิเศษ" ได้โดยตรง (`budgetRequestedTabProvider`)
+  - **รวมศูนย์การเปิด-ปิดโหมด (`budget_screen.dart`, `vault_add_sheet.dart`)**:
+    - ลบการ์ดสวิตช์เปิด-ปิดโหมดและช่องสลับโครงการด้านบนแท็บ "โครงการพิเศษ", ลบป้าย "ใช้งานโหมดนี้อยู่" และปุ่ม "เปิดโหมด/ปิดโหมด" ในเมนูย่อยของโครงการ รวมถึงลบแบนเนอร์/ปุ่ม "ปิดโหมด" ออกจาก `VaultAddSheet`
+  - **เลือกและปรับแต่งไอคอนโครงการ (`project_icon_helper.dart`, `budget_screen.dart`, `quick_add_screen.dart`)**:
+    - เพิ่ม `ProjectIconHelper` คัดสรร 25 ไอคอน 3 หมวดหมู่ (ใช้คอลัมน์ `icon` เดิมในตาราง `Projects` ไม่ต้องทำ migration) พร้อมตัวอย่างและแผงเลือกไอคอนปุ่มสัมผัสขนาด `44×44` ในฟอร์มสร้าง/แก้ไขโครงการ และแสดงไอคอนเดียวกันทั้งในแท็บโครงการ การ์ดหน้าหลัก และปุ่ม/แผ่นสลับโครงการใน Quick Add
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **369/369** tests
 
 - [x] **Exact 2px Row Spacing, Cute White-Blue Airplane & Sky-Clouds Special Project Mode (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `special_project_flight_overlay.dart`, `quick_add_screen.dart`, `vault_home_screen.dart`, `lumi_desktop_layout.dart`, `budget_exclusion_and_project_mode_ui_test.dart`, `portfolio_holding_options_test.dart`) (10 ธ.ค. 2026)**:
   - **ระยะห่างบรรทัด `2px` เท่ารายการปกติ (`portfolio_screen.dart`, `recurring_rules_screen.dart`)**:

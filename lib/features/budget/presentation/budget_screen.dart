@@ -13,11 +13,16 @@ import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/budget_progress_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
+import '../../../../core/widgets/project_icon_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../categories/presentation/categories_screen.dart';
 import '../../categories/presentation/category_form_dialog.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../data/special_project_mode_provider.dart';
+
+/// Allows external screens (e.g. Special Project Hero Card on Home) to open
+/// [BudgetScreen] directly on a specific tab (0 = Monthly Budget, 1 = Special Projects).
+final budgetRequestedTabProvider = StateProvider<int?>((ref) => null);
 
 class BudgetScreen extends ConsumerStatefulWidget {
   const BudgetScreen({super.key});
@@ -32,10 +37,19 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    final requested = ref.read(budgetRequestedTabProvider);
+    final initialIndex = (requested != null && requested >= 0 && requested < 2) ? requested : 0;
+    _tabController = TabController(length: 2, initialIndex: initialIndex, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    if (requested != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(budgetRequestedTabProvider.notifier).state = null;
+        }
+      });
+    }
   }
 
   @override
@@ -46,6 +60,18 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<int?>(budgetRequestedTabProvider, (_, next) {
+      if (next != null && next >= 0 && next < 2) {
+        if (_tabController.index != next) {
+          _tabController.animateTo(next);
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            ref.read(budgetRequestedTabProvider.notifier).state = null;
+          }
+        });
+      }
+    });
     final accentColor = VaultTheme.accent(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -970,7 +996,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
 
   Widget _buildProjectsTab(BuildContext context) {
     final projectsDao = ref.watch(projectsDaoProvider);
-    final spState = ref.watch(specialProjectModeProvider);
     final isLumi = VaultTheme.isLumi(context);
     final isDark = VaultTheme.isDark(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -1020,134 +1045,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           );
         }
 
-        final activeProjectIds = projectStatuses.map((e) => e.project.id).toSet();
-        final resolvedActiveId = (spState.activeProjectId != null &&
-                activeProjectIds.contains(spState.activeProjectId))
-            ? spState.activeProjectId!
-            : projectStatuses.first.project.id;
-        final isModeActive = spState.isEnabled && activeProjectIds.contains(spState.activeProjectId);
-
-        final modeBgColor = isModeActive
-            ? (isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6))
-            : VaultTheme.surface(context);
-        final modeBorderColor = isModeActive
-            ? const Color(0xFFF59E0B).withValues(alpha: isDark ? 0.5 : 0.6)
-            : VaultTheme.border(context);
-        final modeAccentColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
           children: [
-            // Special Project Mode Switch Card
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: modeBgColor,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: modeBorderColor, width: isModeActive ? 1.1 : 0.8),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.folder_special_rounded,
-                        size: 20,
-                        color: isModeActive ? modeAccentColor : VaultTheme.accent(context),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              l10n?.specialProjectModeTitle ??
-                                  (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: VaultTheme.primaryText(context),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              l10n?.specialProjectModeDescription ??
-                                  (isThai
-                                      ? 'เมื่อเปิด หน้าบันทึกด่วนจะผูกโครงการให้อัตโนมัติและเปลี่ยนสีให้เห็นชัดเจนจนกว่าคุณจะกดปิด'
-                                      : 'Quick Add automatically links transactions to this project with a distinct UI until switched off'),
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 11.5,
-                                color: VaultTheme.secondaryText(context),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Switch(
-                        value: isModeActive,
-                        activeThumbColor: modeAccentColor,
-                        onChanged: (val) async {
-                          final notifier = ref.read(specialProjectModeProvider.notifier);
-                          if (val) {
-                            await notifier.enable(resolvedActiveId);
-                          } else {
-                            await notifier.disable();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  if (isModeActive && projectStatuses.length > 1) ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: resolvedActiveId,
-                      isExpanded: true,
-                      dropdownColor: VaultTheme.surface(context),
-                      decoration: AdaptiveFormModalShell.inputDecoration(
-                        context,
-                        labelText: l10n?.specialProjectModeSwitchProject ??
-                            (isThai ? 'สลับโครงการ' : 'Switch Project'),
-                      ),
-                      items: projectStatuses
-                          .map(
-                            (ps) => DropdownMenuItem<String>(
-                              value: ps.project.id,
-                              child: Text(
-                                ps.project.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: VaultTheme.primaryText(context),
-                                ),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) async {
-                        if (val != null) {
-                          await ref.read(specialProjectModeProvider.notifier).switchProject(val);
-                        }
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
             ...List.generate(projectStatuses.length, (index) {
               final ps = projectStatuses[index];
               final p = ps.project;
-              final isThisProjectMode = isModeActive && spState.activeProjectId == p.id;
 
               Color progressColor = VaultTheme.positive(context);
               String statusText = l10n?.budgetStatusNormal ?? (isThai ? 'ปกติ' : 'Normal');
@@ -1176,6 +1079,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                       childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
                       title: Row(
                         children: [
+                          ProjectIconHelper.buildProjectBadge(
+                            context,
+                            iconName: p.icon,
+                            size: 34,
+                            iconSize: 18,
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               p.name,
@@ -1189,26 +1099,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                               ),
                             ),
                           ),
-                          if (isThisProjectMode) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: modeAccentColor.withValues(alpha: isDark ? 0.22 : 0.14),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                l10n?.specialProjectModeActiveBadge ??
-                                    (isThai ? 'ใช้งานโหมดนี้อยู่' : 'Mode Active'),
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: modeAccentColor,
-                                ),
-                              ),
-                            ),
-                          ],
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -1312,32 +1202,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                                 ),
                               ),
                             ),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(
-                                foregroundColor: isThisProjectMode ? modeAccentColor : VaultTheme.accent(context),
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                minimumSize: const Size(0, 32),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              icon: Icon(
-                                isThisProjectMode ? Icons.toggle_on_rounded : Icons.toggle_off_outlined,
-                                size: 20,
-                              ),
-                              label: Text(
-                                isThisProjectMode
-                                    ? (l10n?.specialProjectModeOffAction ?? (isThai ? 'ปิดโหมด' : 'Turn Off'))
-                                    : (l10n?.specialProjectModeOnAction ?? (isThai ? 'เปิดโหมด' : 'Turn On')),
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                              onPressed: () async {
-                                final notifier = ref.read(specialProjectModeProvider.notifier);
-                                if (isThisProjectMode) {
-                                  await notifier.disable();
-                                } else {
-                                  await notifier.enable(p.id);
-                                }
-                              },
-                            ),
                             IconButton(
                               icon: Icon(Icons.edit_outlined, size: 19, color: VaultTheme.secondaryText(context)),
                               tooltip: isThai ? 'แก้ไขโครงการ' : 'Edit project',
@@ -1355,8 +1219,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                                     title: Text(isThai ? 'ยืนยันลบโครงการ' : 'Confirm Delete Project'),
                                     content: Text(
                                       isThai
-                                          ? 'คุณต้องการลบโครงการ "${p.name}" ใช่หรือไม่?'
-                                          : 'Do you want to delete project "${p.name}"?',
+                                          ? 'คุณต้องการลบโครงการ "${p.name}" ใช่หรือไม่?\n\n(รายการใช้จ่ายที่เคยบันทึกไว้จะยังคงอยู่ไม่ถูกลบ)'
+                                          : 'Do you want to delete project "${p.name}"?\n\n(Existing recorded transactions will remain intact)',
                                     ),
                                     actions: [
                                       TextButton(
@@ -1373,6 +1237,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                                 );
                                 if (confirm == true) {
                                   await ref.read(projectsDaoProvider).deleteProject(p.id);
+                                  final spState = ref.read(specialProjectModeProvider);
                                   if (spState.activeProjectId == p.id) {
                                     await ref.read(specialProjectModeProvider.notifier).disable();
                                   }
@@ -1879,6 +1744,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final budgetController = TextEditingController(text: initialBudgetStr);
     DateTime startDate = existing?.startDate ?? DateTime.now();
     DateTime endDate = existing?.endDate ?? DateTime.now().add(const Duration(days: 30));
+    String selectedIcon = existing?.icon ?? ProjectIconHelper.defaultIcon;
 
     await showAdaptiveFormModal<void>(
       context: context,
@@ -1887,9 +1753,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
         final primaryText = VaultTheme.primaryText(ctx);
         final secondaryText = VaultTheme.secondaryText(ctx);
         final border = VaultTheme.border(ctx);
+        final surface = VaultTheme.surface(ctx);
         final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
         final accent = VaultTheme.accent(ctx);
         final isDark = VaultTheme.isDark(ctx);
+        final skyAccent = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
 
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
@@ -1964,7 +1832,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
               title: existing == null
                   ? (isThai ? 'สร้างโครงการพิเศษใหม่' : 'New Special Project')
                   : (isThai ? 'แก้ไขโครงการ' : 'Edit Project'),
-              leadingIcon: Icons.flag_rounded,
+              leadingIcon: ProjectIconHelper.getIcon(selectedIcon),
               maxDialogWidth: 500,
               body: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2002,6 +1870,114 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                     decoration: AdaptiveFormModalShell.inputDecoration(
                       dialogCtx,
                       labelText: isThai ? 'คำอธิบาย / รายละเอียด (ไม่บังคับ)' : 'Description (Optional)',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      ProjectIconHelper.buildProjectBadge(
+                        dialogCtx,
+                        iconName: selectedIcon,
+                        size: 46,
+                        iconSize: 24,
+                        accentColor: skyAccent,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isThai ? 'ไอคอนโครงการ' : 'Project Icon',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: primaryText,
+                              ),
+                            ),
+                            Text(
+                              isThai ? 'แตะเลือกไอคอนให้เข้ากับโครงการ' : 'Choose an icon for this project',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 11,
+                                color: secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    height: 176,
+                    decoration: BoxDecoration(
+                      color: surfaceSubtle.withValues(alpha: isDark ? 0.35 : 0.32),
+                      border: Border.all(color: border.withValues(alpha: 0.7), width: 0.8),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListView(
+                      padding: const EdgeInsets.all(10),
+                      children: ProjectIconHelper.groups.map((group) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                              child: Text(
+                                group.label(isThai),
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: skyAccent,
+                                ),
+                              ),
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: group.keys.map((iconKey) {
+                                final isSelected = iconKey == selectedIcon;
+                                return Semantics(
+                                  button: true,
+                                  selected: isSelected,
+                                  label: iconKey,
+                                  child: InkWell(
+                                    key: Key('project_icon_option_$iconKey'),
+                                    onTap: () => setDialogState(() => selectedIcon = iconKey),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      width: 44,
+                                      height: 44,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? skyAccent.withValues(alpha: isDark ? 0.25 : 0.16)
+                                            : surface,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? skyAccent
+                                              : border.withValues(alpha: 0.65),
+                                          width: isSelected ? 1.8 : 0.8,
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        ProjectIconHelper.getIcon(iconKey),
+                                        size: 21,
+                                        color: isSelected ? skyAccent : secondaryText,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                        );
+                      }).toList(),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -2066,6 +2042,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         targetBudgetSatang: budgetMoney.satang,
                         startDate: startDate,
                         endDate: endDate,
+                        icon: Value(selectedIcon),
                         isActive: const Value(true),
                         createdAt: now,
                         updatedAt: now,
@@ -2080,11 +2057,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         targetBudgetSatang: Value(budgetMoney.satang),
                         startDate: Value(startDate),
                         endDate: Value(endDate),
+                        icon: Value(selectedIcon),
                         updatedAt: Value(now),
                       ),
                     );
                   }
 
+                  ref.read(transactionsVersionProvider.notifier).state++;
                   if (ctx.mounted) Navigator.of(ctx).pop();
                   if (mounted) setState(() {});
                 },

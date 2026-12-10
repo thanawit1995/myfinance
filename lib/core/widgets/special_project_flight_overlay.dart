@@ -157,8 +157,8 @@ class _FloatingAirplaneButtonState extends State<FloatingAirplaneButton>
   }
 }
 
-/// Soft sky-blue & fluffy clouds background shown smoothly behind Quick Add
-/// when Special Project Mode is active.
+/// Soft sky-blue & sculpted cumulus clouds background shown smoothly behind
+/// Quick Add when Special Project Mode is active.
 class SkyCloudsBackground extends StatelessWidget {
   final bool isVisible;
 
@@ -182,14 +182,14 @@ class SkyCloudsBackground extends StatelessWidget {
             end: Alignment.bottomCenter,
             colors: isDark
                 ? const [
-                    Color(0xFF0B2545),
-                    Color(0xFF133B66),
-                    Color(0xFF0F2942),
+                    Color(0xFF081B33),
+                    Color(0xFF103259),
+                    Color(0xFF0C2340),
                   ]
                 : const [
-                    Color(0xFFBAE6FD),
-                    Color(0xFFE0F2FE),
-                    Color(0xFFF4FAFF),
+                    Color(0xFF93D5FF),
+                    Color(0xFFCBEAFF),
+                    Color(0xFFEEF8FF),
                   ],
           ),
         ),
@@ -197,6 +197,58 @@ class SkyCloudsBackground extends StatelessWidget {
           painter: _SkyCloudsBackdropPainter(isDark: isDark),
           child: const SizedBox.expand(),
         ),
+      ),
+    );
+  }
+}
+
+/// Decorative white & sky-blue airplane framed by sculpted cumulus clouds
+/// for the Special Project Hero Card on the Home dashboard.
+class SpecialProjectHeroAirplaneIllustration extends StatelessWidget {
+  final bool isDark;
+  final double width;
+  final double height;
+
+  const SpecialProjectHeroAirplaneIllustration({
+    super.key,
+    required this.isDark,
+    this.width = 146,
+    this.height = 136,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _HeroAirplaneCloudTuftsPainter(isDark: isDark),
+            ),
+          ),
+          Positioned(
+            right: width * 0.06,
+            top: height * 0.05,
+            child: Transform.rotate(
+              angle: -0.28,
+              child: CustomPaint(
+                size: Size(width * 0.64, width * 0.64),
+                painter: _CuteAirplanePainter(
+                  wingColor: isDark
+                      ? const Color(0xFF38BDF8)
+                      : const Color(0xFF0EA5E9),
+                  outlineColor: isDark
+                      ? const Color(0xFF7DD3FC)
+                      : const Color(0xFF0284C7),
+                  showShadows: true,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -496,6 +548,197 @@ class _CuteAirplanePainter extends CustomPainter {
       oldDelegate.showShadows != showShadows;
 }
 
+/// Builds a flat-bottomed sculpted cumulus cloud silhouette using continuous
+/// cubic Bézier arcs so clouds look organic and airy rather than stacked circles.
+ui.Path _buildCumulusCloudPath(
+  Rect rect, {
+  bool flipped = false,
+  int variant = 0,
+}) {
+  final w = rect.width;
+  final h = rect.height;
+  final left = rect.left;
+  final top = rect.top;
+  final right = rect.right;
+
+  double xAt(double norm) => flipped ? (right - w * norm) : (left + w * norm);
+  double yAt(double norm) => top + h * norm;
+
+  // Variant shifts peak balance slightly so each cloud looks naturally distinct
+  final peakShift = variant == 1 ? 0.04 : (variant == 2 ? -0.04 : 0.0);
+  final path = ui.Path();
+
+  // Gently flattened, softly rounded cumulus base
+  path.moveTo(xAt(0.11), yAt(0.90));
+  path.cubicTo(
+    xAt(0.32), yAt(0.95),
+    xAt(0.68), yAt(0.95),
+    xAt(0.89), yAt(0.90),
+  );
+
+  // Rightmost soft curl up from base
+  path.cubicTo(
+    xAt(0.985), yAt(0.89),
+    xAt(1.00), yAt(0.68),
+    xAt(0.91), yAt(0.62),
+  );
+
+  // Right shoulder puff
+  path.cubicTo(
+    xAt(0.90), yAt(0.42),
+    xAt(0.75), yAt(0.34),
+    xAt(0.67 + peakShift * 0.4), yAt(0.40),
+  );
+
+  // Main tall asymmetric cumulus peak
+  path.cubicTo(
+    xAt(0.64 + peakShift), yAt(0.10),
+    xAt(0.40 + peakShift), yAt(0.06),
+    xAt(0.34 + peakShift * 0.5), yAt(0.28),
+  );
+
+  // Left secondary puff
+  path.cubicTo(
+    xAt(0.25), yAt(0.22),
+    xAt(0.12), yAt(0.35),
+    xAt(0.14), yAt(0.54),
+  );
+
+  // Leftmost shoulder tapering cleanly into flat base
+  path.cubicTo(
+    xAt(0.02), yAt(0.56),
+    xAt(0.01), yAt(0.86),
+    xAt(0.11), yAt(0.90),
+  );
+
+  path.close();
+  return path;
+}
+
+/// Paints a sculpted cumulus cloud with soft base shadow, vertical gradient,
+/// and subtle sunlit rim highlight.
+void _drawSculptedCumulusCloud(
+  Canvas canvas,
+  Rect rect, {
+  required bool isDark,
+  double opacity = 1.0,
+  bool flipped = false,
+  int variant = 0,
+}) {
+  if (opacity <= 0.01) return;
+  final path = _buildCumulusCloudPath(rect, flipped: flipped, variant: variant);
+
+  // Subtle blurred underside shadow for depth
+  final shadowPath = path.shift(Offset(0, rect.height * 0.09));
+  canvas.drawPath(
+    shadowPath,
+    Paint()
+      ..color = (isDark ? const Color(0xFF041020) : const Color(0xFF7CC6F2))
+          .withValues(alpha: (isDark ? 0.28 : 0.24) * opacity)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, rect.height * 0.14),
+  );
+
+  // Main cumulus gradient body
+  final bodyColors = isDark
+      ? [
+          const Color(0xFFE0F2FE).withValues(alpha: 0.19 * opacity),
+          const Color(0xFFBAE6FD).withValues(alpha: 0.11 * opacity),
+          const Color(0xFF38BDF8).withValues(alpha: 0.03 * opacity),
+        ]
+      : [
+          Colors.white.withValues(alpha: 0.96 * opacity),
+          const Color(0xFFF4FAFF).withValues(alpha: 0.92 * opacity),
+          const Color(0xFFD6EEFF).withValues(alpha: 0.86 * opacity),
+        ];
+
+  canvas.drawPath(
+    path,
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: bodyColors,
+        stops: const [0.0, 0.58, 1.0],
+      ).createShader(rect)
+      ..style = PaintingStyle.fill,
+  );
+
+  // Crisp airy top rim sheen
+  canvas.drawPath(
+    path,
+    Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Colors.white.withValues(alpha: (isDark ? 0.24 : 0.95) * opacity),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.55],
+      ).createShader(rect)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (rect.height * 0.03).clamp(1.0, 2.2),
+  );
+}
+
+class _HeroAirplaneCloudTuftsPainter extends CustomPainter {
+  final bool isDark;
+
+  const _HeroAirplaneCloudTuftsPainter({required this.isDark});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Soft curved flight contrail sweeping up toward the plane tail
+    final trailPath = ui.Path()
+      ..moveTo(w * 0.04, h * 0.72)
+      ..quadraticBezierTo(w * 0.34, h * 0.62, w * 0.52, h * 0.44);
+
+    canvas.drawPath(
+      trailPath,
+      Paint()
+        ..color = (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0EA5E9))
+            .withValues(alpha: isDark ? 0.22 : 0.18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawPath(
+      trailPath,
+      Paint()
+        ..color = Colors.white.withValues(alpha: isDark ? 0.45 : 0.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Sculpted cumulus cloud tufts cradling the lower right behind the progress bar
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(w * 0.12, h * 0.50, w * 0.52, h * 0.28),
+      isDark: isDark,
+      opacity: isDark ? 0.78 : 0.75,
+      flipped: true,
+      variant: 1,
+    );
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(w * 0.34, h * 0.56, w * 0.68, h * 0.36),
+      isDark: isDark,
+      opacity: isDark ? 0.92 : 0.92,
+      flipped: false,
+      variant: 0,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroAirplaneCloudTuftsPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
+}
+
 class _FlightSkyCloudsPainter extends CustomPainter {
   final double progress;
   final bool entering;
@@ -504,23 +747,6 @@ class _FlightSkyCloudsPainter extends CustomPainter {
     required this.progress,
     required this.entering,
   });
-
-  void _drawFluffyCloud(Canvas canvas, Offset center, double radius, double opacity) {
-    final fill = Paint()
-      ..color = Colors.white.withValues(alpha: opacity)
-      ..style = PaintingStyle.fill;
-    final rim = Paint()
-      ..color = const Color(0xFFBAE6FD).withValues(alpha: opacity * 0.65)
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(center + Offset(0, radius * 0.12), radius * 0.72, rim);
-    canvas.drawCircle(center + Offset(-radius * 0.55, radius * 0.18), radius * 0.52, rim);
-    canvas.drawCircle(center + Offset(radius * 0.55, radius * 0.18), radius * 0.52, rim);
-
-    canvas.drawCircle(center, radius * 0.70, fill);
-    canvas.drawCircle(center + Offset(-radius * 0.52, radius * 0.14), radius * 0.50, fill);
-    canvas.drawCircle(center + Offset(radius * 0.52, radius * 0.14), radius * 0.50, fill);
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -533,33 +759,57 @@ class _FlightSkyCloudsPainter extends CustomPainter {
       Paint()..color = const Color(0xFF7DD3FC).withValues(alpha: washAlpha),
     );
 
-    // Puffy white clouds drifting softly around the flight path
-    final cloudOpacity = math.sin(progress * math.pi).clamp(0.0, 1.0) * 0.88;
-    final drift = (progress - 0.5) * (entering ? -40.0 : 40.0);
+    // Sculpted cumulus clouds drifting softly around the flight path
+    final cloudOpacity = math.sin(progress * math.pi).clamp(0.0, 1.0) * 0.90;
+    final drift = (progress - 0.5) * (entering ? -42.0 : 42.0);
 
-    _drawFluffyCloud(
+    _drawSculptedCumulusCloud(
       canvas,
-      Offset(size.width * 0.18 + drift, size.height * 0.26),
-      34,
-      cloudOpacity,
+      Rect.fromCenter(
+        center: Offset(size.width * 0.18 + drift, size.height * 0.26),
+        width: 112,
+        height: 58,
+      ),
+      isDark: false,
+      opacity: cloudOpacity,
+      flipped: false,
+      variant: 0,
     );
-    _drawFluffyCloud(
+    _drawSculptedCumulusCloud(
       canvas,
-      Offset(size.width * 0.80 - drift * 0.8, size.height * 0.34),
-      38,
-      cloudOpacity,
+      Rect.fromCenter(
+        center: Offset(size.width * 0.80 - drift * 0.8, size.height * 0.34),
+        width: 124,
+        height: 64,
+      ),
+      isDark: false,
+      opacity: cloudOpacity,
+      flipped: true,
+      variant: 1,
     );
-    _drawFluffyCloud(
+    _drawSculptedCumulusCloud(
       canvas,
-      Offset(size.width * 0.25 - drift * 0.6, size.height * 0.68),
-      30,
-      cloudOpacity,
+      Rect.fromCenter(
+        center: Offset(size.width * 0.25 - drift * 0.6, size.height * 0.68),
+        width: 102,
+        height: 52,
+      ),
+      isDark: false,
+      opacity: cloudOpacity,
+      flipped: true,
+      variant: 2,
     );
-    _drawFluffyCloud(
+    _drawSculptedCumulusCloud(
       canvas,
-      Offset(size.width * 0.74 + drift, size.height * 0.72),
-      36,
-      cloudOpacity,
+      Rect.fromCenter(
+        center: Offset(size.width * 0.74 + drift, size.height * 0.72),
+        width: 120,
+        height: 60,
+      ),
+      isDark: false,
+      opacity: cloudOpacity,
+      flipped: false,
+      variant: 1,
     );
 
     // Soft white & sky-blue twin contrail path
@@ -602,39 +852,149 @@ class _SkyCloudsBackdropPainter extends CustomPainter {
 
   const _SkyCloudsBackdropPainter({required this.isDark});
 
-  void _paintCloudCluster(Canvas canvas, Offset center, double baseR, Paint mainPaint, Paint accentPaint) {
-    canvas.drawCircle(center + Offset(-baseR * 0.7, baseR * 0.2), baseR * 0.68, accentPaint);
-    canvas.drawCircle(center + Offset(baseR * 0.7, baseR * 0.2), baseR * 0.65, accentPaint);
-    canvas.drawCircle(center, baseR, mainPaint);
-    canvas.drawCircle(center + Offset(-baseR * 0.65, baseR * 0.16), baseR * 0.66, mainPaint);
-    canvas.drawCircle(center + Offset(baseR * 0.65, baseR * 0.16), baseR * 0.63, mainPaint);
+  void _paintStarSpecks(Canvas canvas, Size size) {
+    final starPaint = Paint()..style = PaintingStyle.fill;
+    const specs = [
+      Offset(0.14, 0.09),
+      Offset(0.28, 0.16),
+      Offset(0.46, 0.07),
+      Offset(0.67, 0.13),
+      Offset(0.84, 0.08),
+      Offset(0.75, 0.24),
+      Offset(0.21, 0.29),
+      Offset(0.56, 0.22),
+      Offset(0.91, 0.19),
+    ];
+    for (int i = 0; i < specs.length; i++) {
+      final pos = Offset(size.width * specs[i].dx, size.height * specs[i].dy);
+      final r = i.isEven ? 1.5 : 1.05;
+      starPaint.color = const Color(0xFFE0F2FE).withValues(alpha: i.isEven ? 0.38 : 0.22);
+      canvas.drawCircle(pos, r, starPaint);
+    }
+  }
+
+  void _paintRollingCloudBank(
+    Canvas canvas,
+    Size size, {
+    required double baseTopRatio,
+    required Color topColor,
+    required Color bottomColor,
+    required double amplitude,
+    required double phase,
+  }) {
+    final w = size.width;
+    final h = size.height;
+    final baseY = h - amplitude * baseTopRatio;
+
+    final bankPath = ui.Path()
+      ..moveTo(-20, h + 10)
+      ..lineTo(-20, baseY + amplitude * 0.20)
+      ..cubicTo(
+        w * (0.08 + phase),
+        baseY - amplitude * 0.42,
+        w * (0.20 + phase),
+        baseY - amplitude * 0.48,
+        w * 0.30,
+        baseY - amplitude * 0.08,
+      )
+      ..cubicTo(
+        w * 0.40,
+        baseY - amplitude * 0.56,
+        w * 0.56,
+        baseY - amplitude * 0.52,
+        w * 0.65,
+        baseY - amplitude * 0.10,
+      )
+      ..cubicTo(
+        w * 0.74,
+        baseY - amplitude * 0.46,
+        w * 0.90,
+        baseY - amplitude * 0.42,
+        w + 20,
+        baseY + amplitude * 0.16,
+      )
+      ..lineTo(w + 20, h + 10)
+      ..close();
+
+    canvas.drawPath(
+      bankPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [topColor, bottomColor],
+        ).createShader(Rect.fromLTWH(0, baseY - amplitude * 0.6, w, amplitude * 1.8))
+        ..style = PaintingStyle.fill,
+    );
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final mainCloud = Paint()
-      ..color = isDark
-          ? const Color(0xFFE0F2FE).withValues(alpha: 0.11)
-          : Colors.white.withValues(alpha: 0.85)
-      ..style = PaintingStyle.fill;
-    final softRim = Paint()
-      ..color = isDark
-          ? const Color(0xFF7DD3FC).withValues(alpha: 0.08)
-          : const Color(0xFFBAE6FD).withValues(alpha: 0.55)
-      ..style = PaintingStyle.fill;
+    if (isDark) {
+      _paintStarSpecks(canvas, size);
+    }
 
-    // Top-left & top-right surrounding clouds
-    _paintCloudCluster(canvas, Offset(size.width * 0.08, 28), 38, mainCloud, softRim);
-    _paintCloudCluster(canvas, Offset(size.width * 0.90, 44), 44, mainCloud, softRim);
+    // 1. Sculpted floating cumulus clouds framing top & side edges (center remains clear)
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(-24, 14, size.width * 0.44, 72),
+      isDark: isDark,
+      opacity: 0.92,
+      flipped: false,
+      variant: 0,
+    );
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(size.width * 0.62, 34, size.width * 0.46, 76),
+      isDark: isDark,
+      opacity: 0.88,
+      flipped: true,
+      variant: 1,
+    );
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(-36, size.height * 0.42, 118, 56),
+      isDark: isDark,
+      opacity: 0.68,
+      flipped: false,
+      variant: 2,
+    );
+    _drawSculptedCumulusCloud(
+      canvas,
+      Rect.fromLTWH(size.width - 78, size.height * 0.52, 118, 56),
+      isDark: isDark,
+      opacity: 0.68,
+      flipped: true,
+      variant: 0,
+    );
 
-    // Mid-edge delicate wisps
-    _paintCloudCluster(canvas, Offset(-12, size.height * 0.45), 34, mainCloud, softRim);
-    _paintCloudCluster(canvas, Offset(size.width + 8, size.height * 0.56), 36, mainCloud, softRim);
-
-    // Bottom rolling cloud bank surrounding the lower area
-    _paintCloudCluster(canvas, Offset(size.width * 0.16, size.height - 20), 48, mainCloud, softRim);
-    _paintCloudCluster(canvas, Offset(size.width * 0.52, size.height - 6), 44, mainCloud, softRim);
-    _paintCloudCluster(canvas, Offset(size.width * 0.86, size.height - 22), 50, mainCloud, softRim);
+    // 2. Two-layer rolling cumulus cloud bank along the bottom horizon
+    _paintRollingCloudBank(
+      canvas,
+      size,
+      baseTopRatio: 1.15,
+      amplitude: 86,
+      phase: 0.02,
+      topColor: isDark
+          ? const Color(0xFF7DD3FC).withValues(alpha: 0.09)
+          : const Color(0xFFE0F2FE).withValues(alpha: 0.82),
+      bottomColor: isDark
+          ? const Color(0xFF0C2340).withValues(alpha: 0.05)
+          : const Color(0xFFBAE6FD).withValues(alpha: 0.62),
+    );
+    _paintRollingCloudBank(
+      canvas,
+      size,
+      baseTopRatio: 0.72,
+      amplitude: 68,
+      phase: -0.02,
+      topColor: isDark
+          ? const Color(0xFFE0F2FE).withValues(alpha: 0.14)
+          : Colors.white.withValues(alpha: 0.95),
+      bottomColor: isDark
+          ? const Color(0xFF38BDF8).withValues(alpha: 0.04)
+          : const Color(0xFFE6F4FF).withValues(alpha: 0.92),
+    );
   }
 
   @override

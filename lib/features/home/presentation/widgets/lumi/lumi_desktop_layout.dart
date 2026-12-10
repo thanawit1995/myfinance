@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/database/app_database.dart';
 import '../../../../../core/database/daos/insurance_dao.dart';
+import '../../../../../core/database/daos/projects_dao.dart';
 import '../../../../../core/money/money.dart';
 import '../../../../../core/theme/vault_theme.dart';
+import '../special_project_hero_card.dart';
 import 'budget_hero_card.dart';
 import 'financial_overview_card.dart';
 import 'lumi_tip_card.dart';
@@ -20,6 +22,7 @@ class LumiHomeDataBundle {
   final int? countedBudgetExpenseSatang;
   final int excludedExpenseSatang;
   final String? activeSpecialProjectName;
+  final ProjectStatus? activeSpecialProjectStatus;
   final int portfolioValueSatang;
   final double portfolioReturnPercent;
   final int creditCardCurrentDebtSatang;
@@ -48,6 +51,7 @@ class LumiHomeDataBundle {
     this.countedBudgetExpenseSatang,
     this.excludedExpenseSatang = 0,
     this.activeSpecialProjectName,
+    this.activeSpecialProjectStatus,
     required this.portfolioValueSatang,
     required this.portfolioReturnPercent,
     required this.creditCardCurrentDebtSatang,
@@ -79,6 +83,7 @@ class LumiDesktopLayout extends StatelessWidget {
   final VoidCallback onAddTransaction;
   final VoidCallback? onNavigateToAccruedIncome;
   final VoidCallback? onNavigateToInsurance;
+  final VoidCallback? onNavigateToSpecialProjects;
   final VoidCallback? onTurnOffSpecialProjectMode;
   final void Function(InsurancePolicy policy)? onPayInsurancePremium;
 
@@ -95,6 +100,7 @@ class LumiDesktopLayout extends StatelessWidget {
     required this.onAddTransaction,
     this.onNavigateToAccruedIncome,
     this.onNavigateToInsurance,
+    this.onNavigateToSpecialProjects,
     this.onTurnOffSpecialProjectMode,
     this.onPayInsurancePremium,
   });
@@ -198,6 +204,13 @@ class LumiDesktopLayout extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         heroWithBubble,
+                        if (data.activeSpecialProjectStatus != null) ...[
+                          const SizedBox(height: 12),
+                          SpecialProjectHeroCard(
+                            status: data.activeSpecialProjectStatus!,
+                            onTap: onNavigateToSpecialProjects ?? onNavigateToBudget,
+                          ),
+                        ],
                         if (data.upcomingDuePolicies.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           _buildLumiInsuranceDueAlert(context),
@@ -231,6 +244,13 @@ class LumiDesktopLayout extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   heroWithBubble,
+                  if (data.activeSpecialProjectStatus != null) ...[
+                    const SizedBox(height: 12),
+                    SpecialProjectHeroCard(
+                      status: data.activeSpecialProjectStatus!,
+                      onTap: onNavigateToSpecialProjects ?? onNavigateToBudget,
+                    ),
+                  ],
                   if (data.upcomingDuePolicies.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     _buildLumiInsuranceDueAlert(context),

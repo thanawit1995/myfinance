@@ -12,6 +12,7 @@ import '../../../../core/widgets/vault_add_sheet.dart';
 import '../../summary/presentation/monthly_summary_screen.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/database/daos/insurance_dao.dart';
+import '../../../../core/database/daos/projects_dao.dart';
 import '../../insurance/presentation/insurance_policies_screen.dart';
 import '../../income_tracker/presentation/accrued_income_screen.dart';
 import '../../transactions/presentation/quick_add_screen.dart';
@@ -20,8 +21,10 @@ import '../../auth/sync_status_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/drift.dart' hide Column;
 import '../../budget/data/special_project_mode_provider.dart';
+import '../../budget/presentation/budget_screen.dart';
 import 'widgets/lumi/lumi_desktop_layout.dart';
 import 'widgets/lumi/lumi_mascot_avatar.dart';
+import 'widgets/special_project_hero_card.dart';
 import '../../budget/presentation/widgets/expense_trend_projection_chart.dart';
 
 class VaultHomeScreen extends ConsumerStatefulWidget {
@@ -81,6 +84,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     }
   }
 
+  void _navigateToSpecialProjectsTab() {
+    ref.read(budgetRequestedTabProvider.notifier).state = 1;
+    widget.onNavigateToBudget();
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(transactionsVersionProvider, (prev, next) {
@@ -132,6 +140,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   countedBudgetExpenseSatang: data.countedBudgetExpenseSatang,
                   excludedExpenseSatang: data.excludedExpenseMonthSatang,
                   activeSpecialProjectName: data.activeSpecialProjectName,
+                  activeSpecialProjectStatus: data.activeSpecialProjectStatus,
                   remainingBudgetSatang: data.remainingBudgetSatang,
                   totalBudgetSatang: data.totalBudgetMonthSatang,
                   portfolioValueSatang: data.portfolioValueSatang,
@@ -181,6 +190,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                       MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
                     );
                   },
+                  onNavigateToSpecialProjects: _navigateToSpecialProjectsTab,
                   onTurnOffSpecialProjectMode: () async {
                     await ref.read(specialProjectModeProvider.notifier).disable();
                     await _reloadData();
@@ -214,6 +224,13 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
 
                   // 2. Master Budget — Hero card เดียวของหน้า
                   _buildMasterBudgetCard(context, data, now),
+                  if (data.activeSpecialProjectStatus != null) ...[
+                    const SizedBox(height: 12),
+                    SpecialProjectHeroCard(
+                      status: data.activeSpecialProjectStatus!,
+                      onTap: _navigateToSpecialProjectsTab,
+                    ),
+                  ],
                   const SizedBox(height: 18),
                   ExpenseTrendProjectionCard(
                     dailyExpenses: data.dailyExpenses,
@@ -2108,16 +2125,17 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
 
     // Special Project Mode active check (persistent across restarts)
     String? activeSpecialProjectName;
+    ProjectStatus? activeSpecialProjectStatus;
     try {
-      final activeProjects = await ref.read(projectsDaoProvider).getActiveProjects();
+      final projectsDao = ref.read(projectsDaoProvider);
+      final activeProjects = await projectsDao.getActiveProjects();
       final spNotifier = ref.read(specialProjectModeProvider.notifier);
       await spNotifier.validateAgainstActiveProjects(activeProjects);
       final spState = ref.read(specialProjectModeProvider);
       if (spState.isEnabled && spState.activeProjectId != null) {
-        activeSpecialProjectName = activeProjects
-            .where((p) => p.id == spState.activeProjectId)
-            .firstOrNull
-            ?.name;
+        activeSpecialProjectStatus =
+            await projectsDao.getProjectStatus(spState.activeProjectId!);
+        activeSpecialProjectName = activeSpecialProjectStatus?.project.name;
       }
     } catch (_) {}
 
@@ -2250,6 +2268,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
       countedBudgetExpenseSatang: countedBudgetExpense,
       excludedExpenseMonthSatang: excludedExpenseMonth,
       activeSpecialProjectName: activeSpecialProjectName,
+      activeSpecialProjectStatus: activeSpecialProjectStatus,
       remainingBudgetSatang: remainingBudget,
       portfolioValueSatang: portValue,
       portfolioReturnPercent: portReturnPercent,
@@ -2290,6 +2309,7 @@ class _VaultHomeData {
   final int countedBudgetExpenseSatang;
   final int excludedExpenseMonthSatang;
   final String? activeSpecialProjectName;
+  final ProjectStatus? activeSpecialProjectStatus;
   final int remainingBudgetSatang;
   final int portfolioValueSatang;
   final double portfolioReturnPercent;
@@ -2319,6 +2339,7 @@ class _VaultHomeData {
     this.countedBudgetExpenseSatang = 0,
     this.excludedExpenseMonthSatang = 0,
     this.activeSpecialProjectName,
+    this.activeSpecialProjectStatus,
     required this.remainingBudgetSatang,
     required this.portfolioValueSatang,
     required this.portfolioReturnPercent,

@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../database/app_database.dart';
-import '../database/database_provider.dart';
 import '../theme/vault_theme.dart';
 import '../../l10n/app_localizations.dart';
-import '../../features/budget/data/special_project_mode_provider.dart';
 import '../../features/transactions/presentation/quick_add_screen.dart';
 import '../../features/investments/presentation/buy_sell_trade_dialog.dart';
 
 /// Vault Add Bottom Sheet
-/// Minimal, quiet luxury modal sheet with 4 options + active Special Project Mode banner
+/// Minimal, quiet luxury modal sheet with 4 transaction/trade options.
 class VaultAddSheet extends ConsumerWidget {
   final VoidCallback? onNavigateToTransactions;
 
@@ -33,8 +30,6 @@ class VaultAddSheet extends ConsumerWidget {
     final borderCol = VaultTheme.border(context);
     final primaryTxt = VaultTheme.primaryText(context);
     final accentCol = VaultTheme.accent(context);
-    final spState = ref.watch(specialProjectModeProvider);
-    final isDark = VaultTheme.isDark(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
 
     return SafeArea(
@@ -67,61 +62,6 @@ class VaultAddSheet extends ConsumerWidget {
               ),
               textAlign: TextAlign.center,
             ),
-            if (spState.isEnabled && spState.activeProjectId != null) ...[
-              const SizedBox(height: 12),
-              FutureBuilder<Project?>(
-                future: ref.read(projectsDaoProvider).getProjectById(spState.activeProjectId!),
-                builder: (ctx, snap) {
-                  final project = snap.data;
-                  if (project == null) return const SizedBox.shrink();
-                  final modeBg = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
-                  final modeAccent = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-                  return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: modeBg,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
-                        width: 0.9,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.folder_special_rounded, size: 18, color: modeAccent),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${l10n?.specialProjectModeTitle ?? (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode')}: ${project.name}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: primaryTxt,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: modeAccent,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: const Size(0, 28),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed: () => ref.read(specialProjectModeProvider.notifier).disable(),
-                          child: Text(
-                            l10n?.specialProjectModeOffAction ?? (isThai ? 'ปิดโหมด' : 'Turn Off'),
-                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ],
             const SizedBox(height: 16),
             Divider(color: borderCol, height: 1),
             const SizedBox(height: 8),

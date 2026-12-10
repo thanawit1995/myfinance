@@ -14,6 +14,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../budget/data/special_project_mode_provider.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../core/widgets/project_icon_helper.dart';
 import '../../../../core/widgets/special_project_flight_overlay.dart';
 import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
@@ -872,7 +873,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                     leading: Icon(
-                      selected ? Icons.flight_takeoff_rounded : Icons.folder_special_outlined,
+                      ProjectIconHelper.getIcon(p.icon),
                       color: selected ? projectAccent : VaultTheme.secondaryText(ctx),
                     ),
                     title: Text(
@@ -1097,7 +1098,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.max,
                           children: [
-                            Icon(Icons.flight_rounded, size: 13, color: projectAccent),
+                            Icon(
+                              ProjectIconHelper.getIcon(activeModeProject.icon),
+                              size: 13.5,
+                              color: projectAccent,
+                            ),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(

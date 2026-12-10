@@ -6,14 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:myfinance/core/database/app_database.dart';
 import 'package:myfinance/core/database/connection/connection.dart';
+import 'package:myfinance/core/database/daos/projects_dao.dart';
 import 'package:myfinance/core/database/database_provider.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
+import 'package:myfinance/core/widgets/vault_add_sheet.dart';
 import 'package:myfinance/features/budget/data/special_project_mode_provider.dart';
 import 'package:myfinance/features/budget/presentation/budget_screen.dart';
 import 'package:myfinance/features/categories/presentation/category_form_dialog.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/budget_hero_card.dart';
 import 'package:myfinance/features/home/presentation/widgets/lumi/lumi_desktop_layout.dart';
+import 'package:myfinance/features/home/presentation/widgets/special_project_hero_card.dart';
 import 'package:myfinance/features/transactions/presentation/quick_add_screen.dart';
 import 'package:myfinance/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -118,6 +121,7 @@ void main() {
         targetBudgetSatang: 2000000,
         startDate: DateTime(now.year, now.month, 1),
         endDate: DateTime(now.year, now.month, 28),
+        icon: const Value('flight'),
         createdAt: now,
         updatedAt: now,
       ),
@@ -126,7 +130,7 @@ void main() {
     return db;
   }
 
-  group('Home Hero & LumiDesktopLayout Excluded Summary & Project Banner', () {
+  group('Home Hero & LumiDesktopLayout Excluded Summary & Special Project Hero Card', () {
     final themes = <String, ThemeData>{
       'VAULT Light': VaultTheme.lightTheme,
       'VAULT Dark': VaultTheme.darkTheme,
@@ -137,13 +141,34 @@ void main() {
     for (final entry in themes.entries) {
       for (final size in const [Size(390, 844), Size(1280, 900)]) {
         testWidgets(
-          'BudgetHeroCard & LumiDesktopLayout render excluded summary and project banner (${entry.key}, ${size.width.toInt()}x${size.height.toInt()})',
+          'BudgetHeroCard & SpecialProjectHeroCard render cleanly (${entry.key}, ${size.width.toInt()}x${size.height.toInt()})',
           (tester) async {
             tester.view.physicalSize = size;
             tester.view.devicePixelRatio = 1.0;
             addTearDown(tester.view.resetPhysicalSize);
 
-            const bundle = LumiHomeDataBundle(
+            final now = DateTime.now();
+            final projectStatus = ProjectStatus(
+              project: Project(
+                id: 'proj-trip',
+                name: 'ทริปเชียงใหม่',
+                targetBudgetSatang: 2000000,
+                startDate: DateTime(now.year, now.month, 1),
+                endDate: DateTime(now.year, now.month, 28),
+                icon: 'beach_access',
+                isActive: true,
+                createdAt: now,
+                updatedAt: now,
+                syncVersion: 1,
+              ),
+              spentSatang: 500000,
+              remainingSatang: 1500000,
+              percentUsed: 0.25,
+              daysLeft: 12,
+              transactions: const [],
+            );
+
+            final activeBundle = LumiHomeDataBundle(
               netWorthSatang: 50000000,
               momChangePercent: 3.2,
               cashFlowMonthSatang: 1000000,
@@ -152,13 +177,14 @@ void main() {
               countedBudgetExpenseSatang: 500000,
               excludedExpenseSatang: 2500000,
               activeSpecialProjectName: 'ทริปเชียงใหม่',
+              activeSpecialProjectStatus: projectStatus,
               remainingBudgetSatang: 500000,
               totalBudgetSatang: 1000000,
               portfolioValueSatang: 10000000,
               portfolioReturnPercent: 5.0,
               creditCardCurrentDebtSatang: 0,
               creditCardNextCloseText: 'ไม่มีหนี้ค้างชำระ',
-              recentTransactions: [],
+              recentTransactions: const [],
               attentionMessage: 'ใช้เงินได้วันละ ฿500',
               attentionIsWarning: false,
             );
@@ -167,7 +193,7 @@ void main() {
               wrapWithTheme(
                 Scaffold(
                   body: LumiDesktopLayout(
-                    data: bundle,
+                    data: activeBundle,
                     headerWidget: const Text('Header'),
                     onNavigateToBudget: () {},
                     onNavigateToMoney: () {},
@@ -184,8 +210,55 @@ void main() {
             await tester.pumpAndSettle();
 
             expect(find.byType(BudgetHeroCard), findsOneWidget);
+            expect(find.byType(SpecialProjectHeroCard), findsOneWidget);
+            expect(find.byKey(const Key('home_special_project_hero_card')), findsOneWidget);
+            expect(find.text('ทริปเชียงใหม่'), findsOneWidget);
+            expect(find.text('฿15,000.00'), findsOneWidget);
             expect(find.textContaining('ไม่รวมรายการคงที่/โครงการ'), findsOneWidget);
             expect(find.text('กำลังอยู่ในโหมดโครงการพิเศษ'), findsNothing);
+            expect(tester.takeException(), isNull);
+
+            // When Special Project Mode is off (status == null), hero card is hidden
+            const inactiveBundle = LumiHomeDataBundle(
+              netWorthSatang: 50000000,
+              momChangePercent: 3.2,
+              cashFlowMonthSatang: 1000000,
+              totalIncomeSatang: 4000000,
+              totalExpenseSatang: 3000000,
+              countedBudgetExpenseSatang: 500000,
+              excludedExpenseSatang: 2500000,
+              activeSpecialProjectName: null,
+              activeSpecialProjectStatus: null,
+              remainingBudgetSatang: 500000,
+              totalBudgetSatang: 1000000,
+              portfolioValueSatang: 10000000,
+              portfolioReturnPercent: 5.0,
+              creditCardCurrentDebtSatang: 0,
+              creditCardNextCloseText: 'ไม่มีหนี้ค้างชำระ',
+              recentTransactions: [],
+              attentionMessage: 'ใช้เงินได้วันละ ฿500',
+              attentionIsWarning: false,
+            );
+            await tester.pumpWidget(
+              wrapWithTheme(
+                Scaffold(
+                  body: LumiDesktopLayout(
+                    data: inactiveBundle,
+                    headerWidget: const Text('Header'),
+                    onNavigateToBudget: () {},
+                    onNavigateToMoney: () {},
+                    onNavigateToInvest: () {},
+                    onNavigateToCreditCards: () {},
+                    onNavigateToPlan: () {},
+                    onViewMonthlySummary: () {},
+                    onAddTransaction: () {},
+                  ),
+                ),
+                theme: entry.value,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byKey(const Key('home_special_project_hero_card')), findsNothing);
             expect(tester.takeException(), isNull);
           },
         );
@@ -193,10 +266,13 @@ void main() {
     }
   });
 
-  group('BudgetScreen Exclusion & Special Project Mode Switch UI', () {
-    testWidgets('Shows unbudgeted & excluded sections, toggles exclusion modal, and toggles Special Project Mode',
+  group('BudgetScreen Special Projects Tab, Icon Customization & VaultAddSheet', () {
+    testWidgets('Removes mode toggles from BudgetScreen & VaultAddSheet and persists chosen project icon',
         (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        SpecialProjectModeNotifier.keyEnabled: true,
+        SpecialProjectModeNotifier.keyProjectId: 'proj-trip',
+      });
       final db = await createTestDbWithData();
       final spNotifier = SpecialProjectModeNotifier();
       await spNotifier.ensureLoaded();
@@ -228,17 +304,45 @@ void main() {
       await tester.tap(find.text('ยกเลิก'));
       await tester.pumpAndSettle();
 
-      // Switch to Special Projects Tab and toggle Special Project Mode ON
+      // Switch to Special Projects Tab -> verify mode switch card & badges are removed
       await tester.tap(find.text('โครงการพิเศษ'));
       await tester.pumpAndSettle();
 
-      expect(find.text('โหมดโครงการพิเศษ'), findsOneWidget);
-      await tester.tap(find.byType(Switch).first);
+      expect(find.text('โหมดโครงการพิเศษ'), findsNothing);
+      expect(find.text('ใช้งานโหมดนี้อยู่'), findsNothing);
+      expect(find.text('ทริปเชียงใหม่'), findsOneWidget);
+
+      // Expand project tile -> verify inline 'เปิดโหมด' / 'ปิดโหมด' toggle is absent
+      await tester.tap(find.text('ทริปเชียงใหม่'));
+      await tester.pumpAndSettle();
+      expect(find.text('เปิดโหมด'), findsNothing);
+      expect(find.text('ปิดโหมด'), findsNothing);
+
+      // Edit project -> select a custom icon (beach_access) and save
+      await tester.tap(find.byTooltip('แก้ไขโครงการ'));
+      await tester.pumpAndSettle();
+      expect(find.text('ไอคอนโครงการ'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('project_icon_option_beach_access')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('บันทึก'));
       await tester.pumpAndSettle();
 
-      expect(spNotifier.state.isEnabled, isTrue);
-      expect(spNotifier.state.activeProjectId, equals('proj-trip'));
-      expect(find.text('ใช้งานโหมดนี้อยู่'), findsOneWidget);
+      final updated = await db.projectsDao.getProjectById('proj-trip');
+      expect(updated?.icon, 'beach_access');
+
+      // VaultAddSheet should NOT display Special Project Mode banner / turn-off button even when enabled
+      await tester.pumpWidget(
+        wrapWithTheme(
+          const Scaffold(body: VaultAddSheet()),
+          theme: VaultTheme.lightTheme,
+          db: db,
+          spNotifier: spNotifier,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('ปิดโหมด'), findsNothing);
+      expect(find.textContaining('โหมดโครงการพิเศษ'), findsNothing);
+      expect(tester.takeException(), isNull);
 
       await db.close();
     });

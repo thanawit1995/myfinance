@@ -34,6 +34,9 @@ class Transactions extends Table {
   IntColumn get expectedAmountSatang => integer().nullable()(); // ยอดประมาณการ/Budget ใน Notion
   TextColumn get note => text().nullable()();
   BoolColumn get isCleared => boolean().withDefault(const Constant(true))();
+  // Link to the recurring rule + occurrence that produced this row (e.g. '2026-11', '2026-11-08')
+  TextColumn get recurringRuleId => text().nullable()();
+  TextColumn get occurrenceKey => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

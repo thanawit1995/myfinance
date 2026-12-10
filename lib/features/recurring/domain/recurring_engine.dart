@@ -143,6 +143,34 @@ class RecurringEngine {
     }
   }
 
+  /// Maximum number of days in the past a missed occurrence may still be auto-created.
+  static const int maxBackfillDays = 3;
+
+  /// Stable identifier of one occurrence of a rule (local calendar):
+  /// monthly -> 'yyyy-MM', yearly -> 'yyyy', daily/weekly -> 'yyyy-MM-dd'.
+  static String occurrenceKeyFor(String frequency, DateTime date) {
+    final d = date.toLocal();
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    switch (frequency.toLowerCase()) {
+      case 'monthly':
+        return '$y-$m';
+      case 'yearly':
+        return y;
+      default:
+        return '$y-$m-$day';
+    }
+  }
+
+  /// True when [dueDate] is older than [maxBackfillDays] before today (should be skipped, not created).
+  static bool isTooOldToBackfill(DateTime dueDate, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final cutoff = today.subtract(const Duration(days: maxBackfillDays));
+    final due = dueDate.toLocal();
+    return DateTime(due.year, due.month, due.day).isBefore(cutoff);
+  }
+
   /// Checks if two dates fall on the same calendar day in the device's local timezone.
   static bool isSameLocalDate(DateTime a, DateTime b) {
     final aLocal = a.toLocal();

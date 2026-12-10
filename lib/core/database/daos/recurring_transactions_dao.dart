@@ -111,6 +111,16 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
     required RecurringRule rule,
     required DateTime targetDate,
   }) async {
+    // 1. Authoritative check: a row linked to this exact rule + occurrence (even if soft-deleted,
+    //    moved to another date, renamed or re-amounted) means this occurrence is done.
+    final key = RecurringEngine.occurrenceKeyFor(rule.frequency, targetDate);
+    final linked = await (select(transactions)
+          ..where((t) => t.recurringRuleId.equals(rule.id) & t.occurrenceKey.equals(key))
+          ..limit(1))
+        .get();
+    if (linked.isNotEmpty) return true;
+
+    // 2. Legacy fallback for rows created before the link columns existed.
     final localTarget = targetDate.toLocal();
     final DateTime rangeStart;
     final DateTime rangeEnd;
@@ -152,12 +162,68 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
     });
   }
 
+  /// Fills recurring_rule_id/occurrence_key for legacy recurring rows, ONLY when the match is
+  /// unambiguous (exactly one rule fits and exactly one row exists for that rule+occurrence).
+  /// Does not touch updated_at or any other column.
+  Future<int> backfillRecurringLinks() async {
+    final unlinked = await (select(transactions)
+          ..where((t) =>
+              t.deletedAt.isNull() &
+              t.recurringRuleId.isNull() &
+              (t.tag.contains('recurring_auto') |
+                  t.tag.contains('recurring_manual_confirmed') |
+                  t.tag.contains('recurring_early_posted'))))
+        .get();
+    if (unlinked.isEmpty) return 0;
+
+    final rules = await getAllRules();
+    final candidates = <String, List<({Transaction tx, RecurringRule rule})>>{};
+
+    for (final tx in unlinked) {
+      final note = (tx.note ?? '').trim().toLowerCase();
+      final matches = rules.where((r) {
+        if (r.transactionType != tx.transactionType) return false;
+        if (r.amountSatang != tx.amountOriginalSatang && r.amountSatang != (tx.expectedAmountSatang ?? -1)) {
+          return false;
+        }
+        if (!(r.sourceAccountId == tx.sourceAccountId || tx.sourceAccountId == null)) return false;
+        final title = r.title.trim().toLowerCase();
+        final rNote = (r.note ?? '').trim().toLowerCase();
+        return note.isNotEmpty &&
+            (note.contains(title) || title.contains(note) || (rNote.isNotEmpty && (note.contains(rNote) || rNote.contains(note))));
+      }).toList();
+      if (matches.length != 1) continue;
+
+      final rule = matches.first;
+      final key = RecurringEngine.occurrenceKeyFor(rule.frequency, tx.transactionDate);
+      candidates.putIfAbsent('${rule.id}|$key', () => []).add((tx: tx, rule: rule));
+    }
+
+    int linked = 0;
+    for (final entry in candidates.entries) {
+      if (entry.value.length != 1) continue;
+      final c = entry.value.first;
+      final key = entry.key.split('|').last;
+      await (update(transactions)..where((t) => t.id.equals(c.tx.id))).write(
+        TransactionsCompanion(
+          recurringRuleId: Value(c.rule.id),
+          occurrenceKey: Value(key),
+        ),
+      );
+      linked++;
+    }
+    return linked;
+  }
+
   /// Processes all due active rules.
   /// If [autoPost] is true: automatically records the transaction.
   /// If [autoPost] is false: leaves pending or records when user confirms.
   /// Idempotency guaranteed: never posts more than once for the same local calendar date.
   Future<int> processDueRules({DateTime? nowOverride}) async {
     final now = nowOverride ?? DateTime.now();
+    try {
+      await backfillRecurringLinks();
+    } catch (_) {}
     try {
       await repairErroneousAutoPostsAndAlignDates(nowOverride: now);
     } catch (_) {}
@@ -183,6 +249,12 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
         final hasAlreadyPosted = await isOccurrenceAlreadyPosted(rule: rule, targetDate: dueDate);
 
         if (hasAlreadyPosted) {
+          lastPosted = dueDate;
+          continue;
+        }
+
+        // Never create missed occurrences older than the backfill window; just move on.
+        if (RecurringEngine.isTooOldToBackfill(dueDate, now)) {
           lastPosted = dueDate;
           continue;
         }
@@ -246,6 +318,8 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
             tag: Value(workPeriod != null && workPeriod.trim().isNotEmpty
                 ? 'recurring_auto, ${TransactionsDao.formatPeriodToTag(workPeriod)}'
                 : 'recurring_auto'),
+            recurringRuleId: Value(rule.id),
+            occurrenceKey: Value(RecurringEngine.occurrenceKeyFor(rule.frequency, dueDate)),
             createdAt: now,
             updatedAt: now,
           ),
@@ -722,6 +796,8 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
           taxCategory: Value(taxCat),
           note: Value(cleanNote),
           tag: const Value('recurring_manual_confirmed'),
+          recurringRuleId: Value(rule.id),
+          occurrenceKey: Value(RecurringEngine.occurrenceKeyFor(rule.frequency, dueDate)),
           createdAt: now,
           updatedAt: now,
         ),
@@ -817,6 +893,8 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
         taxCategory: Value(taxCat),
         note: Value(cleanNote),
         tag: const Value('recurring_early_posted'),
+        recurringRuleId: Value(rule.id),
+        occurrenceKey: Value(RecurringEngine.occurrenceKeyFor(rule.frequency, scheduledDueDate)),
         createdAt: now,
         updatedAt: now,
       ),

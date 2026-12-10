@@ -559,7 +559,7 @@ class SyncService extends StateNotifier<SyncState> {
               .get();
           if (restoredTxs.isNotEmpty) {
             final payload = restoredTxs.map((tx) => _txToJson(tx, userId)).toList();
-            await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+            await _upsertTransactionsPayload(payload);
           }
           await _syncRecurring(userId, null, pushOnly: true);
         } catch (_) {}
@@ -658,7 +658,7 @@ class SyncService extends StateNotifier<SyncState> {
               .get();
           if (restoredTxs.isNotEmpty) {
             final payload = restoredTxs.map((tx) => _txToJson(tx, _auth.currentUser!.id)).toList();
-            await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+            await _upsertTransactionsPayload(payload);
           }
           await _syncRecurring(_auth.currentUser!.id, null, pushOnly: true);
         } catch (_) {}
@@ -811,7 +811,7 @@ class SyncService extends StateNotifier<SyncState> {
       for (var i = 0; i < localTx.length; i += chunkSize) {
         final chunk = localTx.sublist(i, math.min(i + chunkSize, localTx.length));
         final payload = chunk.map((tx) => _txToJson(tx, userId)).toList();
-        await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+        await _upsertTransactionsPayload(payload);
       }
       await _syncAssetPrices(userId, null, pushOnly: true, missingCloudTables: missingTables);
 
@@ -1383,7 +1383,7 @@ class SyncService extends StateNotifier<SyncState> {
             .get();
         if (restoredTxs.isNotEmpty) {
           final payload = restoredTxs.map((tx) => _txToJson(tx, userId)).toList();
-          await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+          await _upsertTransactionsPayload(payload);
         }
         await _syncRecurring(userId, null, pushOnly: true);
       } catch (_) {}
@@ -2811,7 +2811,7 @@ class SyncService extends StateNotifier<SyncState> {
         for (var i = 0; i < localRows.length; i += chunkSize) {
           final chunk = localRows.sublist(i, math.min(i + chunkSize, localRows.length));
           final payload = chunk.map((tx) => _txToJson(tx, userId)).toList();
-          await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+          await _upsertTransactionsPayload(payload);
         }
       }
     }
@@ -2834,10 +2834,25 @@ class SyncService extends StateNotifier<SyncState> {
       final validBatchRows = await _db.select(_db.importBatches).get();
       final validBatchIds = validBatchRows.map((b) => b.id).toSet();
 
+      final pageIds = page.map((r) => (r as Map<String, dynamic>)['id'] as String).toList();
+      final localUpdatedAt = <String, DateTime>{};
+      for (var i = 0; i < pageIds.length; i += 500) {
+        final ids = pageIds.sublist(i, math.min(i + 500, pageIds.length));
+        final localRows = await (_db.select(_db.transactions)..where((t) => t.id.isIn(ids))).get();
+        for (final r in localRows) {
+          localUpdatedAt[r.id] = r.updatedAt;
+        }
+      }
+
       pulled += page.length;
       await _db.batch((batch) {
         for (final row in page) {
           final map = row as Map<String, dynamic>;
+          // Never overwrite a local row that is newer than (or as new as) the cloud copy
+          final localTs = localUpdatedAt[map['id'] as String];
+          if (localTs != null && !DateTime.parse(map['updated_at'] as String).toLocal().isAfter(localTs)) {
+            continue;
+          }
           final batchId = map['import_batch_id'] as String?;
           final sanitizedMap = (batchId != null && !validBatchIds.contains(batchId))
               ? {...map, 'import_batch_id': null}
@@ -2854,6 +2869,27 @@ class SyncService extends StateNotifier<SyncState> {
       offset += pageSize;
     }
     return pulled;
+  }
+
+  /// Upserts transactions; if the cloud schema has not yet received the
+  /// recurring-link columns (phase_4_recurring_link.sql), retries without them.
+  Future<void> _upsertTransactionsPayload(List<Map<String, dynamic>> payload) async {
+    try {
+      await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+    } catch (e) {
+      final s = e.toString();
+      if (s.contains('recurring_rule_id') || s.contains('occurrence_key') || s.contains('PGRST204')) {
+        final stripped = payload.map((row) {
+          final copy = Map<String, dynamic>.from(row);
+          copy.remove('recurring_rule_id');
+          copy.remove('occurrence_key');
+          return copy;
+        }).toList();
+        await _supabase.from('transactions').upsert(stripped, onConflict: 'id');
+      } else {
+        rethrow;
+      }
+    }
   }
 
   Map<String, dynamic> _txToJson(Transaction tx, String userId) => {
@@ -2878,6 +2914,8 @@ class SyncService extends StateNotifier<SyncState> {
         'expected_amount_satang': tx.expectedAmountSatang,
         'note': tx.note,
         'is_cleared': tx.isCleared,
+        'recurring_rule_id': tx.recurringRuleId,
+        'occurrence_key': tx.occurrenceKey,
         'sync_version': tx.syncVersion,
         'created_at': tx.createdAt.toUtc().toIso8601String(),
         'updated_at': tx.updatedAt.toUtc().toIso8601String(),
@@ -2909,6 +2947,8 @@ class SyncService extends StateNotifier<SyncState> {
       expectedAmountSatang: Value((row['expected_amount_satang'] as num?)?.toInt()),
       note: Value(row['note'] as String?),
       isCleared: Value(row['is_cleared'] as bool? ?? true),
+      recurringRuleId: Value(row['recurring_rule_id'] as String?),
+      occurrenceKey: Value(row['occurrence_key'] as String?),
       syncVersion: Value(cloudVersion),
       createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
       updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),

@@ -3851,6 +3851,28 @@ class $TransactionsTable extends Transactions
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _recurringRuleIdMeta = const VerificationMeta(
+    'recurringRuleId',
+  );
+  @override
+  late final GeneratedColumn<String> recurringRuleId = GeneratedColumn<String>(
+    'recurring_rule_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _occurrenceKeyMeta = const VerificationMeta(
+    'occurrenceKey',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceKey = GeneratedColumn<String>(
+    'occurrence_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3918,6 +3940,8 @@ class $TransactionsTable extends Transactions
     expectedAmountSatang,
     note,
     isCleared,
+    recurringRuleId,
+    occurrenceKey,
     createdAt,
     updatedAt,
     deletedAt,
@@ -4100,6 +4124,24 @@ class $TransactionsTable extends Transactions
         isCleared.isAcceptableOrUnknown(data['is_cleared']!, _isClearedMeta),
       );
     }
+    if (data.containsKey('recurring_rule_id')) {
+      context.handle(
+        _recurringRuleIdMeta,
+        recurringRuleId.isAcceptableOrUnknown(
+          data['recurring_rule_id']!,
+          _recurringRuleIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('occurrence_key')) {
+      context.handle(
+        _occurrenceKeyMeta,
+        occurrenceKey.isAcceptableOrUnknown(
+          data['occurrence_key']!,
+          _occurrenceKeyMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -4220,6 +4262,14 @@ class $TransactionsTable extends Transactions
         DriftSqlType.bool,
         data['${effectivePrefix}is_cleared'],
       )!,
+      recurringRuleId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurring_rule_id'],
+      ),
+      occurrenceKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_key'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -4266,6 +4316,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final int? expectedAmountSatang;
   final String? note;
   final bool isCleared;
+  final String? recurringRuleId;
+  final String? occurrenceKey;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -4291,6 +4343,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     this.expectedAmountSatang,
     this.note,
     required this.isCleared,
+    this.recurringRuleId,
+    this.occurrenceKey,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -4339,6 +4393,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       map['note'] = Variable<String>(note);
     }
     map['is_cleared'] = Variable<bool>(isCleared);
+    if (!nullToAbsent || recurringRuleId != null) {
+      map['recurring_rule_id'] = Variable<String>(recurringRuleId);
+    }
+    if (!nullToAbsent || occurrenceKey != null) {
+      map['occurrence_key'] = Variable<String>(occurrenceKey);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -4386,6 +4446,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           : Value(expectedAmountSatang),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       isCleared: Value(isCleared),
+      recurringRuleId: recurringRuleId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurringRuleId),
+      occurrenceKey: occurrenceKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(occurrenceKey),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -4429,6 +4495,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       ),
       note: serializer.fromJson<String?>(json['note']),
       isCleared: serializer.fromJson<bool>(json['isCleared']),
+      recurringRuleId: serializer.fromJson<String?>(json['recurringRuleId']),
+      occurrenceKey: serializer.fromJson<String?>(json['occurrenceKey']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -4459,6 +4527,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'expectedAmountSatang': serializer.toJson<int?>(expectedAmountSatang),
       'note': serializer.toJson<String?>(note),
       'isCleared': serializer.toJson<bool>(isCleared),
+      'recurringRuleId': serializer.toJson<String?>(recurringRuleId),
+      'occurrenceKey': serializer.toJson<String?>(occurrenceKey),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -4487,6 +4557,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     Value<int?> expectedAmountSatang = const Value.absent(),
     Value<String?> note = const Value.absent(),
     bool? isCleared,
+    Value<String?> recurringRuleId = const Value.absent(),
+    Value<String?> occurrenceKey = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -4520,6 +4592,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         : this.expectedAmountSatang,
     note: note.present ? note.value : this.note,
     isCleared: isCleared ?? this.isCleared,
+    recurringRuleId: recurringRuleId.present
+        ? recurringRuleId.value
+        : this.recurringRuleId,
+    occurrenceKey: occurrenceKey.present
+        ? occurrenceKey.value
+        : this.occurrenceKey,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -4575,6 +4653,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           : this.expectedAmountSatang,
       note: data.note.present ? data.note.value : this.note,
       isCleared: data.isCleared.present ? data.isCleared.value : this.isCleared,
+      recurringRuleId: data.recurringRuleId.present
+          ? data.recurringRuleId.value
+          : this.recurringRuleId,
+      occurrenceKey: data.occurrenceKey.present
+          ? data.occurrenceKey.value
+          : this.occurrenceKey,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -4607,6 +4691,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('expectedAmountSatang: $expectedAmountSatang, ')
           ..write('note: $note, ')
           ..write('isCleared: $isCleared, ')
+          ..write('recurringRuleId: $recurringRuleId, ')
+          ..write('occurrenceKey: $occurrenceKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -4637,6 +4723,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     expectedAmountSatang,
     note,
     isCleared,
+    recurringRuleId,
+    occurrenceKey,
     createdAt,
     updatedAt,
     deletedAt,
@@ -4666,6 +4754,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.expectedAmountSatang == this.expectedAmountSatang &&
           other.note == this.note &&
           other.isCleared == this.isCleared &&
+          other.recurringRuleId == this.recurringRuleId &&
+          other.occurrenceKey == this.occurrenceKey &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt &&
@@ -4693,6 +4783,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<int?> expectedAmountSatang;
   final Value<String?> note;
   final Value<bool> isCleared;
+  final Value<String?> recurringRuleId;
+  final Value<String?> occurrenceKey;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
@@ -4719,6 +4811,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.expectedAmountSatang = const Value.absent(),
     this.note = const Value.absent(),
     this.isCleared = const Value.absent(),
+    this.recurringRuleId = const Value.absent(),
+    this.occurrenceKey = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -4746,6 +4840,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.expectedAmountSatang = const Value.absent(),
     this.note = const Value.absent(),
     this.isCleared = const Value.absent(),
+    this.recurringRuleId = const Value.absent(),
+    this.occurrenceKey = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
@@ -4780,6 +4876,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? expectedAmountSatang,
     Expression<String>? note,
     Expression<bool>? isCleared,
+    Expression<String>? recurringRuleId,
+    Expression<String>? occurrenceKey,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
@@ -4811,6 +4909,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
         'expected_amount_satang': expectedAmountSatang,
       if (note != null) 'note': note,
       if (isCleared != null) 'is_cleared': isCleared,
+      if (recurringRuleId != null) 'recurring_rule_id': recurringRuleId,
+      if (occurrenceKey != null) 'occurrence_key': occurrenceKey,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -4840,6 +4940,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<int?>? expectedAmountSatang,
     Value<String?>? note,
     Value<bool>? isCleared,
+    Value<String?>? recurringRuleId,
+    Value<String?>? occurrenceKey,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
@@ -4867,6 +4969,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       expectedAmountSatang: expectedAmountSatang ?? this.expectedAmountSatang,
       note: note ?? this.note,
       isCleared: isCleared ?? this.isCleared,
+      recurringRuleId: recurringRuleId ?? this.recurringRuleId,
+      occurrenceKey: occurrenceKey ?? this.occurrenceKey,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -4940,6 +5044,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (isCleared.present) {
       map['is_cleared'] = Variable<bool>(isCleared.value);
     }
+    if (recurringRuleId.present) {
+      map['recurring_rule_id'] = Variable<String>(recurringRuleId.value);
+    }
+    if (occurrenceKey.present) {
+      map['occurrence_key'] = Variable<String>(occurrenceKey.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -4981,6 +5091,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('expectedAmountSatang: $expectedAmountSatang, ')
           ..write('note: $note, ')
           ..write('isCleared: $isCleared, ')
+          ..write('recurringRuleId: $recurringRuleId, ')
+          ..write('occurrenceKey: $occurrenceKey, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -22364,6 +22476,8 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<int?> expectedAmountSatang,
       Value<String?> note,
       Value<bool> isCleared,
+      Value<String?> recurringRuleId,
+      Value<String?> occurrenceKey,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<DateTime?> deletedAt,
@@ -22392,6 +22506,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<int?> expectedAmountSatang,
       Value<String?> note,
       Value<bool> isCleared,
+      Value<String?> recurringRuleId,
+      Value<String?> occurrenceKey,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<DateTime?> deletedAt,
@@ -22505,6 +22621,16 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<bool> get isCleared => $composableBuilder(
     column: $table.isCleared,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurringRuleId => $composableBuilder(
+    column: $table.recurringRuleId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -22638,6 +22764,16 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get recurringRuleId => $composableBuilder(
+    column: $table.recurringRuleId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -22756,6 +22892,16 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<bool> get isCleared =>
       $composableBuilder(column: $table.isCleared, builder: (column) => column);
 
+  GeneratedColumn<String> get recurringRuleId => $composableBuilder(
+    column: $table.recurringRuleId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get occurrenceKey => $composableBuilder(
+    column: $table.occurrenceKey,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -22822,6 +22968,8 @@ class $$TransactionsTableTableManager
                 Value<int?> expectedAmountSatang = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<bool> isCleared = const Value.absent(),
+                Value<String?> recurringRuleId = const Value.absent(),
+                Value<String?> occurrenceKey = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -22848,6 +22996,8 @@ class $$TransactionsTableTableManager
                 expectedAmountSatang: expectedAmountSatang,
                 note: note,
                 isCleared: isCleared,
+                recurringRuleId: recurringRuleId,
+                occurrenceKey: occurrenceKey,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
@@ -22876,6 +23026,8 @@ class $$TransactionsTableTableManager
                 Value<int?> expectedAmountSatang = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<bool> isCleared = const Value.absent(),
+                Value<String?> recurringRuleId = const Value.absent(),
+                Value<String?> occurrenceKey = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -22902,6 +23054,8 @@ class $$TransactionsTableTableManager
                 expectedAmountSatang: expectedAmountSatang,
                 note: note,
                 isCleared: isCleared,
+                recurringRuleId: recurringRuleId,
+                occurrenceKey: occurrenceKey,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,

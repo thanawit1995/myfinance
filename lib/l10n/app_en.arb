@@ -662,5 +662,44 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "budgetExcludedSummary": "Excl. fixed/projects {amount}",
+  "@budgetExcludedSummary": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "budgetManageExcludedButton": "Excluded",
+  "budgetManageExcludedTitle": "Excluded Categories (Fix Cost)",
+  "budgetManageExcludedSubtitle": "Select fixed/annual expenses (utilities, tax, insurance) to exclude from monthly budget tracking",
+  "budgetExcludedCountBadge": "{count} excluded",
+  "@budgetExcludedCountBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "budgetUnbudgetedSectionTitle": "Other Unbudgeted Categories",
+  "budgetUnbudgetedSectionHint": "Counted in monthly budget",
+  "budgetQuickSetAction": "Set Budget",
+  "budgetExcludedSectionTitle": "Excluded This Month (Fix Cost / Projects)",
+  "budgetExcludedBadge": "Excluded",
+  "budgetSpecialProjectItemsLabel": "Special Project Expenses",
+  "budgetUncategorizedLabel": "Uncategorized",
+  "budgetSaveExclusionSuccess": "Updated excluded categories",
+  "categoryExcludeFromBudgetLabel": "Exclude from monthly budget (Fix Cost)",
+  "categoryExcludeFromBudgetSubtitle": "Expenses in this category won't count against your monthly budget (e.g., utilities, tax, insurance)",
+  "specialProjectModeTitle": "Special Project Mode",
+  "specialProjectModeActiveLabel": "Special Project Mode Active",
+  "specialProjectModeDescription": "Quick Add automatically links transactions to this project with a distinct UI until switched off",
+  "specialProjectModeOffAction": "Turn Off",
+  "specialProjectModeSwitchProject": "Switch Project",
+  "specialProjectModeOnAction": "Turn On",
+  "specialProjectModeSaveButton": "Save to Project: {name}",
+  "@specialProjectModeSaveButton": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "specialProjectModeActiveBadge": "Mode Active",
+  "specialProjectModeNoActiveProjects": "Create a special project first to enable this mode"
 }

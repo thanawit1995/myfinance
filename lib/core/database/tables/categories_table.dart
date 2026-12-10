@@ -11,6 +11,7 @@ class Categories extends Table {
   TextColumn get color => text().nullable()();
   BoolColumn get isSystem => boolean().withDefault(const Constant(false))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  BoolColumn get excludeFromBudget => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

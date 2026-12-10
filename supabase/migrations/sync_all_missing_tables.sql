@@ -341,5 +341,9 @@ BEGIN
   END LOOP;
 END $$;
 
+-- 18.5 Budget Category Exclusion (Fix Cost)
+ALTER TABLE public.categories
+  ADD COLUMN IF NOT EXISTS exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE;
+
 -- 19. Refresh PostgREST schema cache immediately so Flutter sees new tables & columns
 NOTIFY pgrst, 'reload schema';

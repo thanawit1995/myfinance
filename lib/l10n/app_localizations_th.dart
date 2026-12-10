@@ -1479,4 +1479,89 @@ class AppLocalizationsTh extends AppLocalizations {
   String invTradeCountLabel(int count) {
     return '$count รายการ';
   }
+
+  @override
+  String budgetExcludedSummary(String amount) {
+    return 'ไม่รวมรายการคงที่/โครงการ $amount';
+  }
+
+  @override
+  String get budgetManageExcludedButton => 'หมวดที่ละเว้น';
+
+  @override
+  String get budgetManageExcludedTitle => 'ตั้งค่าหมวดหมู่ที่ละเว้น (Fix Cost)';
+
+  @override
+  String get budgetManageExcludedSubtitle =>
+      'เลือกรายจ่ายคงที่ เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน ที่ไม่ต้องการให้นับรวมในงบประมาณรายเดือน';
+
+  @override
+  String budgetExcludedCountBadge(int count) {
+    return 'ละเว้น $count หมวด';
+  }
+
+  @override
+  String get budgetUnbudgetedSectionTitle => 'หมวดอื่นๆ ที่ยังไม่ตั้งงบ';
+
+  @override
+  String get budgetUnbudgetedSectionHint => 'นับรวมในงบเดือนนี้';
+
+  @override
+  String get budgetQuickSetAction => 'ตั้งงบ';
+
+  @override
+  String get budgetExcludedSectionTitle =>
+      'รายการที่ละเว้นในเดือนนี้ (Fix Cost / โครงการ)';
+
+  @override
+  String get budgetExcludedBadge => 'ยกเว้นจากงบ';
+
+  @override
+  String get budgetSpecialProjectItemsLabel => 'รายการโครงการพิเศษ';
+
+  @override
+  String get budgetUncategorizedLabel => 'ไม่ระบุหมวดหมู่';
+
+  @override
+  String get budgetSaveExclusionSuccess =>
+      'บันทึกหมวดหมู่ที่ละเว้นเรียบร้อยแล้ว';
+
+  @override
+  String get categoryExcludeFromBudgetLabel =>
+      'ละเว้นจากงบประมาณรายเดือน (Fix Cost)';
+
+  @override
+  String get categoryExcludeFromBudgetSubtitle =>
+      'รายจ่ายในหมวดนี้จะไม่ถูกนำไปหักงบประมาณรายเดือน (เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน)';
+
+  @override
+  String get specialProjectModeTitle => 'โหมดโครงการพิเศษ';
+
+  @override
+  String get specialProjectModeActiveLabel => 'กำลังอยู่ในโหมดโครงการพิเศษ';
+
+  @override
+  String get specialProjectModeDescription =>
+      'เมื่อเปิด หน้าบันทึกด่วนจะผูกโครงการให้อัตโนมัติและเปลี่ยนสีให้เห็นชัดเจนจนกว่าคุณจะกดปิด';
+
+  @override
+  String get specialProjectModeOffAction => 'ปิดโหมด';
+
+  @override
+  String get specialProjectModeOnAction => 'เปิดโหมด';
+
+  @override
+  String get specialProjectModeSwitchProject => 'สลับโครงการ';
+
+  @override
+  String specialProjectModeSaveButton(String name) {
+    return 'บันทึกลงโครงการ: $name';
+  }
+
+  @override
+  String get specialProjectModeActiveBadge => 'ใช้งานโหมดนี้อยู่';
+
+  @override
+  String get specialProjectModeNoActiveProjects =>
+      'กรุณาสร้างโครงการพิเศษก่อนเปิดใช้งานโหมดนี้';
 }

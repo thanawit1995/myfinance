@@ -1477,4 +1477,88 @@ class AppLocalizationsEn extends AppLocalizations {
   String invTradeCountLabel(int count) {
     return '$count trades';
   }
+
+  @override
+  String budgetExcludedSummary(String amount) {
+    return 'Excl. fixed/projects $amount';
+  }
+
+  @override
+  String get budgetManageExcludedButton => 'Excluded';
+
+  @override
+  String get budgetManageExcludedTitle => 'Excluded Categories (Fix Cost)';
+
+  @override
+  String get budgetManageExcludedSubtitle =>
+      'Select fixed/annual expenses (utilities, tax, insurance) to exclude from monthly budget tracking';
+
+  @override
+  String budgetExcludedCountBadge(int count) {
+    return '$count excluded';
+  }
+
+  @override
+  String get budgetUnbudgetedSectionTitle => 'Other Unbudgeted Categories';
+
+  @override
+  String get budgetUnbudgetedSectionHint => 'Counted in monthly budget';
+
+  @override
+  String get budgetQuickSetAction => 'Set Budget';
+
+  @override
+  String get budgetExcludedSectionTitle =>
+      'Excluded This Month (Fix Cost / Projects)';
+
+  @override
+  String get budgetExcludedBadge => 'Excluded';
+
+  @override
+  String get budgetSpecialProjectItemsLabel => 'Special Project Expenses';
+
+  @override
+  String get budgetUncategorizedLabel => 'Uncategorized';
+
+  @override
+  String get budgetSaveExclusionSuccess => 'Updated excluded categories';
+
+  @override
+  String get categoryExcludeFromBudgetLabel =>
+      'Exclude from monthly budget (Fix Cost)';
+
+  @override
+  String get categoryExcludeFromBudgetSubtitle =>
+      'Expenses in this category won\'t count against your monthly budget (e.g., utilities, tax, insurance)';
+
+  @override
+  String get specialProjectModeTitle => 'Special Project Mode';
+
+  @override
+  String get specialProjectModeActiveLabel => 'Special Project Mode Active';
+
+  @override
+  String get specialProjectModeDescription =>
+      'Quick Add automatically links transactions to this project with a distinct UI until switched off';
+
+  @override
+  String get specialProjectModeOffAction => 'Turn Off';
+
+  @override
+  String get specialProjectModeOnAction => 'Turn On';
+
+  @override
+  String get specialProjectModeSwitchProject => 'Switch Project';
+
+  @override
+  String specialProjectModeSaveButton(String name) {
+    return 'Save to Project: $name';
+  }
+
+  @override
+  String get specialProjectModeActiveBadge => 'Mode Active';
+
+  @override
+  String get specialProjectModeNoActiveProjects =>
+      'Create a special project first to enable this mode';
 }

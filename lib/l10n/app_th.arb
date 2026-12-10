@@ -662,5 +662,44 @@
     "placeholders": {
       "count": { "type": "int" }
     }
-  }
+  },
+  "budgetExcludedSummary": "ไม่รวมรายการคงที่/โครงการ {amount}",
+  "@budgetExcludedSummary": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "budgetManageExcludedButton": "หมวดที่ละเว้น",
+  "budgetManageExcludedTitle": "ตั้งค่าหมวดหมู่ที่ละเว้น (Fix Cost)",
+  "budgetManageExcludedSubtitle": "เลือกรายจ่ายคงที่ เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน ที่ไม่ต้องการให้นับรวมในงบประมาณรายเดือน",
+  "budgetExcludedCountBadge": "ละเว้น {count} หมวด",
+  "@budgetExcludedCountBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "budgetUnbudgetedSectionTitle": "หมวดอื่นๆ ที่ยังไม่ตั้งงบ",
+  "budgetUnbudgetedSectionHint": "นับรวมในงบเดือนนี้",
+  "budgetQuickSetAction": "ตั้งงบ",
+  "budgetExcludedSectionTitle": "รายการที่ละเว้นในเดือนนี้ (Fix Cost / โครงการ)",
+  "budgetExcludedBadge": "ยกเว้นจากงบ",
+  "budgetSpecialProjectItemsLabel": "รายการโครงการพิเศษ",
+  "budgetUncategorizedLabel": "ไม่ระบุหมวดหมู่",
+  "budgetSaveExclusionSuccess": "บันทึกหมวดหมู่ที่ละเว้นเรียบร้อยแล้ว",
+  "categoryExcludeFromBudgetLabel": "ละเว้นจากงบประมาณรายเดือน (Fix Cost)",
+  "categoryExcludeFromBudgetSubtitle": "รายจ่ายในหมวดนี้จะไม่ถูกนำไปหักงบประมาณรายเดือน (เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน)",
+  "specialProjectModeTitle": "โหมดโครงการพิเศษ",
+  "specialProjectModeActiveLabel": "กำลังอยู่ในโหมดโครงการพิเศษ",
+  "specialProjectModeDescription": "เมื่อเปิด หน้าบันทึกด่วนจะผูกโครงการให้อัตโนมัติและเปลี่ยนสีให้เห็นชัดเจนจนกว่าคุณจะกดปิด",
+  "specialProjectModeOffAction": "ปิดโหมด",
+  "specialProjectModeOnAction": "เปิดโหมด",
+  "specialProjectModeSwitchProject": "สลับโครงการ",
+  "specialProjectModeSaveButton": "บันทึกลงโครงการ: {name}",
+  "@specialProjectModeSaveButton": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "specialProjectModeActiveBadge": "ใช้งานโหมดนี้อยู่",
+  "specialProjectModeNoActiveProjects": "กรุณาสร้างโครงการพิเศษก่อนเปิดใช้งานโหมดนี้"
 }

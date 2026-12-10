@@ -250,23 +250,16 @@ class FinancialHealthDao extends DatabaseAccessor<AppDatabase> with _$FinancialH
 
   Future<RunRateForecast> getRunRateForecast() async {
     final now = DateTime.now();
-    final startOfMonth = DateTime(now.year, now.month, 1);
     final startOfYear = DateTime(now.year, 1, 1);
 
-    // Accumulated expenses this month (excluding investment buys)
-    final monthTxs = await (select(transactions)
-          ..where((t) =>
-              t.transactionType.equals('expense') &
-              t.transactionDate.isBiggerOrEqualValue(startOfMonth) &
-              t.transactionDate.isSmallerOrEqualValue(now) &
-              t.deletedAt.isNull() &
-              (t.tag.isNull() | t.tag.like('investment_buy:%').not())))
-        .get();
-
-    int accumulatedMonthSatang = 0;
-    for (final t in monthTxs) {
-      accumulatedMonthSatang += t.amountThbSatang;
-    }
+    // Use unified monthly budget overview so excluded Fix Cost categories and
+    // special project expenses do not distort daily spending recommendations.
+    final overview = await db.budgetsDao.getMonthlyBudgetOverview(
+      now.year,
+      now.month,
+      upToDay: now.day,
+    );
+    final accumulatedMonthSatang = overview.totalCountedSpentSatang;
 
     // Accumulated expenses this year
     final yearTxs = await (select(transactions)
@@ -283,12 +276,8 @@ class FinancialHealthDao extends DatabaseAccessor<AppDatabase> with _$FinancialH
       accumulatedYearSatang += t.amountThbSatang;
     }
 
-    // Monthly budget limit
-    final activeBudgets = await db.budgetsDao.getActiveBudgets();
-    int totalBudgetLimit = 0;
-    for (final b in activeBudgets) {
-      totalBudgetLimit += b.limitSatang;
-    }
+    // Monthly budget limit (non-excluded active budgets)
+    int totalBudgetLimit = overview.totalBudgetLimitSatang;
     if (totalBudgetLimit <= 0) {
       // If user hasn't set budget limit, default to 6-month average expense
       totalBudgetLimit = await getAverageMonthlyExpenseSatang(months: 6);

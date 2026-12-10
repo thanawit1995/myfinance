@@ -376,4 +376,39 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
       ),
     );
   }
+
+  Future<int> setExcludeFromBudget(String categoryId, bool exclude) async {
+    final existing = await getCategoryById(categoryId);
+    if (existing == null) return 0;
+    return (update(categories)..where((c) => c.id.equals(categoryId))).write(
+      CategoriesCompanion(
+        excludeFromBudget: Value(exclude),
+        syncVersion: Value(existing.syncVersion + 1),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> bulkUpdateExcludeFromBudget(Map<String, bool> changes) async {
+    if (changes.isEmpty) return;
+    final existingList = await (select(categories)
+          ..where((c) => c.id.isIn(changes.keys)))
+        .get();
+    final now = DateTime.now();
+    await batch((b) {
+      for (final existing in existingList) {
+        final target = changes[existing.id];
+        if (target == null || existing.excludeFromBudget == target) continue;
+        b.update(
+          categories,
+          CategoriesCompanion(
+            excludeFromBudget: Value(target),
+            syncVersion: Value(existing.syncVersion + 1),
+            updatedAt: Value(now),
+          ),
+          where: (c) => c.id.equals(existing.id),
+        );
+      }
+    });
+  }
 }

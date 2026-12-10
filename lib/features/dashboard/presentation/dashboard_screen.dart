@@ -650,15 +650,13 @@ class DashboardScreen extends ConsumerWidget {
       }
     }
 
-    // Budgets
-    final budgets = await bgDao.getBudgetStatusForMonth(now.year, now.month);
-    int totalBudget = 0;
-    for (final b in budgets) {
-      totalBudget += b.limitSatang;
-    }
+    // Budgets (unified overview honoring excluded Fix Cost & special projects)
+    final overview = await bgDao.getMonthlyBudgetOverview(now.year, now.month, upToDay: now.day);
+    int totalBudget = overview.totalBudgetLimitSatang;
+    final countedExpense = overview.totalCountedSpentSatang;
     // Default budget if none set
     if (totalBudget == 0) totalBudget = 3000000; // 30,000 THB default overall limit
-    final remainingBudget = (totalBudget - totalExpense).clamp(0, totalBudget);
+    final remainingBudget = (totalBudget - countedExpense).clamp(0, totalBudget);
 
     // Credit Card current cycle
     final activeAccounts = await accDao.getActiveAccounts();

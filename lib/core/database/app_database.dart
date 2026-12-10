@@ -73,7 +73,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration {
@@ -177,6 +177,9 @@ class AppDatabase extends _$AppDatabase {
         if (from < 13) {
           await _safeAddColumn(m, accounts, accounts.isDefault);
         }
+        if (from < 14) {
+          await _safeAddColumn(m, categories, categories.excludeFromBudget);
+        }
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON;');
@@ -247,6 +250,7 @@ class AppDatabase extends _$AppDatabase {
     await _safeAddColumn(m, accounts, accounts.isDefault);
     await _safeAddColumn(m, assets, assets.icon);
     await _safeAddColumn(m, assets, assets.portfolioId);
+    await _safeAddColumn(m, categories, categories.excludeFromBudget);
   }
 
   Future<void> _ensureAllIndexesExist() async {

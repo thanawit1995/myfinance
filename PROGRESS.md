@@ -1,6 +1,23 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (Phase 3: อัปเกรด Settings หลัก, PIN, ทะเบียนหนี้สิน, ประกันภัย, หมวดหมู่, เงินได้ต่างประเทศ และ AdaptiveFormModal ครบทั้ง 4 โหมดสี)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (ระบบละเว้นหมวดหมู่ค่าใช้จ่ายคงที่ Fix Cost ออกจากงบประมาณรายเดือน + สวิตช์โหมดโครงการพิเศษแบบจำสถานะข้ามการเปิดแอป)
+
+- [x] **Budget Category Exclusion (Fix Cost) & Persistent Special Project Mode (`categories_table.dart`, `app_database.dart`, `categories_dao.dart`, `budgets_dao.dart`, `financial_health_dao.dart`, `sync_service.dart`, `special_project_mode_provider.dart`, `budget_screen.dart`, `vault_home_screen.dart`, `budget_hero_card.dart`, `lumi_desktop_layout.dart`, `quick_add_screen.dart`, `vault_add_sheet.dart`, `category_form_dialog.dart`, `categories_screen.dart`, `phase_3_budget_exclusion.sql`, `budget_exclusion_and_project_mode_test.dart`, `budget_exclusion_and_project_mode_ui_test.dart`) (10 ธ.ค. 2026)**:
+  - **1. ฐานข้อมูล v14 & การซิงค์คลาวด์ (`categories_table.dart`, `app_database.dart`, `categories_dao.dart`, `sync_service.dart`, `phase_3_budget_exclusion.sql`, `sync_all_missing_tables.sql`)**:
+    - เพิ่มคอลัมน์ `exclude_from_budget` (`BoolColumn`, ค่าเริ่มต้น `false`) ในตาราง `categories` พร้อม Migration v13 → v14, เมธอด `setExcludeFromBudget` / `bulkUpdateExcludeFromBudget`, การซิงค์คลาวด์แบบมี `PGRST204` fallback, และไฟล์สคริปต์ SQL migration + rollback สำหรับ Supabase
+  - **2. ศูนย์กลางคำนวณงบประมาณ (`budgets_dao.dart`, `financial_health_dao.dart`)**:
+    - เพิ่ม `getMonthlyBudgetOverview()` คำนวณงบประมาณจากจุดเดียว (ใช้ `int` สตางค์ทั้งหมด): ละเว้นหมวดหมู่ `excludeFromBudget = true` และรายจ่ายที่ผูกโครงการพิเศษ (`project:`), นับรวมรายจ่ายผันแปรที่ยังไม่ตั้งงบย่อยเข้าในงบรวม, และส่งออก `dailyCountedExpenses` + `totalExcludedSpentSatang` เพื่อใช้ร่วมกันทั้งหน้าแรก, กราฟแนวโน้ม, Run-Rate, หน้างบประมาณ และ Widget มือถือ (โดยไม่กระทบยอดรายจ่ายจริงในหน้าสรุปภาพรวม/ภาษี/ความมั่งคั่งสุทธิ)
+  - **3. หน้าแรก หน้างบประมาณ และจัดการหมวดหมู่ (`vault_home_screen.dart`, `budget_hero_card.dart`, `lumi_desktop_layout.dart`, `budget_screen.dart`, `categories_screen.dart`, `category_form_dialog.dart`)**:
+    - หน้าแรก (VAULT & Lumi ทั้ง Light/Dark) แสดงข้อความย่อย *"ไม่รวมรายการคงที่/โครงการ ฿..."* ใต้แถบงบเมื่อมียอดละเว้น
+    - หน้างบประมาณเพิ่มปุ่ม **"หมวดที่ละเว้น"** (Adaptive Modal ติ๊กเปิด/ปิดได้หลายหมวดพร้อมกัน), ส่วน **"หมวดอื่นๆ ที่ยังไม่ตั้งงบ"** พร้อมปุ่มตั้งงบด่วน, และส่วนพับเก็บได้ **"รายการที่ละเว้นในเดือนนี้ (Fix Cost / โครงการ)"**
+    - หน้าเพิ่ม/แก้ไขหมวดหมู่เพิ่มสวิตช์ **"ละเว้นจากงบประมาณรายเดือน (Fix Cost)"** และป้ายกำกับ *"ยกเว้นจากงบ"* บนแถวหมวดหมู่
+  - **4. สวิตช์โหมดโครงการพิเศษ (`special_project_mode_provider.dart`, `quick_add_screen.dart`, `vault_add_sheet.dart`, `budget_screen.dart`)**:
+    - สร้าง `SpecialProjectModeNotifier` บันทึกสถานะใน `SharedPreferences` ให้จำข้ามการเปิด-ปิดแอปจนกว่าผู้ใช้จะกดสวิตช์ปิด
+    - เมื่อเปิดโหมดอยู่ หน้า `QuickAddScreen` เปลี่ยนโทนสี AppBar/กล่องกรอกเงิน, แสดงแบนเนอร์โครงการพิเศษพร้อมงบคงเหลือและสวิตช์ปิด/สลับโครงการ, เปลี่ยนปุ่มบันทึกเป็น *"บันทึกลงโครงการ: [ชื่อ]"*, และผูกโครงการให้อัตโนมัติทั้งตอนเปิดหน้าและหลังบันทึกเสร็จ พร้อมแถบแจ้งเตือนบนหน้าแรกและ `VaultAddSheet`
+  - **5. การแปลภาษาและการทดสอบ**:
+    - เพิ่มคำแปลไทย/อังกฤษใน `app_th.arb` / `app_en.arb` (`flutter gen-l10n`), เพิ่ม Unit Tests (`budget_exclusion_and_project_mode_test.dart`) และ Widget Tests (`budget_exclusion_and_project_mode_ui_test.dart`) ครบ 4 โหมดสี × PC/Mobile
+    - `flutter analyze`: **0 errors, 0 warnings** (`No issues found!`)
+    - `flutter test`: **363/363 tests passed (100%)**
 
 - [x] **Phase 3 Settings, PIN, Liabilities, Insurance, Categories & Foreign Remittance Overhaul (`pin_setup_dialog.dart`, `pin_lock_dialog.dart`, `settings_screen.dart`, `liabilities_insurance_screen.dart`, `liability_form_dialog.dart`, `insurance_form_dialog.dart`, `insurance_policies_screen.dart`, `categories_screen.dart`, `foreign_remittance_screen.dart`, `adaptive_form_modal.dart`, `phase3_settings_screens_test.dart`) (10 ธ.ค. 2026)**:
   - **1. หน้าต่างรหัสผ่าน PIN (`PinSetupDialog`, `PinLockDialog`)**:

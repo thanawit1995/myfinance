@@ -477,14 +477,11 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   Future<void> _updateWidget() async {
     try {
       final now = DateTime.now();
-      final budgets = await ref.read(budgetsDaoProvider).getBudgetStatusForMonth(now.year, now.month);
-      int totalBudget = 0;
-      int totalSpent = 0;
-
-      for (final b in budgets) {
-        totalBudget += b.limitSatang;
-        totalSpent += b.spentSatang;
-      }
+      final overview = await ref
+          .read(budgetsDaoProvider)
+          .getMonthlyBudgetOverview(now.year, now.month, upToDay: now.day);
+      final totalBudget = overview.totalBudgetLimitSatang;
+      final totalSpent = overview.totalCountedSpentSatang;
 
       final remaining = (totalBudget - totalSpent).clamp(0, totalBudget);
       final monthNames = [

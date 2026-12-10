@@ -1602,13 +1602,28 @@ class SyncService extends StateNotifier<SyncState> {
           'color': c.color,
           'is_system': c.isSystem,
           'is_active': c.isActive,
+          'exclude_from_budget': c.excludeFromBudget,
           'sort_order': c.sortOrder,
           'sync_version': c.syncVersion,
           'created_at': c.createdAt.toUtc().toIso8601String(),
           'updated_at': c.updatedAt.toUtc().toIso8601String(),
           'deleted_at': c.deletedAt?.toUtc().toIso8601String(),
         }).toList();
-        await _supabase.from('categories').upsert(payload, onConflict: 'id');
+        try {
+          await _supabase.from('categories').upsert(payload, onConflict: 'id');
+        } catch (e) {
+          final errStr = e.toString();
+          if (errStr.contains('exclude_from_budget') || errStr.contains('PGRST204')) {
+            final fallbackPayload = payload.map((row) {
+              final copy = Map<String, dynamic>.from(row);
+              copy.remove('exclude_from_budget');
+              return copy;
+            }).toList();
+            await _supabase.from('categories').upsert(fallbackPayload, onConflict: 'id');
+          } else {
+            rethrow;
+          }
+        }
       }
     }
 
@@ -1621,6 +1636,7 @@ class SyncService extends StateNotifier<SyncState> {
     if (cloudRows.isNotEmpty) {
       final localCategories = await _db.select(_db.categories).get();
       final localIconMap = {for (final c in localCategories) c.id: c.icon};
+      final localExcludeMap = {for (final c in localCategories) c.id: c.excludeFromBudget};
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
@@ -1628,6 +1644,9 @@ class SyncService extends StateNotifier<SyncState> {
           final categoryId = row['id'] as String;
           final cloudIcon = row['icon'] as String?;
           final iconToSave = cloudIcon ?? localIconMap[categoryId];
+          final excludeToSave = row.containsKey('exclude_from_budget')
+              ? (row['exclude_from_budget'] as bool? ?? false)
+              : (localExcludeMap[categoryId] ?? false);
 
           batch.insert(
             _db.categories,
@@ -1642,6 +1661,7 @@ class SyncService extends StateNotifier<SyncState> {
               color: Value(row['color'] as String?),
               isSystem: Value(row['is_system'] as bool? ?? false),
               isActive: Value(row['is_active'] as bool? ?? true),
+              excludeFromBudget: Value(excludeToSave),
               sortOrder: Value(row['sort_order'] as int? ?? 0),
               syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
               createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),

@@ -19,6 +19,7 @@ import '../../transactions/presentation/edit_transaction_dialog.dart';
 import '../../auth/sync_status_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/drift.dart' hide Column;
+import '../../budget/data/special_project_mode_provider.dart';
 import 'widgets/lumi/lumi_desktop_layout.dart';
 import 'widgets/lumi/lumi_mascot_avatar.dart';
 import '../../budget/presentation/widgets/expense_trend_projection_chart.dart';
@@ -87,6 +88,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
         _reloadData();
       }
     });
+    ref.listen(specialProjectModeProvider, (prev, next) {
+      if (prev != next && mounted) {
+        _reloadData();
+      }
+    });
     final now = DateTime.now();
 
     return Scaffold(
@@ -123,6 +129,9 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   cashFlowMonthSatang: data.cashFlowMonthSatang,
                   totalIncomeSatang: data.totalLivingIncomeMonthSatang,
                   totalExpenseSatang: data.totalLivingExpenseMonthSatang,
+                  countedBudgetExpenseSatang: data.countedBudgetExpenseSatang,
+                  excludedExpenseSatang: data.excludedExpenseMonthSatang,
+                  activeSpecialProjectName: data.activeSpecialProjectName,
                   remainingBudgetSatang: data.remainingBudgetSatang,
                   totalBudgetSatang: data.totalBudgetMonthSatang,
                   portfolioValueSatang: data.portfolioValueSatang,
@@ -172,6 +181,10 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                       MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
                     );
                   },
+                  onTurnOffSpecialProjectMode: () async {
+                    await ref.read(specialProjectModeProvider.notifier).disable();
+                    await _reloadData();
+                  },
                   onPayInsurancePremium: (policy) {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -199,6 +212,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   _buildHeader(context, ref, now, data),
                   const SizedBox(height: 14),
 
+                  if (data.activeSpecialProjectName != null) ...[
+                    _buildVaultSpecialProjectBanner(context, ref, data.activeSpecialProjectName!),
+                    const SizedBox(height: 12),
+                  ],
+
                   // 2. Master Budget — Hero card เดียวของหน้า
                   _buildMasterBudgetCard(context, data, now),
                   const SizedBox(height: 18),
@@ -206,7 +224,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                     dailyExpenses: data.dailyExpenses,
                     currentDay: now.day,
                     daysInMonth: DateTime(now.year, now.month + 1, 0).day,
-                    totalExpenseSatang: data.totalLivingExpenseMonthSatang,
+                    totalExpenseSatang: data.countedBudgetExpenseSatang,
                     totalBudgetSatang: data.totalBudgetMonthSatang,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const MonthlySummaryScreen()),
@@ -1136,12 +1154,88 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     );
   }
 
+  Widget _buildVaultSpecialProjectBanner(BuildContext context, WidgetRef ref, String projectName) {
+    final l10n = AppLocalizations.of(context);
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final bgColor = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
+    final borderColor = isDark
+        ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
+        : const Color(0xFFF59E0B).withValues(alpha: 0.55);
+    final accentText = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: borderColor, width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.folder_special_rounded, size: 19, color: accentText),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l10n?.specialProjectModeActiveLabel ??
+                      (isThai ? 'กำลังอยู่ในโหมดโครงการพิเศษ' : 'Special Project Mode Active'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: accentText,
+                  ),
+                ),
+                Text(
+                  projectName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: VaultTheme.primaryText(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: accentText,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: () async {
+              await ref.read(specialProjectModeProvider.notifier).disable();
+              await _reloadData();
+            },
+            child: Text(
+              l10n?.specialProjectModeOffAction ?? (isThai ? 'ปิดโหมด' : 'Turn Off'),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // --- 2. Master Budget Hero Card ---
   Widget _buildMasterBudgetCard(BuildContext context, _VaultHomeData data, DateTime now) {
     final l10n = AppLocalizations.of(context);
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
     final remainingSatang = data.remainingBudgetSatang;
     final totalBudgetSatang = data.totalBudgetMonthSatang;
-    final totalExpenseSatang = data.totalLivingExpenseMonthSatang;
+    final totalExpenseSatang = data.countedBudgetExpenseSatang;
+    final excludedSatang = data.excludedExpenseMonthSatang;
     final hasBudget = totalBudgetSatang > 0;
 
     final percentRemaining = hasBudget
@@ -1334,22 +1428,34 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.baseline,
                 textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(
-                    Money(remainingSatang).format(symbol: '฿'),
-                    style: VaultTheme.tabular(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w700,
-                      color: VaultTheme.primaryText(context),
-                      letterSpacing: -0.5,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Money(remainingSatang).format(symbol: '฿'),
+                        style: VaultTheme.tabular(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: isOverBudget
+                              ? VaultTheme.negative(context)
+                              : VaultTheme.primaryText(context),
+                          letterSpacing: -0.5,
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    l10n?.availableToSpendVault ?? 'เหลือให้ใช้ได้',
+                    isOverBudget
+                        ? (l10n?.budgetOverByLabel ?? (isThai ? 'เกินงบ' : 'Over by'))
+                        : (l10n?.availableToSpendVault ?? 'เหลือให้ใช้ได้'),
                     style: TextStyle(
                       fontFamily: VaultTheme.fontFamily,
                       fontSize: 14,
-                      color: VaultTheme.secondaryText(context),
+                      color: isOverBudget
+                          ? VaultTheme.negative(context)
+                          : VaultTheme.secondaryText(context),
                     ),
                   ),
                 ],
@@ -1385,6 +1491,39 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                     style: VaultTheme.tabular(
                       fontSize: 12,
                       color: VaultTheme.mutedText(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (excludedSatang > 0) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(
+                    Icons.filter_alt_off_outlined,
+                    size: 13,
+                    color: isLumi
+                        ? (isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570))
+                        : VaultTheme.secondaryText(context),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      l10n?.budgetExcludedSummary(Money(excludedSatang).format(symbol: '฿')) ??
+                          (isThai
+                              ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedSatang).format(symbol: '฿')}'
+                              : 'Excl. fixed/projects ${Money(excludedSatang).format(symbol: '฿')}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: isLumi
+                            ? (isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570))
+                            : VaultTheme.secondaryText(context),
+                      ),
                     ),
                   ),
                 ],
@@ -2035,30 +2174,31 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     }
     final cashFlow = totalIncome - totalExpense;
 
-    final Map<int, int> dailyExpenses = {};
-    for (int d = 1; d <= now.day; d++) {
-      dailyExpenses[d] = 0;
-    }
-    for (final t in monthTx) {
-      if (t.transactionType == 'expense') {
-        final isInvBuy = (t.tag != null && t.tag!.startsWith('investment_buy:')) ||
-            (t.categoryId == 'cat-exp-0000-4000-8000-000000000099');
-        if (!isInvBuy) {
-          final d = t.transactionDate.day;
-          if (d <= now.day) {
-            dailyExpenses[d] = (dailyExpenses[d] ?? 0) + (t.amountThbSatang + t.feeThbSatang);
-          }
-        }
-      }
-    }
+    // 4. Unified Monthly Budget Overview (honoring excluded Fix Cost categories & projects)
+    final budgetOverview = await bgDao.getMonthlyBudgetOverview(
+      now.year,
+      now.month,
+      upToDay: now.day,
+    );
+    final totalBudget = budgetOverview.totalBudgetLimitSatang;
+    final countedBudgetExpense = budgetOverview.totalCountedSpentSatang;
+    final excludedExpenseMonth = budgetOverview.totalExcludedSpentSatang;
+    final remainingBudget = budgetOverview.remainingBudgetSatang;
 
-    // 4. Budgets (no fake default limit!)
-    final budgets = await bgDao.getBudgetStatusForMonth(now.year, now.month);
-    int totalBudget = 0;
-    for (final b in budgets) {
-      totalBudget += b.limitSatang;
-    }
-    final remainingBudget = totalBudget > 0 ? (totalBudget - totalLivingExpense).clamp(0, totalBudget) : 0;
+    // Special Project Mode active check (persistent across restarts)
+    String? activeSpecialProjectName;
+    try {
+      final activeProjects = await ref.read(projectsDaoProvider).getActiveProjects();
+      final spNotifier = ref.read(specialProjectModeProvider.notifier);
+      await spNotifier.validateAgainstActiveProjects(activeProjects);
+      final spState = ref.read(specialProjectModeProvider);
+      if (spState.isEnabled && spState.activeProjectId != null) {
+        activeSpecialProjectName = activeProjects
+            .where((p) => p.id == spState.activeProjectId)
+            .firstOrNull
+            ?.name;
+      }
+    } catch (_) {}
 
     // 5. Credit Cards (Total outstanding debt across all cycles)
     int ccDebt = 0;
@@ -2186,6 +2326,9 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
       totalBudgetMonthSatang: totalBudget,
       totalExpenseMonthSatang: totalExpense,
       totalLivingExpenseMonthSatang: totalLivingExpense,
+      countedBudgetExpenseSatang: countedBudgetExpense,
+      excludedExpenseMonthSatang: excludedExpenseMonth,
+      activeSpecialProjectName: activeSpecialProjectName,
       remainingBudgetSatang: remainingBudget,
       portfolioValueSatang: portValue,
       portfolioReturnPercent: portReturnPercent,
@@ -2198,7 +2341,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
       accruedIncomeSatang: totalAccruedSatang,
       accruedIncomeCount: accruedList.length,
       unreadRecurringCount: unreadRecurring,
-      dailyExpenses: dailyExpenses,
+      dailyExpenses: budgetOverview.dailyCountedExpenses,
       categoriesMap: categoriesMap,
     );
   }
@@ -2223,6 +2366,9 @@ class _VaultHomeData {
   final int totalBudgetMonthSatang;
   final int totalExpenseMonthSatang;
   final int totalLivingExpenseMonthSatang;
+  final int countedBudgetExpenseSatang;
+  final int excludedExpenseMonthSatang;
+  final String? activeSpecialProjectName;
   final int remainingBudgetSatang;
   final int portfolioValueSatang;
   final double portfolioReturnPercent;
@@ -2249,6 +2395,9 @@ class _VaultHomeData {
     required this.totalBudgetMonthSatang,
     required this.totalExpenseMonthSatang,
     required this.totalLivingExpenseMonthSatang,
+    this.countedBudgetExpenseSatang = 0,
+    this.excludedExpenseMonthSatang = 0,
+    this.activeSpecialProjectName,
     required this.remainingBudgetSatang,
     required this.portfolioValueSatang,
     required this.portfolioReturnPercent,

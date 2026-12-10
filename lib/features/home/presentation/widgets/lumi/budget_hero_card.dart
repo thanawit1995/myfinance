@@ -11,6 +11,7 @@ class BudgetHeroCard extends ConsumerWidget {
   final int remainingSatang;
   final int totalBudgetSatang;
   final int totalExpenseSatang;
+  final int excludedExpenseSatang;
   final VoidCallback onTap;
 
   const BudgetHeroCard({
@@ -18,6 +19,7 @@ class BudgetHeroCard extends ConsumerWidget {
     required this.remainingSatang,
     required this.totalBudgetSatang,
     required this.totalExpenseSatang,
+    this.excludedExpenseSatang = 0,
     required this.onTap,
   });
 
@@ -232,8 +234,8 @@ class BudgetHeroCard extends ConsumerWidget {
                               style: VaultTheme.tabular(
                                 fontSize: 28,
                                 fontWeight: FontWeight.w900,
-                                color: isWarning
-                                    ? const Color(0xFFE64A63)
+                                color: (isOverBudget || isWarning)
+                                    ? (isDark ? const Color(0xFFFF7D8D) : const Color(0xFFD32F2F))
                                     : (isDark ? Colors.white : const Color(0xFF332B32)),
                                 letterSpacing: -0.5,
                               ),
@@ -268,6 +270,37 @@ class BudgetHeroCard extends ConsumerWidget {
                             limitSatang: totalBudgetSatang,
                             height: isDark ? 10.0 : 9.0,
                             opaqueBadge: true,
+                          ),
+                        ],
+                        if (excludedExpenseSatang > 0) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 12.5,
+                                color: isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570),
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  l10n?.budgetExcludedSummary(
+                                          Money(excludedExpenseSatang).format(symbol: '฿')) ??
+                                      (isThai
+                                          ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedExpenseSatang).format(symbol: '฿')}'
+                                          : 'Excl. fixed/projects ${Money(excludedExpenseSatang).format(symbol: '฿')}'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ],

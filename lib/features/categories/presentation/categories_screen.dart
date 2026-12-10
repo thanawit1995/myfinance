@@ -466,6 +466,41 @@ class _CategoryListViewState extends ConsumerState<_CategoryListView> {
                             ),
                           ),
                         ],
+                        if (cat.categoryType == 'expense' && cat.excludeFromBudget) ...[
+                          const SizedBox(width: 6),
+                          Builder(
+                            builder: (ctx) {
+                              final isDark = VaultTheme.isDark(ctx);
+                              final badgeColor = isDark
+                                  ? const Color(0xFFFBBF24)
+                                  : const Color(0xFFB45309);
+                              return Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.12),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: badgeColor.withValues(alpha: 0.45),
+                                    width: 0.6,
+                                  ),
+                                ),
+                                child: Text(
+                                  l10n?.budgetExcludedBadge ??
+                                      (isThai ? 'ยกเว้นจากงบ' : 'Excluded'),
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: badgeColor,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ],
                     ),
                     if (secondaryName.isNotEmpty) ...[

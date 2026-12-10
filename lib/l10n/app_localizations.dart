@@ -2803,6 +2803,150 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'{count} รายการ'**
   String invTradeCountLabel(int count);
+
+  /// No description provided for @budgetExcludedSummary.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่รวมรายการคงที่/โครงการ {amount}'**
+  String budgetExcludedSummary(String amount);
+
+  /// No description provided for @budgetManageExcludedButton.
+  ///
+  /// In th, this message translates to:
+  /// **'หมวดที่ละเว้น'**
+  String get budgetManageExcludedButton;
+
+  /// No description provided for @budgetManageExcludedTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่าหมวดหมู่ที่ละเว้น (Fix Cost)'**
+  String get budgetManageExcludedTitle;
+
+  /// No description provided for @budgetManageExcludedSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เลือกรายจ่ายคงที่ เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน ที่ไม่ต้องการให้นับรวมในงบประมาณรายเดือน'**
+  String get budgetManageExcludedSubtitle;
+
+  /// No description provided for @budgetExcludedCountBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ละเว้น {count} หมวด'**
+  String budgetExcludedCountBadge(int count);
+
+  /// No description provided for @budgetUnbudgetedSectionTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'หมวดอื่นๆ ที่ยังไม่ตั้งงบ'**
+  String get budgetUnbudgetedSectionTitle;
+
+  /// No description provided for @budgetUnbudgetedSectionHint.
+  ///
+  /// In th, this message translates to:
+  /// **'นับรวมในงบเดือนนี้'**
+  String get budgetUnbudgetedSectionHint;
+
+  /// No description provided for @budgetQuickSetAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งงบ'**
+  String get budgetQuickSetAction;
+
+  /// No description provided for @budgetExcludedSectionTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการที่ละเว้นในเดือนนี้ (Fix Cost / โครงการ)'**
+  String get budgetExcludedSectionTitle;
+
+  /// No description provided for @budgetExcludedBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ยกเว้นจากงบ'**
+  String get budgetExcludedBadge;
+
+  /// No description provided for @budgetSpecialProjectItemsLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการโครงการพิเศษ'**
+  String get budgetSpecialProjectItemsLabel;
+
+  /// No description provided for @budgetUncategorizedLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่ระบุหมวดหมู่'**
+  String get budgetUncategorizedLabel;
+
+  /// No description provided for @budgetSaveExclusionSuccess.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกหมวดหมู่ที่ละเว้นเรียบร้อยแล้ว'**
+  String get budgetSaveExclusionSuccess;
+
+  /// No description provided for @categoryExcludeFromBudgetLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ละเว้นจากงบประมาณรายเดือน (Fix Cost)'**
+  String get categoryExcludeFromBudgetLabel;
+
+  /// No description provided for @categoryExcludeFromBudgetSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่ายในหมวดนี้จะไม่ถูกนำไปหักงบประมาณรายเดือน (เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน)'**
+  String get categoryExcludeFromBudgetSubtitle;
+
+  /// No description provided for @specialProjectModeTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'โหมดโครงการพิเศษ'**
+  String get specialProjectModeTitle;
+
+  /// No description provided for @specialProjectModeActiveLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'กำลังอยู่ในโหมดโครงการพิเศษ'**
+  String get specialProjectModeActiveLabel;
+
+  /// No description provided for @specialProjectModeDescription.
+  ///
+  /// In th, this message translates to:
+  /// **'เมื่อเปิด หน้าบันทึกด่วนจะผูกโครงการให้อัตโนมัติและเปลี่ยนสีให้เห็นชัดเจนจนกว่าคุณจะกดปิด'**
+  String get specialProjectModeDescription;
+
+  /// No description provided for @specialProjectModeOffAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ปิดโหมด'**
+  String get specialProjectModeOffAction;
+
+  /// No description provided for @specialProjectModeOnAction.
+  ///
+  /// In th, this message translates to:
+  /// **'เปิดโหมด'**
+  String get specialProjectModeOnAction;
+
+  /// No description provided for @specialProjectModeSwitchProject.
+  ///
+  /// In th, this message translates to:
+  /// **'สลับโครงการ'**
+  String get specialProjectModeSwitchProject;
+
+  /// No description provided for @specialProjectModeSaveButton.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกลงโครงการ: {name}'**
+  String specialProjectModeSaveButton(String name);
+
+  /// No description provided for @specialProjectModeActiveBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ใช้งานโหมดนี้อยู่'**
+  String get specialProjectModeActiveBadge;
+
+  /// No description provided for @specialProjectModeNoActiveProjects.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาสร้างโครงการพิเศษก่อนเปิดใช้งานโหมดนี้'**
+  String get specialProjectModeNoActiveProjects;
 }
 
 class _AppLocalizationsDelegate

@@ -2017,6 +2017,21 @@ class $CategoriesTable extends Categories
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _excludeFromBudgetMeta = const VerificationMeta(
+    'excludeFromBudget',
+  );
+  @override
+  late final GeneratedColumn<bool> excludeFromBudget = GeneratedColumn<bool>(
+    'exclude_from_budget',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("exclude_from_budget" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -2086,6 +2101,7 @@ class $CategoriesTable extends Categories
     color,
     isSystem,
     isActive,
+    excludeFromBudget,
     createdAt,
     updatedAt,
     deletedAt,
@@ -2175,6 +2191,15 @@ class $CategoriesTable extends Categories
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
       );
     }
+    if (data.containsKey('exclude_from_budget')) {
+      context.handle(
+        _excludeFromBudgetMeta,
+        excludeFromBudget.isAcceptableOrUnknown(
+          data['exclude_from_budget']!,
+          _excludeFromBudgetMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -2261,6 +2286,10 @@ class $CategoriesTable extends Categories
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      excludeFromBudget: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}exclude_from_budget'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -2301,6 +2330,7 @@ class Category extends DataClass implements Insertable<Category> {
   final String? color;
   final bool isSystem;
   final bool isActive;
+  final bool excludeFromBudget;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -2317,6 +2347,7 @@ class Category extends DataClass implements Insertable<Category> {
     this.color,
     required this.isSystem,
     required this.isActive,
+    required this.excludeFromBudget,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -2344,6 +2375,7 @@ class Category extends DataClass implements Insertable<Category> {
     }
     map['is_system'] = Variable<bool>(isSystem);
     map['is_active'] = Variable<bool>(isActive);
+    map['exclude_from_budget'] = Variable<bool>(excludeFromBudget);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -2372,6 +2404,7 @@ class Category extends DataClass implements Insertable<Category> {
           : Value(color),
       isSystem: Value(isSystem),
       isActive: Value(isActive),
+      excludeFromBudget: Value(excludeFromBudget),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -2398,6 +2431,7 @@ class Category extends DataClass implements Insertable<Category> {
       color: serializer.fromJson<String?>(json['color']),
       isSystem: serializer.fromJson<bool>(json['isSystem']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      excludeFromBudget: serializer.fromJson<bool>(json['excludeFromBudget']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -2419,6 +2453,7 @@ class Category extends DataClass implements Insertable<Category> {
       'color': serializer.toJson<String?>(color),
       'isSystem': serializer.toJson<bool>(isSystem),
       'isActive': serializer.toJson<bool>(isActive),
+      'excludeFromBudget': serializer.toJson<bool>(excludeFromBudget),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -2438,6 +2473,7 @@ class Category extends DataClass implements Insertable<Category> {
     Value<String?> color = const Value.absent(),
     bool? isSystem,
     bool? isActive,
+    bool? excludeFromBudget,
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -2456,6 +2492,7 @@ class Category extends DataClass implements Insertable<Category> {
     color: color.present ? color.value : this.color,
     isSystem: isSystem ?? this.isSystem,
     isActive: isActive ?? this.isActive,
+    excludeFromBudget: excludeFromBudget ?? this.excludeFromBudget,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -2478,6 +2515,9 @@ class Category extends DataClass implements Insertable<Category> {
       color: data.color.present ? data.color.value : this.color,
       isSystem: data.isSystem.present ? data.isSystem.value : this.isSystem,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      excludeFromBudget: data.excludeFromBudget.present
+          ? data.excludeFromBudget.value
+          : this.excludeFromBudget,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -2501,6 +2541,7 @@ class Category extends DataClass implements Insertable<Category> {
           ..write('color: $color, ')
           ..write('isSystem: $isSystem, ')
           ..write('isActive: $isActive, ')
+          ..write('excludeFromBudget: $excludeFromBudget, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -2522,6 +2563,7 @@ class Category extends DataClass implements Insertable<Category> {
     color,
     isSystem,
     isActive,
+    excludeFromBudget,
     createdAt,
     updatedAt,
     deletedAt,
@@ -2542,6 +2584,7 @@ class Category extends DataClass implements Insertable<Category> {
           other.color == this.color &&
           other.isSystem == this.isSystem &&
           other.isActive == this.isActive &&
+          other.excludeFromBudget == this.excludeFromBudget &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt &&
@@ -2560,6 +2603,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
   final Value<String?> color;
   final Value<bool> isSystem;
   final Value<bool> isActive;
+  final Value<bool> excludeFromBudget;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
@@ -2577,6 +2621,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.color = const Value.absent(),
     this.isSystem = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.excludeFromBudget = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -2595,6 +2640,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     this.color = const Value.absent(),
     this.isSystem = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.excludeFromBudget = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
@@ -2618,6 +2664,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Expression<String>? color,
     Expression<bool>? isSystem,
     Expression<bool>? isActive,
+    Expression<bool>? excludeFromBudget,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
@@ -2636,6 +2683,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       if (color != null) 'color': color,
       if (isSystem != null) 'is_system': isSystem,
       if (isActive != null) 'is_active': isActive,
+      if (excludeFromBudget != null) 'exclude_from_budget': excludeFromBudget,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -2656,6 +2704,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     Value<String?>? color,
     Value<bool>? isSystem,
     Value<bool>? isActive,
+    Value<bool>? excludeFromBudget,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
@@ -2674,6 +2723,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
       color: color ?? this.color,
       isSystem: isSystem ?? this.isSystem,
       isActive: isActive ?? this.isActive,
+      excludeFromBudget: excludeFromBudget ?? this.excludeFromBudget,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -2716,6 +2766,9 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
     }
+    if (excludeFromBudget.present) {
+      map['exclude_from_budget'] = Variable<bool>(excludeFromBudget.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -2750,6 +2803,7 @@ class CategoriesCompanion extends UpdateCompanion<Category> {
           ..write('color: $color, ')
           ..write('isSystem: $isSystem, ')
           ..write('isActive: $isActive, ')
+          ..write('excludeFromBudget: $excludeFromBudget, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -21516,6 +21570,7 @@ typedef $$CategoriesTableCreateCompanionBuilder =
       Value<String?> color,
       Value<bool> isSystem,
       Value<bool> isActive,
+      Value<bool> excludeFromBudget,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<DateTime?> deletedAt,
@@ -21535,6 +21590,7 @@ typedef $$CategoriesTableUpdateCompanionBuilder =
       Value<String?> color,
       Value<bool> isSystem,
       Value<bool> isActive,
+      Value<bool> excludeFromBudget,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<DateTime?> deletedAt,
@@ -21599,6 +21655,11 @@ class $$CategoriesTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -21687,6 +21748,11 @@ class $$CategoriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -21756,6 +21822,11 @@ class $$CategoriesTableAnnotationComposer
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
 
+  GeneratedColumn<bool> get excludeFromBudget => $composableBuilder(
+    column: $table.excludeFromBudget,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -21812,6 +21883,7 @@ class $$CategoriesTableTableManager
                 Value<String?> color = const Value.absent(),
                 Value<bool> isSystem = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<bool> excludeFromBudget = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -21829,6 +21901,7 @@ class $$CategoriesTableTableManager
                 color: color,
                 isSystem: isSystem,
                 isActive: isActive,
+                excludeFromBudget: excludeFromBudget,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
@@ -21848,6 +21921,7 @@ class $$CategoriesTableTableManager
                 Value<String?> color = const Value.absent(),
                 Value<bool> isSystem = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<bool> excludeFromBudget = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -21865,6 +21939,7 @@ class $$CategoriesTableTableManager
                 color: color,
                 isSystem: isSystem,
                 isActive: isActive,
+                excludeFromBudget: excludeFromBudget,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,

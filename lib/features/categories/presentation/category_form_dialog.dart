@@ -8,6 +8,7 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../l10n/app_localizations.dart';
 
 class CategoryFormDialog extends ConsumerStatefulWidget {
   final Category? categoryToEdit;
@@ -51,6 +52,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
 
   late String _selectedIcon;
   late Color _selectedColor;
+  late bool _excludeFromBudget;
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
     _nameEnController = TextEditingController(text: c?.nameEn ?? '');
     _categoryType = c?.categoryType ?? widget.initialType ?? 'expense';
     _selectedIcon = c?.icon ?? _commonIcons.first;
+    _excludeFromBudget = c?.excludeFromBudget ?? false;
     _selectedColor = CategoryColorHelper.getColor(
       c?.color,
       categoryName: c?.nameTh,
@@ -188,10 +191,12 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
           color: drift.Value(colorHex),
           isSystem: const drift.Value(false),
           isActive: const drift.Value(true),
+          excludeFromBudget: drift.Value(_categoryType == 'expense' ? _excludeFromBudget : false),
           createdAt: now,
           updatedAt: now,
         ),
       );
+      ref.read(transactionsVersionProvider.notifier).state++;
 
       final created = await dao.getCategoryById(newId);
       if (mounted) {
@@ -208,10 +213,12 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
           categoryType: drift.Value(_categoryType),
           icon: drift.Value(_selectedIcon),
           color: drift.Value(colorHex),
+          excludeFromBudget: drift.Value(_categoryType == 'expense' ? _excludeFromBudget : false),
           syncVersion: drift.Value(existing.syncVersion + 1),
           updatedAt: drift.Value(now),
         ),
       );
+      ref.read(transactionsVersionProvider.notifier).state++;
 
       final updated = await dao.getCategoryById(existing.id);
       if (mounted) {
@@ -271,6 +278,51 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
                 if (val != null) setState(() => _categoryType = val);
               },
             ),
+            if (_categoryType == 'expense') ...[
+              const SizedBox(height: 12),
+              Material(
+                color: surfaceSubtle.withValues(alpha: isDark ? 0.35 : 0.45),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: _excludeFromBudget
+                        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706)).withValues(alpha: 0.65)
+                        : border.withValues(alpha: 0.7),
+                    width: 0.9,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  title: Text(
+                    AppLocalizations.of(context)?.categoryExcludeFromBudgetLabel ??
+                        (isThai
+                            ? 'ละเว้นจากงบประมาณรายเดือน (Fix Cost)'
+                            : 'Exclude from monthly budget (Fix Cost)'),
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: primaryText,
+                    ),
+                  ),
+                  subtitle: Text(
+                    AppLocalizations.of(context)?.categoryExcludeFromBudgetSubtitle ??
+                        (isThai
+                            ? 'รายจ่ายในหมวดนี้จะไม่ถูกนำไปหักงบประมาณรายเดือน'
+                            : 'Expenses in this category won\'t count against monthly budget'),
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 11.5,
+                      color: secondaryText,
+                    ),
+                  ),
+                  value: _excludeFromBudget,
+                  activeThumbColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                  onChanged: (val) => setState(() => _excludeFromBudget = val),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             TextFormField(
               controller: _nameThController,

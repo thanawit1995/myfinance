@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/daos/projects_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../budget/data/special_project_mode_provider.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
@@ -77,6 +79,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   // Additional options: Project and Recurring
   String? _selectedProjectId;
+  ProjectStatus? _activeSpecialProjectStatus;
   bool _isRecurring = false;
   String _recurringFrequency = 'monthly';
   int _recurringDayOfMonth = 1;
@@ -126,6 +129,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final accounts = await ref.read(accountsDaoProvider).getActiveAccounts();
     final categories = await ref.read(categoriesDaoProvider).getActiveCategories(_transactionType);
     final projects = await ref.read(projectsDaoProvider).getActiveProjects();
+    final spNotifier = ref.read(specialProjectModeProvider.notifier);
+    await spNotifier.validateAgainstActiveProjects(projects);
+    final spState = ref.read(specialProjectModeProvider);
+
+    ProjectStatus? activeProjectStatus;
+    if (spState.isEnabled &&
+        spState.activeProjectId != null &&
+        widget.initialPolicyId == null &&
+        projects.any((p) => p.id == spState.activeProjectId)) {
+      activeProjectStatus =
+          await ref.read(projectsDaoProvider).getProjectStatus(spState.activeProjectId!);
+    }
 
     String? policyName;
     if (_selectedPolicyId != null) {
@@ -138,6 +153,13 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         _accounts = accounts;
         _currentCategories = categories;
         _projects = projects;
+        _activeSpecialProjectStatus = activeProjectStatus;
+        if (spState.isEnabled &&
+            spState.activeProjectId != null &&
+            widget.initialPolicyId == null &&
+            projects.any((p) => p.id == spState.activeProjectId)) {
+          _selectedProjectId = spState.activeProjectId;
+        }
         if (policyName != null) {
           _selectedPolicyName = policyName;
         }
@@ -711,6 +733,13 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         Navigator.of(context).pop(true);
       } else {
         // Reset amount and additional options
+        final spState = ref.read(specialProjectModeProvider);
+        final keepProjectId = (spState.isEnabled &&
+                spState.activeProjectId != null &&
+                widget.initialPolicyId == null &&
+                _projects.any((p) => p.id == spState.activeProjectId))
+            ? spState.activeProjectId
+            : null;
         setState(() {
           _amountString = '0';
           _amountController.clear();
@@ -719,11 +748,42 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           _noteController.clear();
           _tag = null;
           _feeThbSatang = 0;
-          _selectedProjectId = null;
+          _selectedProjectId = keepProjectId;
           _isRecurring = false;
           _isAccruedIncome = false;
           _recurringWorkPeriodOffset = 'prev_month';
           _userManuallyChangedTax = false;
+        });
+        if (keepProjectId != null) {
+          ref.read(projectsDaoProvider).getProjectStatus(keepProjectId).then((status) {
+            if (mounted) {
+              setState(() => _activeSpecialProjectStatus = status);
+            }
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _toggleSpecialProjectMode(bool enable, {String? projectId}) async {
+    final notifier = ref.read(specialProjectModeProvider.notifier);
+    if (enable) {
+      final targetId = projectId ?? _selectedProjectId ?? _projects.firstOrNull?.id;
+      if (targetId == null) return;
+      await notifier.enable(targetId);
+      final status = await ref.read(projectsDaoProvider).getProjectStatus(targetId);
+      if (mounted) {
+        setState(() {
+          _selectedProjectId = targetId;
+          _activeSpecialProjectStatus = status;
+        });
+      }
+    } else {
+      await notifier.disable();
+      if (mounted) {
+        setState(() {
+          _selectedProjectId = null;
+          _activeSpecialProjectStatus = null;
         });
       }
     }
@@ -731,14 +791,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   Future<void> _updateWidget() async {
     final now = DateTime.now();
-    final budgets = await ref.read(budgetsDaoProvider).getBudgetStatusForMonth(now.year, now.month);
-    int totalBudget = 0;
-    int totalSpent = 0;
-
-    for (final b in budgets) {
-      totalBudget += b.limitSatang;
-      totalSpent += b.spentSatang;
-    }
+    final overview = await ref
+        .read(budgetsDaoProvider)
+        .getMonthlyBudgetOverview(now.year, now.month, upToDay: now.day);
+    final totalBudget = overview.totalBudgetLimitSatang;
+    final totalSpent = overview.totalCountedSpentSatang;
 
     final remaining = (totalBudget - totalSpent).clamp(0, totalBudget);
     final monthNames = [
@@ -775,17 +832,35 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final l10n = AppLocalizations.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final spState = ref.watch(specialProjectModeProvider);
+    final Project? activeModeProject = (spState.isEnabled &&
+            spState.activeProjectId != null &&
+            widget.initialPolicyId == null)
+        ? _projects.where((p) => p.id == spState.activeProjectId).firstOrNull
+        : null;
+    final bool isProjectMode = activeModeProject != null;
 
-    final amountBgColor = isDark
-        ? const Color(0xFF1E293B)
-        : (_transactionType == 'expense'
-            ? const Color(0xFFFEF2F2)
-            : (_transactionType == 'income' ? const Color(0xFFECFDF5) : const Color(0xFFEEF2FF)));
-    final amountBorderColor = isDark
-        ? const Color(0xFF334155)
-        : (_transactionType == 'expense'
-            ? const Color(0xFFFECACA)
-            : (_transactionType == 'income' ? const Color(0xFFA7F3D0) : const Color(0xFFC7D2FE)));
+    final projectBannerBg = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
+    final projectBannerBorder = isDark
+        ? const Color(0xFFF59E0B).withValues(alpha: 0.6)
+        : const Color(0xFFF59E0B).withValues(alpha: 0.75);
+    final projectAccent = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+    final projectButtonBg = const Color(0xFFD97706);
+
+    final amountBgColor = isProjectMode
+        ? (isDark ? const Color(0xFF2B2012) : const Color(0xFFFFFBEB))
+        : (isDark
+            ? const Color(0xFF1E293B)
+            : (_transactionType == 'expense'
+                ? const Color(0xFFFEF2F2)
+                : (_transactionType == 'income' ? const Color(0xFFECFDF5) : const Color(0xFFEEF2FF))));
+    final amountBorderColor = isProjectMode
+        ? (isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706))
+        : (isDark
+            ? const Color(0xFF334155)
+            : (_transactionType == 'expense'
+                ? const Color(0xFFFECACA)
+                : (_transactionType == 'income' ? const Color(0xFFA7F3D0) : const Color(0xFFC7D2FE))));
     final amountTextColor = _transactionType == 'expense'
         ? AppTheme.expenseColor(context)
         : (_transactionType == 'income' ? AppTheme.incomeColor(context) : AppTheme.transferColor(context));
@@ -796,13 +871,40 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: isProjectMode
+            ? (isDark ? const Color(0xFF2B2012) : const Color(0xFFFFF3CD))
+            : null,
+        foregroundColor: isProjectMode
+            ? (isDark ? Colors.white : const Color(0xFF451A03))
+            : null,
         leading: widget.isModal
             ? IconButton(
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
               )
             : null,
-        title: Text(l10n?.quickAddKeypad ?? (isThai ? 'บันทึกด่วน' : 'Quick Add')),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n?.quickAddKeypad ?? (isThai ? 'บันทึกด่วน' : 'Quick Add'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (isProjectMode)
+              Text(
+                '${l10n?.specialProjectModeTitle ?? (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode')}: ${activeModeProject.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: projectAccent,
+                ),
+              ),
+          ],
+        ),
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.history_rounded, size: 18),
@@ -811,10 +913,159 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          children: [
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Column(
+            children: [
+              // Special Project Mode Banner (Active) or Quick Switch (When projects exist)
+              if (isProjectMode) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: projectBannerBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: projectBannerBorder, width: 1.2),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.folder_special_rounded, color: projectAccent, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  l10n?.specialProjectModeActiveLabel ??
+                                      (isThai ? 'กำลังอยู่ในโหมดโครงการพิเศษ' : 'Special Project Mode Active'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: projectAccent,
+                                  ),
+                                ),
+                                Text(
+                                  activeModeProject.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: isDark ? Colors.white : const Color(0xFF451A03),
+                                  ),
+                                ),
+                                if (_activeSpecialProjectStatus != null)
+                                  Text(
+                                    _activeSpecialProjectStatus!.remainingSatang >= 0
+                                        ? '${l10n?.leftBudget ?? (isThai ? 'เหลือ' : 'Left')} ${Money(_activeSpecialProjectStatus!.remainingSatang).format(symbol: '฿')} / ${Money(activeModeProject.targetBudgetSatang).format(symbol: '฿')}'
+                                        : '${l10n?.budgetOverByLabel ?? (isThai ? 'เกินงบ' : 'Over by')} ${Money(_activeSpecialProjectStatus!.remainingSatang.abs()).format(symbol: '฿')}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: _activeSpecialProjectStatus!.remainingSatang >= 0
+                                          ? (isDark ? const Color(0xFFE5D4C0) : const Color(0xFF78350F))
+                                          : VaultTheme.negative(context),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch(
+                            value: true,
+                            activeThumbColor: projectAccent,
+                            onChanged: (val) {
+                              if (!val) {
+                                _toggleSpecialProjectMode(false);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                      if (_projects.length > 1) ...[
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: activeModeProject.id,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: l10n?.specialProjectModeSwitchProject ??
+                                (isThai ? 'สลับโครงการ' : 'Switch Project'),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          items: _projects
+                              .map((p) => DropdownMenuItem(
+                                    value: p.id,
+                                    child: Text(
+                                      p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              _toggleSpecialProjectMode(true, projectId: val);
+                            }
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ] else if (_projects.isNotEmpty && widget.initialPolicyId == null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.folder_special_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n?.specialProjectModeTitle ??
+                              (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      Switch(
+                        value: false,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onChanged: (val) {
+                          if (val) {
+                            _toggleSpecialProjectMode(true);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
             // 1. Transaction Type Segmented Buttons
             SizedBox(
               height: 38,
@@ -1009,15 +1260,27 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
               height: 48,
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: _transactionType == 'expense'
-                      ? Colors.red.shade700
-                      : (_transactionType == 'income' ? Colors.green.shade700 : Colors.blue.shade700),
+                  backgroundColor: isProjectMode
+                      ? projectButtonBg
+                      : (_transactionType == 'expense'
+                          ? Colors.red.shade700
+                          : (_transactionType == 'income' ? Colors.green.shade700 : Colors.blue.shade700)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
-                icon: const Icon(Icons.check, size: 20),
+                icon: Icon(
+                  isProjectMode ? Icons.folder_special_rounded : Icons.check,
+                  size: 20,
+                ),
                 label: Text(
-                  isThai ? 'บันทึกรายการ' : 'Save Transaction',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  isProjectMode
+                      ? (l10n?.specialProjectModeSaveButton(activeModeProject.name) ??
+                          (isThai
+                              ? 'บันทึกลงโครงการ: ${activeModeProject.name}'
+                              : 'Save to Project: ${activeModeProject.name}'))
+                      : (isThai ? 'บันทึกรายการ' : 'Save Transaction'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
                 ),
                 onPressed: _submitTransaction,
               ),
@@ -1025,6 +1288,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             const SizedBox(height: 12),
           ],
         ),
+      ),
       ),
     );
   }

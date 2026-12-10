@@ -1017,6 +1017,13 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(transactionsVersionProvider, (prev, next) {
+      if (prev != next && mounted) _loadStats();
+    });
+    ref.listen(currentUserProvider, (prev, next) {
+      if (prev?.id != next?.id && mounted) _loadStats();
+    });
+
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final user = ref.watch(currentUserProvider);
     final syncState = ref.watch(syncServiceProvider);

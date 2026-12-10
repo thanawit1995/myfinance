@@ -1596,7 +1596,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             if (h.asset.portfolioId != null) {
               assetPortfolioName = portfolios.where((p) => p.id == h.asset.portfolioId).firstOrNull?.name;
             }
-            final metadataText = ' · ${h.asset.currencyCode}${assetPortfolioName != null ? ' · $assetPortfolioName' : ''}';
+            final metadataText = '${h.asset.currencyCode}${assetPortfolioName != null ? ' · $assetPortfolioName' : ''}';
             final pnlColor = isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
 
             return Column(
@@ -1610,17 +1610,23 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildCompactAssetIcon(theme, h.asset.icon, h.asset.symbol),
-                          const SizedBox(width: 12),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: _buildCompactAssetIcon(theme, h.asset.icon, h.asset.symbol),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                // Line 1: Symbol + Total Value (THB) + Compact Menu
                                 Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Flexible(
+                                    Expanded(
                                       child: Text(
                                         h.asset.symbol,
                                         maxLines: 1,
@@ -1632,156 +1638,167 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                         ),
                                       ),
                                     ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      valMoney.format(symbol: '฿'),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                        color: theme.colorScheme.onSurface,
+                                        fontFeatures: const [FontFeature.tabularFigures()],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    PopupMenuButton<String>(
+                                      tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
+                                      icon: Icon(Icons.more_vert, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
+                                      onSelected: (val) async {
+                                        if (val == 'assign_portfolio') {
+                                          await _showAssignPortfolioSheet(context, h.asset);
+                                        } else if (val == 'edit') {
+                                          final ok = await AssetFormDialog.show(context, assetToEdit: h.asset);
+                                          if (ok == true && mounted) _refreshData();
+                                        } else if (val == 'buy') {
+                                          final ok = await BuySellTradeDialog.show(context, initialAsset: h.asset, initialIsBuy: true);
+                                          if (ok == true && mounted) _refreshData();
+                                        } else if (val == 'sell') {
+                                          final ok = await BuySellTradeDialog.show(context, initialAsset: h.asset, initialIsBuy: false);
+                                          if (ok == true && mounted) _refreshData();
+                                        } else if (val == 'lots') {
+                                          LotInspectionScreen.show(context, h.asset);
+                                        }
+                                      },
+                                      itemBuilder: (ctx) => [
+                                        PopupMenuItem(
+                                          value: 'assign_portfolio',
+                                          child: Row(
+                                            children: [
+                                              Icon(Icons.folder_special_rounded, size: 18, color: theme.colorScheme.primary),
+                                              const SizedBox(width: 8),
+                                              Text(l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio')),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'edit',
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.edit_outlined, size: 18, color: Colors.orange),
+                                              const SizedBox(width: 8),
+                                              Text(l10n?.portfolioEditAssetInfo ?? (isThai ? 'แก้ไขข้อมูลสินทรัพย์' : 'Edit Asset Info')),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'buy',
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.add_shopping_cart, size: 18, color: Colors.blue),
+                                              const SizedBox(width: 8),
+                                              Text(isThai ? 'ซื้อเพิ่ม (Buy)' : 'Buy more (Buy)'),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'sell',
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.sell, size: 18, color: Colors.green),
+                                              const SizedBox(width: 8),
+                                              Text(isThai ? 'ขาย (Sell FIFO)' : 'Sell (Sell FIFO)'),
+                                            ],
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'lots',
+                                          child: Row(
+                                            children: [
+                                              const Icon(Icons.receipt_long, size: 18, color: Colors.purple),
+                                              const SizedBox(width: 8),
+                                              Text(isThai ? 'ตรวจสอบ Lot (FIFO)' : 'Inspect Lots (FIFO)'),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+
+                                // Line 2: Unit Cost -> Current Price + Unrealized P&L (full row width)
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: hasPrev
+                                            ? Text.rich(
+                                                TextSpan(
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: theme.colorScheme.onSurfaceVariant,
+                                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                                  ),
+                                                  children: [
+                                                    TextSpan(text: '${_formatUnitPrice(prevUnit, h.asset.currencyCode)} → '),
+                                                    TextSpan(
+                                                      text: _formatUnitPrice(currentUnit, h.asset.currencyCode),
+                                                      style: TextStyle(
+                                                        color: unitCurrentColor,
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                maxLines: 1,
+                                              )
+                                            : Text(
+                                                '${_formatUnitPrice(currentUnit, h.asset.currencyCode)} ${isThai ? '/ หน่วย' : '/ unit'}',
+                                                maxLines: 1,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: theme.colorScheme.onSurfaceVariant,
+                                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
                                     Flexible(
-                                      child: Text(
-                                        metadataText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: theme.colorScheme.onSurfaceVariant,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          '${isProfit ? '+' : ''}${pnlMoney.format(symbol: '฿')} (${isProfit ? '+' : ''}${itemPct.toStringAsFixed(1)}%)',
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 11.5,
+                                            color: pnlColor,
+                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
                                 const SizedBox(height: 2),
-                                if (hasPrev)
-                                  Text.rich(
-                                    TextSpan(
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: theme.colorScheme.onSurfaceVariant,
-                                        fontFeatures: const [FontFeature.tabularFigures()],
-                                      ),
-                                      children: [
-                                        TextSpan(text: '${_formatUnitPrice(prevUnit, h.asset.currencyCode)} → '),
-                                        TextSpan(
-                                          text: _formatUnitPrice(currentUnit, h.asset.currencyCode),
-                                          style: TextStyle(
-                                            color: unitCurrentColor,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  )
-                                else
-                                  Text(
-                                    '${_formatUnitPrice(currentUnit, h.asset.currencyCode)} ${isThai ? '/ หน่วย' : '/ unit'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                      fontFeatures: const [FontFeature.tabularFigures()],
-                                    ),
+
+                                // Line 3: Currency & Sub-portfolio metadata
+                                Text(
+                                  metadataText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
+                                ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                valMoney.format(symbol: '฿'),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14.5,
-                                  color: theme.colorScheme.onSurface,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${isProfit ? '+' : ''}${pnlMoney.format(symbol: '฿')} (${isProfit ? '+' : ''}${itemPct.toStringAsFixed(1)}%)',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 11.5,
-                                  color: pnlColor,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(width: 2),
-                          PopupMenuButton<String>(
-                            tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
-                            icon: Icon(Icons.more_vert, size: 19, color: theme.colorScheme.onSurfaceVariant),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 32, minHeight: 40),
-                            onSelected: (val) async {
-                              if (val == 'assign_portfolio') {
-                                await _showAssignPortfolioSheet(context, h.asset);
-                              } else if (val == 'edit') {
-                                final ok = await AssetFormDialog.show(context, assetToEdit: h.asset);
-                                if (ok == true && mounted) _refreshData();
-                              } else if (val == 'buy') {
-                                final ok = await BuySellTradeDialog.show(context, initialAsset: h.asset, initialIsBuy: true);
-                                if (ok == true && mounted) _refreshData();
-                              } else if (val == 'sell') {
-                                final ok = await BuySellTradeDialog.show(context, initialAsset: h.asset, initialIsBuy: false);
-                                if (ok == true && mounted) _refreshData();
-                              } else if (val == 'lots') {
-                                LotInspectionScreen.show(context, h.asset);
-                              }
-                            },
-                            itemBuilder: (ctx) => [
-                              PopupMenuItem(
-                                value: 'assign_portfolio',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.folder_special_rounded, size: 18, color: theme.colorScheme.primary),
-                                    const SizedBox(width: 8),
-                                    Text(l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio')),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.edit_outlined, size: 18, color: Colors.orange),
-                                    const SizedBox(width: 8),
-                                    Text(l10n?.portfolioEditAssetInfo ?? (isThai ? 'แก้ไขข้อมูลสินทรัพย์' : 'Edit Asset Info')),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'buy',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.add_shopping_cart, size: 18, color: Colors.blue),
-                                    const SizedBox(width: 8),
-                                    Text(isThai ? 'ซื้อเพิ่ม (Buy)' : 'Buy more (Buy)'),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'sell',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.sell, size: 18, color: Colors.green),
-                                    const SizedBox(width: 8),
-                                    Text(isThai ? 'ขาย (Sell FIFO)' : 'Sell (Sell FIFO)'),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'lots',
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.receipt_long, size: 18, color: Colors.purple),
-                                    const SizedBox(width: 8),
-                                    Text(isThai ? 'ตรวจสอบ Lot (FIFO)' : 'Inspect Lots (FIFO)'),
-                                  ],
-                                ),
-                              ),
-                            ],
                           ),
                         ],
                       ),
@@ -1837,7 +1854,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                 if (asset.market != null && asset.market!.isNotEmpty) asset.market!,
                 ?assetPortfolioName,
               ];
-              final metaSuffix = ' · ${metaParts.join(' · ')}';
+              final metaSuffix = metaParts.join(' · ');
 
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1845,9 +1862,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _buildCompactAssetIcon(theme, asset.icon, asset.symbol),
-                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: _buildCompactAssetIcon(theme, asset.icon, asset.symbol),
+                        ),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1855,7 +1876,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                             children: [
                               Row(
                                 children: [
-                                  Flexible(
+                                  Expanded(
                                     child: Text(
                                       asset.symbol,
                                       maxLines: 1,
@@ -1867,50 +1888,24 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                       ),
                                     ),
                                   ),
-                                  Flexible(
-                                    child: Text(
-                                      metaSuffix,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: theme.colorScheme.onSurfaceVariant,
-                                      ),
+                                  const SizedBox(width: 8),
+                                  FilledButton.tonal(
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      minimumSize: const Size(0, 30),
+                                      visualDensity: VisualDensity.compact,
                                     ),
+                                    onPressed: () async {
+                                      final ok = await BuySellTradeDialog.show(context, initialAsset: asset, initialIsBuy: true);
+                                      if (ok == true && mounted) _refreshData();
+                                    },
+                                    child: Text(isThai ? 'ซื้อ' : 'Buy', style: const TextStyle(fontSize: 12)),
                                   ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                asset.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                            minimumSize: const Size(0, 32),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: () async {
-                            final ok = await BuySellTradeDialog.show(context, initialAsset: asset, initialIsBuy: true);
-                            if (ok == true && mounted) _refreshData();
-                          },
-                          child: Text(isThai ? 'ซื้อ' : 'Buy', style: const TextStyle(fontSize: 12)),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
-                          icon: const Icon(Icons.more_vert, size: 19),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                  PopupMenuButton<String>(
+                                    tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
+                                    icon: const Icon(Icons.more_vert, size: 18),
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
                           onSelected: (val) async {
                             if (val == 'assign_portfolio') {
                               await _showAssignPortfolioSheet(context, asset);

@@ -17,6 +17,11 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
 });
 
 final currentUserProvider = Provider<User?>((ref) {
+  final authAsync = ref.watch(authStateProvider);
+  final authState = authAsync.asData?.value;
+  if (authState != null) {
+    return authState.session?.user;
+  }
   try {
     return Supabase.instance.client.auth.currentUser;
   } catch (_) {

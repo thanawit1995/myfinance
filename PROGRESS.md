@@ -1,6 +1,11 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (ระบบละเว้นหมวดหมู่ค่าใช้จ่ายคงที่ Fix Cost ออกจากงบประมาณรายเดือน + สวิตช์โหมดโครงการพิเศษแบบจำสถานะข้ามการเปิดแอป)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (แก้บั๊กสถานะล็อกอิน Google ค้างออฟไลน์ในหน้าซิงค์ + อัปเดตสถิติทันทีหลังซิงค์)
+
+- [x] **Fix Reactive Auth State in `currentUserProvider` & Auto-Refresh Backup Stats (`auth_service.dart`, `backup_restore_screen.dart`, `auth_reactive_user_provider_test.dart`) (10 ธ.ค. 2026)**:
+  - แก้ `currentUserProvider` ใน `auth_service.dart` ให้คอยฟัง `authStateProvider` (`ref.watch(authStateProvider)`) เพื่อให้หน้า `BackupRestoreScreen`, `SettingsScreen` และ `SyncStatusWidget` อัปเดตสถานะเชื่อมต่อ Google และแสดงปุ่มซิงค์/เครื่องมือขั้นสูงทันทีหลังเข้าสู่ระบบหรือออกจากระบบโดยไม่ต้องปิดเปิดแอปใหม่
+  - เพิ่ม Listener ของ `transactionsVersionProvider` และ `currentUserProvider` ใน `BackupRestoreScreen` ให้รีเฟรชจำนวนบัญชี รายการธุรกรรม และขนาดฐานข้อมูลทันทีหลังซิงค์เสร็จ
+  - เพิ่ม Unit Test `auth_reactive_user_provider_test.dart` (`flutter analyze` 0 issues, `flutter test` ผ่าน **364/364** tests)
 
 - [x] **Budget Category Exclusion (Fix Cost) & Persistent Special Project Mode (`categories_table.dart`, `app_database.dart`, `categories_dao.dart`, `budgets_dao.dart`, `financial_health_dao.dart`, `sync_service.dart`, `special_project_mode_provider.dart`, `budget_screen.dart`, `vault_home_screen.dart`, `budget_hero_card.dart`, `lumi_desktop_layout.dart`, `quick_add_screen.dart`, `vault_add_sheet.dart`, `category_form_dialog.dart`, `categories_screen.dart`, `phase_3_budget_exclusion.sql`, `budget_exclusion_and_project_mode_test.dart`, `budget_exclusion_and_project_mode_ui_test.dart`) (10 ธ.ค. 2026)**:
   - **1. ฐานข้อมูล v14 & การซิงค์คลาวด์ (`categories_table.dart`, `app_database.dart`, `categories_dao.dart`, `sync_service.dart`, `phase_3_budget_exclusion.sql`, `sync_all_missing_tables.sql`)**:

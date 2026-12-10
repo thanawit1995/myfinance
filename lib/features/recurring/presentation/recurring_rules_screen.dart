@@ -663,7 +663,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
             if (edited == true) widget.onChanged();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -717,7 +717,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
 
                       // Line 2: Badge + Schedule/Date/Account (+ Post Now + Compact Switch + Menu)
                       Row(
@@ -793,8 +793,8 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ],
                           const SizedBox(width: 6),
                           SizedBox(
-                            width: 36,
-                            height: 22,
+                            width: 34,
+                            height: 20,
                             child: FittedBox(
                               fit: BoxFit.contain,
                               child: Switch(
@@ -809,14 +809,19 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ),
                           const SizedBox(width: 4),
                           PopupMenuButton<String>(
-                            icon: Icon(Icons.more_vert_rounded, size: 18, color: secondaryText),
-                            iconSize: 18,
                             padding: EdgeInsets.zero,
-                            style: const ButtonStyle(
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                             tooltip: l10n.recurringOptions,
+                            child: SizedBox(
+                              width: 22,
+                              height: 20,
+                              child: Center(
+                                child: Icon(
+                                  Icons.more_vert_rounded,
+                                  size: 18,
+                                  color: secondaryText,
+                                ),
+                              ),
+                            ),
                             onSelected: (action) async {
                               if (action == 'edit') {
                                 final edited = await RecurringRuleDialog.show(context, rule: rule);
@@ -862,7 +867,13 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                                   children: [
                                     const Icon(Icons.edit_outlined, size: 16),
                                     const SizedBox(width: 8),
-                                    Text(l10n.recurringEdit),
+                                    Flexible(
+                                      child: Text(
+                                        l10n.recurringEdit,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -872,7 +883,14 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                                   children: [
                                     Icon(Icons.delete_outline, size: 16, color: negative),
                                     const SizedBox(width: 8),
-                                    Text(l10n.recurringDelete, style: TextStyle(color: negative)),
+                                    Flexible(
+                                      child: Text(
+                                        l10n.recurringDelete,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: negative),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),

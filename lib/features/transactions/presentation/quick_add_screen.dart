@@ -789,7 +789,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     }
   }
 
-  Future<void> _handleAirplaneToggle(Color projectAccent) async {
+  Future<void> _handleAirplaneToggle() async {
     if (_isFlightAnimating || _projects.isEmpty) return;
     final currentlyEnabled = ref.read(specialProjectModeProvider).isEnabled;
     setState(() => _isFlightAnimating = true);
@@ -798,7 +798,6 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         context,
         vsync: this,
         entering: !currentlyEnabled,
-        accentColor: projectAccent,
         onMidpoint: () {
           _toggleSpecialProjectMode(!currentlyEnabled);
         },
@@ -936,7 +935,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
               ),
               onPressed: () {
                 Navigator.of(ctx).pop();
-                _handleAirplaneToggle(projectAccent);
+                _handleAirplaneToggle();
               },
             ),
           ],
@@ -1020,18 +1019,20 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         : null;
     final bool isProjectMode = activeModeProject != null;
 
-    final projectAccent = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-    final projectButtonBg = const Color(0xFFD97706);
+    final projectAccent = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
+    const projectButtonBg = Color(0xFF0284C7);
 
     final amountBgColor = isProjectMode
-        ? (isDark ? const Color(0xFF2B2012) : const Color(0xFFFFFBEB))
+        ? (isDark
+            ? const Color(0xFF102A43).withValues(alpha: 0.90)
+            : Colors.white.withValues(alpha: 0.94))
         : (isDark
             ? const Color(0xFF1E293B)
             : (_transactionType == 'expense'
                 ? const Color(0xFFFEF2F2)
                 : (_transactionType == 'income' ? const Color(0xFFECFDF5) : const Color(0xFFEEF2FF))));
     final amountBorderColor = isProjectMode
-        ? (isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706))
+        ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0EA5E9))
         : (isDark
             ? const Color(0xFF334155)
             : (_transactionType == 'expense'
@@ -1051,10 +1052,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     return Scaffold(
       appBar: AppBar(
         backgroundColor: isProjectMode
-            ? (isDark ? const Color(0xFF2B2012) : const Color(0xFFFFF3CD))
+            ? (isDark ? const Color(0xFF0E2A47) : const Color(0xFFD6EEFF))
             : null,
         foregroundColor: isProjectMode
-            ? (isDark ? Colors.white : const Color(0xFF451A03))
+            ? (isDark ? Colors.white : const Color(0xFF0C4A6E))
             : null,
         leading: widget.isModal
             ? IconButton(
@@ -1132,6 +1133,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         top: false,
         child: Stack(
           children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: SkyCloudsBackground(
+                  key: const Key('quick_add_sky_clouds_bg'),
+                  isVisible: isProjectMode,
+                ),
+              ),
+            ),
             SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(16, 12, 16, canUseProjectMode ? 84 : 16),
               child: Column(
@@ -1337,10 +1346,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                       : (_transactionType == 'expense'
                           ? Colors.red.shade700
                           : (_transactionType == 'income' ? Colors.green.shade700 : Colors.blue.shade700)),
+                  foregroundColor: isProjectMode ? Colors.white : null,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 icon: Icon(
-                  isProjectMode ? Icons.folder_special_rounded : Icons.check,
+                  isProjectMode ? Icons.flight_takeoff_rounded : Icons.check,
                   size: 20,
                 ),
                 label: Text(
@@ -1368,13 +1378,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                 child: FloatingAirplaneButton(
                   key: const Key('quick_add_airplane_mode_btn'),
                   isProjectMode: isProjectMode,
-                  projectAccent: projectAccent,
                   tooltip: isProjectMode
                       ? (l10n?.specialProjectModeOffAction ??
                           (isThai ? 'ปิดโหมดโครงการพิเศษ' : 'Exit Special Project Mode'))
                       : (l10n?.specialProjectModeOnAction ??
                           (isThai ? 'เปิดโหมดโครงการพิเศษ' : 'Enter Special Project Mode')),
-                  onPressed: () => _handleAirplaneToggle(projectAccent),
+                  onPressed: _handleAirplaneToggle,
                 ),
               ),
           ],

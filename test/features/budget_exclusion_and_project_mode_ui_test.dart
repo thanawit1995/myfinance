@@ -185,8 +185,7 @@ void main() {
 
             expect(find.byType(BudgetHeroCard), findsOneWidget);
             expect(find.textContaining('ไม่รวมรายการคงที่/โครงการ'), findsOneWidget);
-            expect(find.text('ทริปเชียงใหม่'), findsOneWidget);
-            expect(find.text('กำลังอยู่ในโหมดโครงการพิเศษ'), findsOneWidget);
+            expect(find.text('กำลังอยู่ในโหมดโครงการพิเศษ'), findsNothing);
             expect(tester.takeException(), isNull);
           },
         );
@@ -274,7 +273,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Compact tappable project pill & floating airplane button + updated save button are visible
+        // Sky+clouds background, compact tappable project pill, floating airplane button & save button
+        expect(find.byKey(const Key('quick_add_sky_clouds_bg')), findsOneWidget);
         expect(find.byKey(const Key('quick_add_project_picker_pill')), findsOneWidget);
         expect(find.byKey(const Key('quick_add_airplane_mode_btn')), findsOneWidget);
         expect(find.text('ทริปเชียงใหม่'), findsOneWidget);

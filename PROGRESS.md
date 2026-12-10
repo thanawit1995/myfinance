@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับระยะห่างแถวพอร์ต/รายการประจำให้สมส่วน, โหมดโครงการพิเศษแบบไอคอนเครื่องบินลอย+แอนิเมชันบินข้ามจอ, และลูกน้ำคั่นหลักพันใน Quick Add)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับระยะบรรทัด `2px` เท่ารายการปกติ, ปุ่มเครื่องบินการ์ตูนลอยขยับเบาๆ + เครื่องบินลำโตสีขาว-ฟ้าพร้อมเมฆและโทนฟ้าขาวใน Quick Add, และถอดแบนเนอร์หน้าหลักออก)
+
+- [x] **Exact 2px Row Spacing, Cute White-Blue Airplane & Sky-Clouds Special Project Mode (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `special_project_flight_overlay.dart`, `quick_add_screen.dart`, `vault_home_screen.dart`, `lumi_desktop_layout.dart`, `budget_exclusion_and_project_mode_ui_test.dart`, `portfolio_holding_options_test.dart`) (10 ธ.ค. 2026)**:
+  - **ระยะห่างบรรทัด `2px` เท่ารายการปกติ (`portfolio_screen.dart`, `recurring_rules_screen.dart`)**:
+    - เปลี่ยน `PopupMenuButton(icon: ...)` ที่สร้างกล่อง `IconButton` สูง `40px` แฝง เป็น `PopupMenuButton(child: SizedBox(width: 22, height: 20, ...))` และห่อข้อความในเมนูย่อยด้วย `Flexible` ป้องกันการล้นขอบ
+    - ใช้ `vertical: 9` และ `SizedBox(height: 2)` ให้ระยะบรรทัดเท่าหน้ารายการธุรกรรมปกติทั้งสองหน้า
+  - **ปุ่มเครื่องบินการ์ตูน + เครื่องบินลำโตสีขาว-ฟ้า + โทนฟ้าขาวเมฆโอบล้อม (`special_project_flight_overlay.dart`, `quick_add_screen.dart`)**:
+    - สร้างปุ่มเครื่องบินการ์ตูนสีขาว-ฟ้าลอยขยับขึ้น-ลงและเอียงปีกเบาๆ (`FloatingAirplaneButton`, ปิด infinite repeat อัตโนมัติใน Widget Test)
+    - สร้างแอนิเมชันเครื่องบินโดยสารลำโต (`156px`) สีขาว-ฟ้า บินเฉียงข้ามจอพร้อมเมฆปุยและเส้นควันไอพ่นคู่, พื้นหลังเมฆสีฟ้า-ขาวโอบล้อมด้านบนและล่าง (`SkyCloudsBackground`), และเปลี่ยนโทน Quick Add ทั้งหมดเป็นฟ้า-ขาวทั้ง Light & Dark Mode
+  - **หน้าหลักสะอาดตา (`vault_home_screen.dart`, `lumi_desktop_layout.dart`)**: ถอดแบนเนอร์โหมดโครงการพิเศษออกจากหน้าหลักทั้ง VAULT และ Lumi
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **369/369** tests
 
 - [x] **Portfolio/Recurring Row Spacing, Floating Airplane Project Mode & Thousands Comma Formatter (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `quick_add_screen.dart`, `special_project_flight_overlay.dart`, `thousands_separator_input_formatter.dart`, `thousands_separator_input_formatter_test.dart`, `budget_exclusion_and_project_mode_ui_test.dart`, `portfolio_holding_options_test.dart`) (10 ธ.ค. 2026)**:
   - **พอร์ตการลงทุน & รายการประจำ (`portfolio_screen.dart`, `recurring_rules_screen.dart`)**:

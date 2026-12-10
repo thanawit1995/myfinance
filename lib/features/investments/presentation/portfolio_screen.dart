@@ -1608,7 +1608,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => _showHoldingOptions(context, h),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -1619,7 +1619,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Line 1: Symbol + Total Value (THB) + Compact Menu (no 48px bloat)
+                                // Line 1: Symbol + Total Value (THB) + Compact Menu (exact 20px height)
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
@@ -1650,13 +1650,18 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     const SizedBox(width: 4),
                                     PopupMenuButton<String>(
                                       tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
-                                      icon: Icon(Icons.more_vert, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                                      iconSize: 18,
                                       padding: EdgeInsets.zero,
-                                      style: const ButtonStyle(
-                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      child: SizedBox(
+                                        width: 22,
+                                        height: 20,
+                                        child: Center(
+                                          child: Icon(
+                                            Icons.more_vert,
+                                            size: 18,
+                                            color: theme.colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
                                       ),
-                                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                                       onSelected: (val) async {
                                         if (val == 'assign_portfolio') {
                                           await _showAssignPortfolioSheet(context, h.asset);
@@ -1680,7 +1685,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                             children: [
                                               Icon(Icons.folder_special_rounded, size: 18, color: theme.colorScheme.primary),
                                               const SizedBox(width: 8),
-                                              Text(l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio')),
+                                              Flexible(
+                                                child: Text(
+                                                  l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -1690,7 +1701,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                             children: [
                                               const Icon(Icons.edit_outlined, size: 18, color: Colors.orange),
                                               const SizedBox(width: 8),
-                                              Text(l10n?.portfolioEditAssetInfo ?? (isThai ? 'แก้ไขข้อมูลสินทรัพย์' : 'Edit Asset Info')),
+                                              Flexible(
+                                                child: Text(
+                                                  l10n?.portfolioEditAssetInfo ?? (isThai ? 'แก้ไขข้อมูลสินทรัพย์' : 'Edit Asset Info'),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -1700,7 +1717,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                             children: [
                                               const Icon(Icons.add_shopping_cart, size: 18, color: Colors.blue),
                                               const SizedBox(width: 8),
-                                              Text(isThai ? 'ซื้อเพิ่ม (Buy)' : 'Buy more (Buy)'),
+                                              Flexible(
+                                                child: Text(
+                                                  isThai ? 'ซื้อเพิ่ม (Buy)' : 'Buy more (Buy)',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -1710,7 +1733,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                             children: [
                                               const Icon(Icons.sell, size: 18, color: Colors.green),
                                               const SizedBox(width: 8),
-                                              Text(isThai ? 'ขาย (Sell FIFO)' : 'Sell (Sell FIFO)'),
+                                              Flexible(
+                                                child: Text(
+                                                  isThai ? 'ขาย (Sell FIFO)' : 'Sell (Sell FIFO)',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -1720,7 +1749,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                             children: [
                                               const Icon(Icons.receipt_long, size: 18, color: Colors.purple),
                                               const SizedBox(width: 8),
-                                              Text(isThai ? 'ตรวจสอบ Lot (FIFO)' : 'Inspect Lots (FIFO)'),
+                                              Flexible(
+                                                child: Text(
+                                                  isThai ? 'ตรวจสอบ Lot (FIFO)' : 'Inspect Lots (FIFO)',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                ),
+                                              ),
                                             ],
                                           ),
                                         ),
@@ -1728,7 +1763,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 3),
+                                const SizedBox(height: 2),
 
                                 // Line 2: Unit Cost -> Current Price + Unrealized P&L (full row width)
                                 Row(
@@ -1905,13 +1940,18 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                   const SizedBox(width: 4),
                                   PopupMenuButton<String>(
                                     tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
-                                    icon: const Icon(Icons.more_vert, size: 18),
-                                    iconSize: 18,
                                     padding: EdgeInsets.zero,
-                                    style: const ButtonStyle(
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 20,
+                                      child: Center(
+                                        child: Icon(
+                                          Icons.more_vert,
+                                          size: 18,
+                                          color: theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
                                     ),
-                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                           onSelected: (val) async {
                             if (val == 'assign_portfolio') {
                               await _showAssignPortfolioSheet(context, asset);
@@ -1929,7 +1969,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                 children: [
                                   Icon(Icons.folder_special_rounded, size: 18, color: theme.colorScheme.primary),
                                   const SizedBox(width: 8),
-                                  Text(l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio')),
+                                  Flexible(
+                                    child: Text(
+                                      l10n?.portfolioAssignToPortfolio ?? (isThai ? 'จัดเข้าพอร์ตการลงทุน' : 'Assign to Portfolio'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -1939,7 +1985,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                 children: [
                                   const Icon(Icons.edit_outlined, size: 18),
                                   const SizedBox(width: 8),
-                                  Text(isThai ? 'แก้ไขข้อมูล' : 'Edit Asset'),
+                                  Flexible(
+                                    child: Text(
+                                      isThai ? 'แก้ไขข้อมูล' : 'Edit Asset',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -1949,9 +2001,13 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                 children: [
                                   const Icon(Icons.delete_outline, size: 18, color: Colors.red),
                                   const SizedBox(width: 8),
-                                  Text(
-                                    isThai ? 'ลบสินทรัพย์' : 'Delete Asset',
-                                    style: const TextStyle(color: Colors.red),
+                                  Flexible(
+                                    child: Text(
+                                      isThai ? 'ลบสินทรัพย์' : 'Delete Asset',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.red),
+                                    ),
                                   ),
                                 ],
                               ),

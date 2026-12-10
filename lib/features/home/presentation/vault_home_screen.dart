@@ -212,11 +212,6 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   _buildHeader(context, ref, now, data),
                   const SizedBox(height: 14),
 
-                  if (data.activeSpecialProjectName != null) ...[
-                    _buildVaultSpecialProjectBanner(context, ref, data.activeSpecialProjectName!),
-                    const SizedBox(height: 12),
-                  ],
-
                   // 2. Master Budget — Hero card เดียวของหน้า
                   _buildMasterBudgetCard(context, data, now),
                   const SizedBox(height: 18),
@@ -1150,80 +1145,6 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildVaultSpecialProjectBanner(BuildContext context, WidgetRef ref, String projectName) {
-    final l10n = AppLocalizations.of(context);
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final isDark = VaultTheme.isDark(context);
-    final bgColor = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
-    final borderColor = isDark
-        ? const Color(0xFFF59E0B).withValues(alpha: 0.45)
-        : const Color(0xFFF59E0B).withValues(alpha: 0.55);
-    final accentText = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.folder_special_rounded, size: 19, color: accentText),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n?.specialProjectModeActiveLabel ??
-                      (isThai ? 'กำลังอยู่ในโหมดโครงการพิเศษ' : 'Special Project Mode Active'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: accentText,
-                  ),
-                ),
-                Text(
-                  projectName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: VaultTheme.primaryText(context),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: accentText,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: () async {
-              await ref.read(specialProjectModeProvider.notifier).disable();
-              await _reloadData();
-            },
-            child: Text(
-              l10n?.specialProjectModeOffAction ?? (isThai ? 'ปิดโหมด' : 'Turn Off'),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
       ),
     );
   }

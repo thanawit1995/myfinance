@@ -3,7 +3,6 @@ import '../../../../../core/database/app_database.dart';
 import '../../../../../core/database/daos/insurance_dao.dart';
 import '../../../../../core/money/money.dart';
 import '../../../../../core/theme/vault_theme.dart';
-import '../../../../../l10n/app_localizations.dart';
 import 'budget_hero_card.dart';
 import 'financial_overview_card.dart';
 import 'lumi_tip_card.dart';
@@ -114,16 +113,10 @@ class LumiDesktopLayout extends StatelessWidget {
     );
 
     final countedExpense = data.countedBudgetExpenseSatang ?? data.totalExpenseSatang;
-    final hasSpecialProject =
-        data.activeSpecialProjectName != null && data.activeSpecialProjectName!.trim().isNotEmpty;
 
     final heroWithBubble = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (hasSpecialProject) ...[
-          _buildSpecialProjectModeBanner(context, data.activeSpecialProjectName!),
-          const SizedBox(height: 10),
-        ],
         BudgetHeroCard(
           remainingSatang: data.remainingBudgetSatang,
           totalBudgetSatang: data.totalBudgetSatang,
@@ -386,76 +379,6 @@ class LumiDesktopLayout extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSpecialProjectModeBanner(BuildContext context, String projectName) {
-    final l10n = AppLocalizations.of(context);
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
-    final borderColor = isDark ? const Color(0xFFF59E0B).withValues(alpha: 0.45) : const Color(0xFFF59E0B).withValues(alpha: 0.55);
-    final accentText = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-    final primaryText = isDark ? Colors.white : const Color(0xFF451A03);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.folder_special_rounded, size: 18, color: accentText),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  l10n?.specialProjectModeActiveLabel ??
-                      (isThai ? 'กำลังอยู่ในโหมดโครงการพิเศษ' : 'Special Project Mode Active'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: accentText,
-                  ),
-                ),
-                Text(
-                  projectName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: primaryText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: accentText,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              minimumSize: const Size(0, 32),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            onPressed: onTurnOffSpecialProjectMode,
-            child: Text(
-              l10n?.specialProjectModeOffAction ?? (isThai ? 'ปิดโหมด' : 'Turn Off'),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
       ),
     );
   }

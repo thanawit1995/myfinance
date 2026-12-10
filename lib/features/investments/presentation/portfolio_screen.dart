@@ -1596,7 +1596,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             if (h.asset.portfolioId != null) {
               assetPortfolioName = portfolios.where((p) => p.id == h.asset.portfolioId).firstOrNull?.name;
             }
-            final metadataText = '${h.asset.currencyCode}${assetPortfolioName != null ? ' · $assetPortfolioName' : ''}';
+            final hasSubPortfolio = assetPortfolioName != null && assetPortfolioName.trim().isNotEmpty;
             final pnlColor = isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
 
             return Column(
@@ -1610,19 +1610,16 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: _buildCompactAssetIcon(theme, h.asset.icon, h.asset.symbol),
-                          ),
-                          const SizedBox(width: 10),
+                          _buildCompactAssetIcon(theme, h.asset.icon, h.asset.symbol),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Line 1: Symbol + Total Value (THB) + Compact Menu
+                                // Line 1: Symbol + Total Value (THB) + Compact Menu (no 48px bloat)
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
@@ -1635,6 +1632,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                           fontWeight: FontWeight.w700,
                                           fontSize: 14.5,
                                           color: theme.colorScheme.onSurface,
+                                          height: 1.25,
                                         ),
                                       ),
                                     ),
@@ -1646,14 +1644,19 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                         fontSize: 14.5,
                                         color: theme.colorScheme.onSurface,
                                         fontFeatures: const [FontFeature.tabularFigures()],
+                                        height: 1.25,
                                       ),
                                     ),
-                                    const SizedBox(width: 2),
+                                    const SizedBox(width: 4),
                                     PopupMenuButton<String>(
                                       tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
                                       icon: Icon(Icons.more_vert, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                                      iconSize: 18,
                                       padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
+                                      style: const ButtonStyle(
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                                       onSelected: (val) async {
                                         if (val == 'assign_portfolio') {
                                           await _showAssignPortfolioSheet(context, h.asset);
@@ -1725,7 +1728,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 3),
 
                                 // Line 2: Unit Cost -> Current Price + Unrealized P&L (full row width)
                                 Row(
@@ -1785,18 +1788,19 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 2),
 
-                                // Line 3: Currency & Sub-portfolio metadata
-                                Text(
-                                  metadataText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                if (hasSubPortfolio) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    assetPortfolioName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -1850,7 +1854,6 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                   ? portfolios.where((p) => p.id == asset.portfolioId).firstOrNull?.name
                   : null;
               final metaParts = <String>[
-                asset.currencyCode,
                 if (asset.market != null && asset.market!.isNotEmpty) asset.market!,
                 ?assetPortfolioName,
               ];
@@ -1862,13 +1865,10 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: _buildCompactAssetIcon(theme, asset.icon, asset.symbol),
-                        ),
-                        const SizedBox(width: 10),
+                        _buildCompactAssetIcon(theme, asset.icon, asset.symbol),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1892,7 +1892,8 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                   FilledButton.tonal(
                                     style: FilledButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      minimumSize: const Size(0, 30),
+                                      minimumSize: const Size(0, 28),
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                       visualDensity: VisualDensity.compact,
                                     ),
                                     onPressed: () async {
@@ -1901,11 +1902,16 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     },
                                     child: Text(isThai ? 'ซื้อ' : 'Buy', style: const TextStyle(fontSize: 12)),
                                   ),
+                                  const SizedBox(width: 4),
                                   PopupMenuButton<String>(
                                     tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
                                     icon: const Icon(Icons.more_vert, size: 18),
+                                    iconSize: 18,
                                     padding: EdgeInsets.zero,
-                                    constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
+                                    style: const ButtonStyle(
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                           onSelected: (val) async {
                             if (val == 'assign_portfolio') {
                               await _showAssignPortfolioSheet(context, asset);

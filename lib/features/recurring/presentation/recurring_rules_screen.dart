@@ -649,8 +649,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
         : '';
     final dateText = DateFormat('d MMM', isThai ? 'th' : 'en_US').format(rule.nextRunDate);
     final freqText = _formatFrequency(rule, l10n);
-    final isWide = MediaQuery.sizeOf(context).width >= 520;
-    final metaLine = isWide && accText.isNotEmpty
+    final metaLine = accText.isNotEmpty
         ? '$freqText • $dateText • $accText'
         : '$freqText • $dateText';
 
@@ -666,34 +665,31 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // Leading squircle icon
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: typeColor.withValues(alpha: isDark ? 0.18 : 0.11),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      _getTypeIcon(rule.transactionType),
-                      size: 17,
-                      color: typeColor,
-                    ),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: typeColor.withValues(alpha: isDark ? 0.18 : 0.11),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    _getTypeIcon(rule.transactionType),
+                    size: 17,
+                    color: typeColor,
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
 
-                // Content column using full remaining row width
+                // Compact 2-line content
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Line 1: Full-width Title + Amount (no Switch or menu crowding)
+                      // Line 1: Full-width Title + Amount
                       Row(
                         children: [
                           Expanded(
@@ -706,7 +702,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: primaryText,
-                                height: 1.3,
+                                height: 1.25,
                               ),
                             ),
                           ),
@@ -723,7 +719,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                       ),
                       const SizedBox(height: 4),
 
-                      // Line 2: Badge + Frequency + Next date (+ Post Now + Compact Switch + Menu)
+                      // Line 2: Badge + Schedule/Date/Account (+ Post Now + Compact Switch + Menu)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
@@ -757,7 +753,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                                     ? FontWeight.w600
                                     : FontWeight.normal,
                                 color: (isDue && rule.isActive) ? negative : secondaryText,
-                                height: 1.3,
+                                height: 1.25,
                               ),
                             ),
                           ),
@@ -797,8 +793,8 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ],
                           const SizedBox(width: 6),
                           SizedBox(
-                            width: 38,
-                            height: 24,
+                            width: 36,
+                            height: 22,
                             child: FittedBox(
                               fit: BoxFit.contain,
                               child: Switch(
@@ -811,11 +807,15 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 2),
+                          const SizedBox(width: 4),
                           PopupMenuButton<String>(
                             icon: Icon(Icons.more_vert_rounded, size: 18, color: secondaryText),
+                            iconSize: 18,
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
+                            style: const ButtonStyle(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
                             tooltip: l10n.recurringOptions,
                             onSelected: (action) async {
                               if (action == 'edit') {
@@ -880,22 +880,6 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ),
                         ],
                       ),
-
-                      // Line 3 (mobile only): Account name without crowding schedule or title
-                      if (!isWide && accText.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          accText,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontSize: 11,
-                            color: VaultTheme.mutedText(context),
-                            height: 1.25,
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),

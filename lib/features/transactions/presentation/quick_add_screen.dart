@@ -1,7 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
@@ -15,6 +14,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../../budget/data/special_project_mode_provider.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../core/widgets/special_project_flight_overlay.dart';
+import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
 import '../../insurance/presentation/insurance_policy_form_dialog.dart';
 import '../../recurring/domain/recurring_engine.dart';
@@ -46,8 +47,10 @@ class QuickAddScreen extends ConsumerStatefulWidget {
   ConsumerState<QuickAddScreen> createState() => _QuickAddScreenState();
 }
 
-class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
+class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
+    with SingleTickerProviderStateMixin {
   static const _uuid = Uuid();
+  bool _isFlightAnimating = false;
 
   String _transactionType = 'expense'; // 'expense', 'income', 'transfer'
   String _amountString = '0';
@@ -115,7 +118,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       _tag = 'policy:${widget.initialPolicyId},deduction:life_insurance';
     }
     if (widget.initialAmountSatang != null && widget.initialAmountSatang! > 0) {
-      _amountString = (widget.initialAmountSatang! / 100.0).toStringAsFixed(0);
+      final whole = widget.initialAmountSatang! ~/ 100;
+      final frac = widget.initialAmountSatang! % 100;
+      final raw = frac == 0
+          ? '$whole'
+          : '$whole.${frac.toString().padLeft(2, '0')}';
+      _amountString = ThousandsSeparatorInputFormatter.formatRaw(raw);
       _amountController.text = _amountString;
     }
     if (widget.initialNote != null && widget.initialNote!.isNotEmpty) {
@@ -458,10 +466,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   void _applyTransactionFromHistory(Transaction tx) {
     setState(() {
-      _amountString = (tx.amountOriginalSatang / 100.0).toStringAsFixed(2);
-      if (_amountString.endsWith('.00')) {
-        _amountString = _amountString.substring(0, _amountString.length - 3);
-      }
+      final whole = tx.amountOriginalSatang ~/ 100;
+      final frac = tx.amountOriginalSatang % 100;
+      final raw = frac == 0
+          ? '$whole'
+          : '$whole.${frac.toString().padLeft(2, '0')}';
+      _amountString = ThousandsSeparatorInputFormatter.formatRaw(raw);
       _amountController.text = _amountString;
       _selectedAccountId = tx.sourceAccountId;
       _selectedDestinationAccountId = tx.destinationAccountId;
@@ -483,9 +493,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
   Future<void> _submitTransaction() async {
     final rawAmountText = _amountController.text.trim();
-    final effectiveAmountStr = rawAmountText.isNotEmpty ? rawAmountText : _amountString;
-    final parsedAmount = double.tryParse(effectiveAmountStr) ?? 0.0;
-    if (parsedAmount <= 0) {
+    final effectiveAmountStr =
+        (rawAmountText.isNotEmpty ? rawAmountText : _amountString).replaceAll(',', '').trim();
+    final parsedMoney = Money.tryParse(effectiveAmountStr);
+    final parsedDecimal = Decimal.tryParse(effectiveAmountStr);
+    if (parsedMoney == null || parsedDecimal == null || parsedMoney.inSatang <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('กรุณาระบุจำนวนเงินที่มากกว่า 0')),
       );
@@ -499,7 +511,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       return;
     }
 
-    final amountSatang = (parsedAmount * 100).round();
+    final amountSatang = parsedMoney.inSatang;
     final now = DateTime.now();
 
     final sourceAccount = await ref.read(accountsDaoProvider).getAccountById(_selectedAccountId!);
@@ -518,8 +530,16 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         final dstCurrency = destAccount.currencyCode;
 
         if (srcCurrency != dstCurrency) {
-          final secondaryAmount = double.tryParse(_usdAmountString) ?? 0.0;
-          if (secondaryAmount <= 0) {
+          final rawDest = (_usdController.text.trim().isNotEmpty
+                  ? _usdController.text
+                  : _usdAmountString)
+              .replaceAll(',', '')
+              .trim();
+          final secondaryMoney = Money.tryParse(rawDest);
+          final secondaryDecimal = Decimal.tryParse(rawDest);
+          if (secondaryMoney == null ||
+              secondaryDecimal == null ||
+              secondaryMoney.inSatang <= 0) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text('กรุณาระบุจำนวนเงินปลายทาง ($dstCurrency)')),
@@ -529,25 +549,28 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           }
 
           if (srcCurrency == 'THB' && dstCurrency == 'USD') {
-            // THB -> USD: parsedAmount is THB, secondaryAmount is USD
+            // THB -> USD: parsedDecimal is THB, secondaryDecimal is USD
             currencyCode = 'USD';
-            amountOriginalSatang = (secondaryAmount * 100).round(); // USD cents
-            amountThbSatang = amountSatang; // THB satang from keypad
-            final calculatedRate = parsedAmount / secondaryAmount;
+            amountOriginalSatang = secondaryMoney.inSatang; // USD cents
+            amountThbSatang = amountSatang; // THB satang
+            final calculatedRate =
+                (parsedDecimal / secondaryDecimal).toDecimal(scaleOnInfinitePrecision: 6);
             fxRate = calculatedRate.toStringAsFixed(6);
           } else if (srcCurrency == 'USD' && dstCurrency == 'THB') {
-            // USD -> THB: parsedAmount is USD, secondaryAmount is THB (bringing money back to Thailand)
+            // USD -> THB: parsedDecimal is USD, secondaryDecimal is THB (bringing money back to Thailand)
             currencyCode = 'USD';
-            amountOriginalSatang = amountSatang; // USD cents from keypad
-            amountThbSatang = (secondaryAmount * 100).round(); // THB satang from card
-            final calculatedRate = secondaryAmount / parsedAmount;
+            amountOriginalSatang = amountSatang; // USD cents
+            amountThbSatang = secondaryMoney.inSatang; // THB satang
+            final calculatedRate =
+                (secondaryDecimal / parsedDecimal).toDecimal(scaleOnInfinitePrecision: 6);
             fxRate = calculatedRate.toStringAsFixed(6);
           } else {
             // Generic foreign currency exchange
             currencyCode = dstCurrency != 'THB' ? dstCurrency : srcCurrency;
-            amountOriginalSatang = (secondaryAmount * 100).round();
+            amountOriginalSatang = secondaryMoney.inSatang;
             amountThbSatang = amountSatang;
-            final calculatedRate = parsedAmount / secondaryAmount;
+            final calculatedRate =
+                (parsedDecimal / secondaryDecimal).toDecimal(scaleOnInfinitePrecision: 6);
             fxRate = calculatedRate.toStringAsFixed(6);
           }
         } else if (srcCurrency == 'USD' && dstCurrency == 'USD') {
@@ -744,6 +767,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           _amountString = '0';
           _amountController.clear();
           _usdAmountString = '0';
+          _usdController.clear();
           _note = '';
           _noteController.clear();
           _tag = null;
@@ -763,6 +787,162 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         }
       }
     }
+  }
+
+  Future<void> _handleAirplaneToggle(Color projectAccent) async {
+    if (_isFlightAnimating || _projects.isEmpty) return;
+    final currentlyEnabled = ref.read(specialProjectModeProvider).isEnabled;
+    setState(() => _isFlightAnimating = true);
+    try {
+      await playSpecialProjectFlightTransition(
+        context,
+        vsync: this,
+        entering: !currentlyEnabled,
+        accentColor: projectAccent,
+        onMidpoint: () {
+          _toggleSpecialProjectMode(!currentlyEnabled);
+        },
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isFlightAnimating = false);
+      }
+    }
+  }
+
+  Future<void> _showProjectPickerSheet(
+    BuildContext context,
+    bool isThai,
+    String activeProjectId,
+    Color projectAccent,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: VaultTheme.surface(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: VaultTheme.border(ctx),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Icon(Icons.flight_rounded, color: projectAccent, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  l10n?.specialProjectModeSwitchProject ??
+                      (isThai ? 'เลือกโครงการพิเศษ' : 'Select Special Project'),
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: VaultTheme.primaryText(ctx),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: _projects.length,
+                separatorBuilder: (_, _) => Divider(
+                  height: 1,
+                  thickness: 0.6,
+                  color: VaultTheme.border(ctx),
+                ),
+                itemBuilder: (_, index) {
+                  final p = _projects[index];
+                  final selected = p.id == activeProjectId;
+                  return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    leading: Icon(
+                      selected ? Icons.flight_takeoff_rounded : Icons.folder_special_outlined,
+                      color: selected ? projectAccent : VaultTheme.secondaryText(ctx),
+                    ),
+                    title: Text(
+                      p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        color: VaultTheme.primaryText(ctx),
+                      ),
+                    ),
+                    subtitle: selected && _activeSpecialProjectStatus != null
+                        ? Text(
+                            _activeSpecialProjectStatus!.remainingSatang >= 0
+                                ? '${isThai ? 'เหลือ' : 'Left'} ${Money(_activeSpecialProjectStatus!.remainingSatang).format(symbol: '฿')} / ${Money(p.targetBudgetSatang).format(symbol: '฿')}'
+                                : '${isThai ? 'เกินงบ' : 'Over'} ${Money(_activeSpecialProjectStatus!.remainingSatang.abs()).format(symbol: '฿')}',
+                            style: VaultTheme.tabular(
+                              fontSize: 11.5,
+                              color: _activeSpecialProjectStatus!.remainingSatang >= 0
+                                  ? VaultTheme.secondaryText(ctx)
+                                  : VaultTheme.negative(ctx),
+                            ),
+                          )
+                        : (p.targetBudgetSatang > 0
+                            ? Text(
+                                '${isThai ? 'งบโครงการ' : 'Budget'} ${Money(p.targetBudgetSatang).format(symbol: '฿')}',
+                                style: VaultTheme.tabular(
+                                  fontSize: 11.5,
+                                  color: VaultTheme.secondaryText(ctx),
+                                ),
+                              )
+                            : null),
+                    trailing: selected
+                        ? Icon(Icons.check_circle_rounded, color: projectAccent)
+                        : null,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      if (!selected) {
+                        _toggleSpecialProjectMode(true, projectId: p.id);
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Divider(height: 1, thickness: 0.7, color: VaultTheme.border(ctx)),
+            const SizedBox(height: 6),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: VaultTheme.negative(ctx),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              icon: const Icon(Icons.flight_land_rounded, size: 18),
+              label: Text(
+                l10n?.specialProjectModeOffAction ??
+                    (isThai ? 'ปิดโหมดโครงการพิเศษ' : 'Exit Special Project Mode'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _handleAirplaneToggle(projectAccent);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleSpecialProjectMode(bool enable, {String? projectId}) async {
@@ -840,10 +1020,6 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         : null;
     final bool isProjectMode = activeModeProject != null;
 
-    final projectBannerBg = isDark ? const Color(0xFF332615) : const Color(0xFFFFF8E6);
-    final projectBannerBorder = isDark
-        ? const Color(0xFFF59E0B).withValues(alpha: 0.6)
-        : const Color(0xFFF59E0B).withValues(alpha: 0.75);
     final projectAccent = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
     final projectButtonBg = const Color(0xFFD97706);
 
@@ -868,6 +1044,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final srcAcc = _currentSourceAccount;
     final srcCurrency = srcAcc?.currencyCode ?? 'THB';
     final srcSymbol = srcCurrency == 'USD' ? '\$ ' : (srcCurrency == 'THB' ? '฿ ' : '$srcCurrency ');
+    final amountTextLen = _amountController.text.length;
+    final double dynamicAmountFontSize = amountTextLen > 13 ? 23.0 : (amountTextLen > 10 ? 27.0 : 32.0);
+    final bool canUseProjectMode = _projects.isNotEmpty && widget.initialPolicyId == null;
 
     return Scaffold(
       appBar: AppBar(
@@ -892,17 +1071,53 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-            if (isProjectMode)
-              Text(
-                '${l10n?.specialProjectModeTitle ?? (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode')}: ${activeModeProject.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: projectAccent,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SizeTransition(
+                  sizeFactor: anim,
+                  alignment: Alignment.topCenter,
+                  child: child,
                 ),
               ),
+              child: isProjectMode
+                  ? InkWell(
+                      key: const Key('quick_add_project_picker_pill'),
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => _showProjectPickerSheet(
+                        context,
+                        isThai,
+                        activeModeProject.id,
+                        projectAccent,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 1, bottom: 2, right: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.max,
+                          children: [
+                            Icon(Icons.flight_rounded, size: 13, color: projectAccent),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                activeModeProject.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: projectAccent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: projectAccent),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(key: ValueKey('normal_mode_subtitle')),
+            ),
           ],
         ),
         actions: [
@@ -915,157 +1130,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       ),
       body: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            children: [
-              // Special Project Mode Banner (Active) or Quick Switch (When projects exist)
-              if (isProjectMode) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: projectBannerBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: projectBannerBorder, width: 1.2),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.folder_special_rounded, color: projectAccent, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  l10n?.specialProjectModeActiveLabel ??
-                                      (isThai ? 'กำลังอยู่ในโหมดโครงการพิเศษ' : 'Special Project Mode Active'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: projectAccent,
-                                  ),
-                                ),
-                                Text(
-                                  activeModeProject.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: isDark ? Colors.white : const Color(0xFF451A03),
-                                  ),
-                                ),
-                                if (_activeSpecialProjectStatus != null)
-                                  Text(
-                                    _activeSpecialProjectStatus!.remainingSatang >= 0
-                                        ? '${l10n?.leftBudget ?? (isThai ? 'เหลือ' : 'Left')} ${Money(_activeSpecialProjectStatus!.remainingSatang).format(symbol: '฿')} / ${Money(activeModeProject.targetBudgetSatang).format(symbol: '฿')}'
-                                        : '${l10n?.budgetOverByLabel ?? (isThai ? 'เกินงบ' : 'Over by')} ${Money(_activeSpecialProjectStatus!.remainingSatang.abs()).format(symbol: '฿')}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: _activeSpecialProjectStatus!.remainingSatang >= 0
-                                          ? (isDark ? const Color(0xFFE5D4C0) : const Color(0xFF78350F))
-                                          : VaultTheme.negative(context),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Switch(
-                            value: true,
-                            activeThumbColor: projectAccent,
-                            onChanged: (val) {
-                              if (!val) {
-                                _toggleSpecialProjectMode(false);
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      if (_projects.length > 1) ...[
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String>(
-                          initialValue: activeModeProject.id,
-                          isExpanded: true,
-                          decoration: InputDecoration(
-                            labelText: l10n?.specialProjectModeSwitchProject ??
-                                (isThai ? 'สลับโครงการ' : 'Switch Project'),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          items: _projects
-                              .map((p) => DropdownMenuItem(
-                                    value: p.id,
-                                    child: Text(
-                                      p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              _toggleSpecialProjectMode(true, projectId: val);
-                            }
-                          },
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ] else if (_projects.isNotEmpty && widget.initialPolicyId == null) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.7)),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.folder_special_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n?.specialProjectModeTitle ??
-                              (isThai ? 'โหมดโครงการพิเศษ' : 'Special Project Mode'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ),
-                      Switch(
-                        value: false,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onChanged: (val) {
-                          if (val) {
-                            _toggleSpecialProjectMode(true);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-              ],
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, canUseProjectMode ? 84 : 16),
+              child: Column(
+                children: [
             // 1. Transaction Type Segmented Buttons
             SizedBox(
               height: 38,
@@ -1102,8 +1172,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             _buildDateSelectorRow(theme, isThai),
             const SizedBox(height: 10),
 
-            // 2. Big Amount Display (Interactive Modern Native Numeric Input)
-            Container(
+            // 2. Big Amount Display (Interactive Modern Native Numeric Input with Smooth Transition & Thousands Commas)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeInOutCubic,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
               decoration: BoxDecoration(
@@ -1145,7 +1217,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                       Text(
                         srcSymbol.trim(),
                         style: TextStyle(
-                          fontSize: 30,
+                          fontSize: dynamicAmountFontSize * 0.92,
                           fontWeight: FontWeight.bold,
                           color: amountTextColor,
                         ),
@@ -1153,23 +1225,23 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                       const SizedBox(width: 8),
                       Flexible(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 80, maxWidth: 260),
+                          constraints: const BoxConstraints(minWidth: 100, maxWidth: 320),
                           child: TextField(
                             controller: _amountController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                            inputFormatters: const [
+                              ThousandsSeparatorInputFormatter(maxDecimalDigits: 2),
                             ],
                             textAlign: TextAlign.left,
-                            style: TextStyle(
-                              fontSize: 32,
+                            style: VaultTheme.tabular(
+                              fontSize: dynamicAmountFontSize,
                               fontWeight: FontWeight.bold,
                               color: amountTextColor,
                             ),
                             decoration: InputDecoration(
                               hintText: '0.00',
                               hintStyle: TextStyle(
-                                fontSize: 32,
+                                fontSize: dynamicAmountFontSize,
                                 fontWeight: FontWeight.bold,
                                 color: amountTextColor.withValues(alpha: 0.35),
                               ),
@@ -1289,6 +1361,24 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           ],
         ),
       ),
+            if (canUseProjectMode)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: FloatingAirplaneButton(
+                  key: const Key('quick_add_airplane_mode_btn'),
+                  isProjectMode: isProjectMode,
+                  projectAccent: projectAccent,
+                  tooltip: isProjectMode
+                      ? (l10n?.specialProjectModeOffAction ??
+                          (isThai ? 'ปิดโหมดโครงการพิเศษ' : 'Exit Special Project Mode'))
+                      : (l10n?.specialProjectModeOnAction ??
+                          (isThai ? 'เปิดโหมดโครงการพิเศษ' : 'Enter Special Project Mode')),
+                  onPressed: () => _handleAirplaneToggle(projectAccent),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1715,8 +1805,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     setState(() {
       _selectedPolicyId = policy.id;
       _selectedPolicyName = policy.policyName;
-      final amountThb = policy.annualPremiumSatang / 100.0;
-      _amountString = amountThb.toStringAsFixed(0);
+      final whole = policy.annualPremiumSatang ~/ 100;
+      final frac = policy.annualPremiumSatang % 100;
+      final raw = frac == 0
+          ? '$whole'
+          : '$whole.${frac.toString().padLeft(2, '0')}';
+      _amountString = ThousandsSeparatorInputFormatter.formatRaw(raw);
       _amountController.text = _amountString;
       if (_noteController.text.trim().isEmpty || _noteController.text.startsWith('ชำระเบี้ย')) {
         _noteController.text = 'ชำระเบี้ย ${policy.policyName}';
@@ -2356,8 +2450,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 
         final isThai = Localizations.localeOf(context).languageCode == 'th';
         final isDark = theme.brightness == Brightness.dark;
-        final parsedSrc = double.tryParse(_amountString) ?? 0.0;
-        final parsedDst = double.tryParse(_usdAmountString) ?? 0.0;
+        final parsedSrc =
+            double.tryParse(_amountString.replaceAll(',', '').trim()) ?? 0.0;
+        final parsedDst =
+            double.tryParse(_usdAmountString.replaceAll(',', '').trim()) ?? 0.0;
         String fxHint = '';
         if (parsedSrc > 0 && parsedDst > 0) {
           if (srcCurrency == 'THB' && dstCurrency == 'USD') {
@@ -2437,8 +2533,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
               TextField(
                 controller: _usdController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                inputFormatters: const [
+                  ThousandsSeparatorInputFormatter(maxDecimalDigits: 2),
                 ],
                 style: TextStyle(
                   fontSize: 22,
@@ -2534,11 +2630,20 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         }
 
         final isThai = Localizations.localeOf(context).languageCode == 'th';
-        final currentAmount = double.tryParse(_amountString) ?? 0.0;
-        final secondaryAmount = double.tryParse(_usdAmountString) ?? 0.0;
+        final srcClean = _amountString.replaceAll(',', '').trim();
+        final dstClean = _usdAmountString.replaceAll(',', '').trim();
+        final currentMoney = Money.tryParse(srcClean) ?? const Money.zero();
+        final secondaryMoney = Money.tryParse(dstClean) ?? const Money.zero();
         final currentAmountThbSatang = src.currencyCode != 'THB'
-            ? (secondaryAmount > 0 ? (secondaryAmount * 100).round() : (currentAmount * 35.0 * 100).round())
-            : (currentAmount * 100).round();
+            ? (secondaryMoney.inSatang > 0
+                ? secondaryMoney.inSatang
+                : ((Decimal.tryParse(srcClean) ?? Decimal.zero) *
+                        Decimal.fromInt(35) *
+                        Decimal.fromInt(100))
+                    .round()
+                    .toBigInt()
+                    .toInt())
+            : currentMoney.inSatang;
 
         final isWithinPrincipal = remainingPrincipalSatang >= currentAmountThbSatang;
         final currentYear = DateTime.now().year;

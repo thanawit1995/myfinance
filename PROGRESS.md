@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับปรุงแถวพอร์ตการลงทุนและรายการอัตโนมัติป้องกันข้อความถูกตัด `...` บนมือถือ)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับระยะห่างแถวพอร์ต/รายการประจำให้สมส่วน, โหมดโครงการพิเศษแบบไอคอนเครื่องบินลอย+แอนิเมชันบินข้ามจอ, และลูกน้ำคั่นหลักพันใน Quick Add)
+
+- [x] **Portfolio/Recurring Row Spacing, Floating Airplane Project Mode & Thousands Comma Formatter (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `quick_add_screen.dart`, `special_project_flight_overlay.dart`, `thousands_separator_input_formatter.dart`, `thousands_separator_input_formatter_test.dart`, `budget_exclusion_and_project_mode_ui_test.dart`, `portfolio_holding_options_test.dart`) (10 ธ.ค. 2026)**:
+  - **พอร์ตการลงทุน & รายการประจำ (`portfolio_screen.dart`, `recurring_rules_screen.dart`)**:
+    - บีบขนาด `PopupMenuButton` ด้วย `MaterialTapTargetSize.shrinkWrap` + `24×24` แก้ระยะห่างบรรทัดถ่างผิดสัดส่วน, จัดไอคอนซ้ายให้อยู่กึ่งกลางแนวตั้งสมดุล, ตัดป้าย `THB/USD` ออก (ดูจาก `฿`/`$` แทน) เหลือ 2 บรรทัดกระชับ (แสดงชื่อพอร์ตย่อยเฉพาะเมื่อกำหนดไว้), และคืนแถว 2 บรรทัดให้รายการอัตโนมัติพร้อมชื่อบัญชีต่อท้าย
+  - **โหมดโครงการพิเศษแบบไอคอนเครื่องบินลอย (`special_project_flight_overlay.dart`, `quick_add_screen.dart`)**:
+    - ถอดกล่องแบนเนอร์ใหญ่ด้านบนออก เปลี่ยนเป็นปุ่ม **ไอคอนเครื่องบินลอย** มุมขวาล่าง (`FloatingAirplaneButton`) เมื่อแตะจะมี **เอฟเฟกต์เครื่องบินบินเฉียงข้ามทั้งจอพร้อมเส้นควัน** แล้วค่อยเปลี่ยนธีมหน้าจออย่างนุ่มนวล (`AnimatedContainer` + `AnimatedSwitcher`)
+    - แสดงชื่อโครงการแบบแตะสลับได้ใต้หัวข้อ Quick Add (`✈️ ชื่อโครงการ ▾`) กดเพื่อสลับไปโครงการอื่น ดูยอดคงเหลือ หรือออกจากโหมดได้ทันที
+  - **ลูกน้ำคั่นหลักพันใน Quick Add (`thousands_separator_input_formatter.dart`, `quick_add_screen.dart`)**:
+    - ใส่ `,` คั่นทุก 3 หลักอัตโนมัติขณะพิมพ์ (เช่น `1,000`, `1,234,567`, `123,456,789.50`) พร้อมย่อฟอนต์อัตโนมัติเมื่อตัวเลขยาว และเปลี่ยนการคำนวณยอดเงินใน `_submitTransaction()` ทั้งหมดเป็น `Money`/`Decimal` (`int` สตางค์) แทน `double`
+  - **การทดสอบ**: เพิ่ม `thousands_separator_input_formatter_test.dart` และอัปเดต UI tests (`flutter analyze` **0 issues**, `flutter test` ผ่าน **369/369** tests)
 
 - [x] **Portfolio Holdings & Recurring Rules Anti-Truncation Layout (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_holding_options_test.dart`, `recurring_rules_ui_test.dart`) (10 ธ.ค. 2026)**:
   - **พอร์ตการลงทุน → สินทรัพย์ที่ถือครอง & รอเข้าซื้อ (`portfolio_screen.dart`)**:

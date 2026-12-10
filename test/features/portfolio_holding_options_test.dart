@@ -284,9 +284,10 @@ void main() {
         final symbolFinder = find.text('SCBGOLDH').last;
         expect(symbolFinder, findsOneWidget);
         expect(tester.getSize(symbolFinder).width, greaterThan(110));
-        final metaFinder = find.textContaining('พอร์ตเกษียณ DCA').last;
+        final metaFinder = find.text('พอร์ตเกษียณ DCA').last;
         expect(metaFinder, findsOneWidget);
-        expect(tester.getSize(metaFinder).width, greaterThan(180));
+        expect(tester.getSize(metaFinder).width, greaterThan(140));
+        expect(find.text('THB'), findsNothing);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();

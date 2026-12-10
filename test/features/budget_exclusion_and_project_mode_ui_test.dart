@@ -250,7 +250,7 @@ void main() {
       'Light': VaultTheme.lightTheme,
       'Dark': VaultTheme.darkTheme,
     }.entries) {
-      testWidgets('Transforms QuickAddScreen UI in Special Project Mode and switches off cleanly (${entry.key})',
+      testWidgets('Transforms QuickAddScreen via floating airplane mode, switches projects, and formats commas (${entry.key})',
           (tester) async {
         SharedPreferences.setMockInitialValues({
           SpecialProjectModeNotifier.keyEnabled: true,
@@ -274,18 +274,33 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Active mode banner & updated save button are visible
-        expect(find.text('กำลังอยู่ในโหมดโครงการพิเศษ'), findsOneWidget);
+        // Compact tappable project pill & floating airplane button + updated save button are visible
+        expect(find.byKey(const Key('quick_add_project_picker_pill')), findsOneWidget);
+        expect(find.byKey(const Key('quick_add_airplane_mode_btn')), findsOneWidget);
+        expect(find.text('ทริปเชียงใหม่'), findsOneWidget);
         expect(find.text('บันทึกลงโครงการ: ทริปเชียงใหม่'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        // Turn OFF switch in Quick Add banner -> returns to normal mode
-        await tester.tap(find.byType(Switch).first);
+        // Comma formatting works cleanly on 6/7-digit amounts
+        await tester.enterText(find.byType(TextField).first, '1234567');
+        await tester.pumpAndSettle();
+        final amountField = tester.widget<TextField>(find.byType(TextField).first);
+        expect(amountField.controller?.text, '1,234,567');
+
+        // Tap project name pill -> opens bottom sheet to switch or exit
+        await tester.tap(find.byKey(const Key('quick_add_project_picker_pill')));
+        await tester.pumpAndSettle();
+        expect(find.text('สลับโครงการ'), findsOneWidget);
+        await tester.tap(find.text('ทริปเชียงใหม่').last);
+        await tester.pumpAndSettle();
+
+        // Tap floating airplane button -> plays diagonal flight animation & returns to normal mode
+        await tester.tap(find.byKey(const Key('quick_add_airplane_mode_btn')));
         await tester.pumpAndSettle();
 
         expect(spNotifier.state.isEnabled, isFalse);
         expect(find.text('บันทึกรายการ'), findsOneWidget);
-        expect(find.text('กำลังอยู่ในโหมดโครงการพิเศษ'), findsNothing);
+        expect(find.byKey(const Key('quick_add_project_picker_pill')), findsNothing);
 
         await db.close();
       });

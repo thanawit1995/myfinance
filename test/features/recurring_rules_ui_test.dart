@@ -107,6 +107,18 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Coway - ตัดบัตรเครดิต'), findsOneWidget);
         expect(find.text('เงินเดือนประจำ'), findsOneWidget);
+        expect(
+          tester.getSize(find.text('Coway - ตัดบัตรเครดิต')).width,
+          greaterThan(180),
+        );
+        final compactScheduleFinder = cfg.$4.languageCode == 'th'
+            ? find.textContaining('ทุกวันที่ 5 •')
+            : find.textContaining('Every day 5 •');
+        expect(compactScheduleFinder, findsOneWidget);
+        expect(
+          tester.getSize(compactScheduleFinder).width,
+          greaterThan(110),
+        );
 
         // No heavy Card widgets in the list
         expect(find.byType(Card), findsNothing);

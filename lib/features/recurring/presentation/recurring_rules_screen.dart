@@ -247,7 +247,10 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
       case 'weekly':
         return n > 1 ? l10n.recurringEveryNWeeks(n) : l10n.recurringFreqWeekly;
       case 'monthly':
-        final base = n > 1 ? l10n.recurringEveryNMonths(n) : l10n.recurringFreqMonthly;
+        if (n == 1 && rule.dayOfMonth != null) {
+          return l10n.recurringEveryDayOfMonth(rule.dayOfMonth!);
+        }
+        final base = l10n.recurringEveryNMonths(n);
         return rule.dayOfMonth != null
             ? '$base (${l10n.recurringDayOfMonthShort(rule.dayOfMonth!)})'
             : base;
@@ -280,8 +283,8 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
         onTap: () => setState(() => _selectedType = type),
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 29,
+          padding: const EdgeInsets.symmetric(horizontal: 9.5),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -294,7 +297,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
             '$label ($count)',
             style: TextStyle(
               fontFamily: VaultTheme.fontFamily,
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
               color: isSelected
                   ? (isDark ? const Color(0xFF111315) : Colors.white)
@@ -488,21 +491,21 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                                 label: l10n.recurringFilterAll,
                                 count: rules.length,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _buildFilterPill(
                                 context,
                                 type: 'expense',
                                 label: l10n.recurringFilterExpense,
                                 count: rules.where((r) => r.transactionType == 'expense').length,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _buildFilterPill(
                                 context,
                                 type: 'income',
                                 label: l10n.recurringFilterIncome,
                                 count: rules.where((r) => r.transactionType == 'income').length,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               _buildFilterPill(
                                 context,
                                 type: 'transfer',
@@ -563,7 +566,7 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                               ),
                             )
                           : ListView.separated(
-                              padding: const EdgeInsets.only(top: 4, bottom: 88),
+                              padding: const EdgeInsets.only(top: 4, bottom: 104),
                               itemCount: filteredRules.length,
                               separatorBuilder: (context, index) => Divider(
                                 height: 1,
@@ -646,7 +649,8 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
         : '';
     final dateText = DateFormat('d MMM', isThai ? 'th' : 'en_US').format(rule.nextRunDate);
     final freqText = _formatFrequency(rule, l10n);
-    final metaLine = accText.isNotEmpty
+    final isWide = MediaQuery.sizeOf(context).width >= 520;
+    final metaLine = isWide && accText.isNotEmpty
         ? '$freqText • $dateText • $accText'
         : '$freqText • $dateText';
 
@@ -660,33 +664,36 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
             if (edited == true) widget.onChanged();
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Leading squircle icon
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: typeColor.withValues(alpha: isDark ? 0.18 : 0.11),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    _getTypeIcon(rule.transactionType),
-                    size: 17,
-                    color: typeColor,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: typeColor.withValues(alpha: isDark ? 0.18 : 0.11),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _getTypeIcon(rule.transactionType),
+                      size: 17,
+                      color: typeColor,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
 
-                // Middle 2-line content
+                // Content column using full remaining row width
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Line 1: Title + Amount
+                      // Line 1: Full-width Title + Amount (no Switch or menu crowding)
                       Row(
                         children: [
                           Expanded(
@@ -714,10 +721,11 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
 
-                      // Line 2: Badge + Frequency + Next date + Account (+ Post Now pill if manual & due)
+                      // Line 2: Badge + Frequency + Next date (+ Post Now + Compact Switch + Menu)
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
@@ -787,90 +795,109 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                               ),
                             ),
                           ],
+                          const SizedBox(width: 6),
+                          SizedBox(
+                            width: 38,
+                            height: 24,
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: Switch(
+                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                value: rule.isActive,
+                                onChanged: (val) async {
+                                  await dao.toggleActive(rule.id, val);
+                                  widget.onChanged();
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          PopupMenuButton<String>(
+                            icon: Icon(Icons.more_vert_rounded, size: 18, color: secondaryText),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 26, minHeight: 28),
+                            tooltip: l10n.recurringOptions,
+                            onSelected: (action) async {
+                              if (action == 'edit') {
+                                final edited = await RecurringRuleDialog.show(context, rule: rule);
+                                if (edited == true) widget.onChanged();
+                              } else if (action == 'delete') {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    backgroundColor: VaultTheme.surface(ctx),
+                                    title: Text(
+                                      l10n.recurringDeleteTitle,
+                                      style: TextStyle(color: VaultTheme.primaryText(ctx)),
+                                    ),
+                                    content: Text(
+                                      l10n.recurringDeleteConfirm(rule.title),
+                                      style: TextStyle(color: VaultTheme.secondaryText(ctx)),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () => Navigator.of(ctx).pop(false),
+                                        child: Text(l10n.priceSyncCancel),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: VaultTheme.negative(ctx),
+                                        ),
+                                        onPressed: () => Navigator.of(ctx).pop(true),
+                                        child: Text(l10n.recurringDelete),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm == true) {
+                                  await dao.deleteRule(rule.id);
+                                  widget.onChanged();
+                                }
+                              }
+                            },
+                            itemBuilder: (ctx) => [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.edit_outlined, size: 16),
+                                    const SizedBox(width: 8),
+                                    Text(l10n.recurringEdit),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.delete_outline, size: 16, color: negative),
+                                    const SizedBox(width: 8),
+                                    Text(l10n.recurringDelete, style: TextStyle(color: negative)),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
+
+                      // Line 3 (mobile only): Account name without crowding schedule or title
+                      if (!isWide && accText.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          accText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 11,
+                            color: VaultTheme.mutedText(context),
+                            height: 1.25,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                ),
-
-                const SizedBox(width: 4),
-                // Right controls: compact Switch + 3-dot Menu
-                Transform.scale(
-                  scale: 0.72,
-                  alignment: Alignment.centerRight,
-                  child: Switch(
-                    value: rule.isActive,
-                    onChanged: (val) async {
-                      await dao.toggleActive(rule.id, val);
-                      widget.onChanged();
-                    },
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert_rounded, size: 18, color: secondaryText),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                  tooltip: l10n.recurringOptions,
-                  onSelected: (action) async {
-                    if (action == 'edit') {
-                      final edited = await RecurringRuleDialog.show(context, rule: rule);
-                      if (edited == true) widget.onChanged();
-                    } else if (action == 'delete') {
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          backgroundColor: VaultTheme.surface(ctx),
-                          title: Text(
-                            l10n.recurringDeleteTitle,
-                            style: TextStyle(color: VaultTheme.primaryText(ctx)),
-                          ),
-                          content: Text(
-                            l10n.recurringDeleteConfirm(rule.title),
-                            style: TextStyle(color: VaultTheme.secondaryText(ctx)),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.of(ctx).pop(false),
-                              child: Text(l10n.priceSyncCancel),
-                            ),
-                            FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: VaultTheme.negative(ctx),
-                              ),
-                              onPressed: () => Navigator.of(ctx).pop(true),
-                              child: Text(l10n.recurringDelete),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirm == true) {
-                        await dao.deleteRule(rule.id);
-                        widget.onChanged();
-                      }
-                    }
-                  },
-                  itemBuilder: (ctx) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          const Icon(Icons.edit_outlined, size: 16),
-                          const SizedBox(width: 8),
-                          Text(l10n.recurringEdit),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 16, color: negative),
-                          const SizedBox(width: 8),
-                          Text(l10n.recurringDelete, style: TextStyle(color: negative)),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),

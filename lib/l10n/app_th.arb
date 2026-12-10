@@ -505,6 +505,12 @@
       "day": { "type": "int" }
     }
   },
+  "recurringEveryDayOfMonth": "ทุกวันที่ {day}",
+  "@recurringEveryDayOfMonth": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
   "recurringForecastCashFlow": "กระแสเงินสด 30 วัน",
   "recurringForecastItemsCount": "{count} รายการ",
   "@recurringForecastItemsCount": {

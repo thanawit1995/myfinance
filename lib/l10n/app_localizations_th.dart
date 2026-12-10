@@ -1109,6 +1109,11 @@ class AppLocalizationsTh extends AppLocalizations {
   }
 
   @override
+  String recurringEveryDayOfMonth(int day) {
+    return 'ทุกวันที่ $day';
+  }
+
+  @override
   String get recurringForecastCashFlow => 'กระแสเงินสด 30 วัน';
 
   @override

@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (แก้บั๊กสถานะล็อกอิน Google ค้างออฟไลน์ในหน้าซิงค์ + อัปเดตสถิติทันทีหลังซิงค์)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (ปรับปรุงแถวพอร์ตการลงทุนและรายการอัตโนมัติป้องกันข้อความถูกตัด `...` บนมือถือ)
+
+- [x] **Portfolio Holdings & Recurring Rules Anti-Truncation Layout (`portfolio_screen.dart`, `recurring_rules_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_holding_options_test.dart`, `recurring_rules_ui_test.dart`) (10 ธ.ค. 2026)**:
+  - **พอร์ตการลงทุน → สินทรัพย์ที่ถือครอง & รอเข้าซื้อ (`portfolio_screen.dart`)**:
+    - ปรับแถวถือครองเป็น **3 บรรทัดกะทัดรัด**: บรรทัดที่ 1 แสดงชื่อสินทรัพย์เต็มพื้นที่คู่กับมูลค่าปัจจุบันและปุ่ม `⋮` ขนาดเล็ก, บรรทัดที่ 2 แสดงราคาทุน→ราคาปัจจุบันคู่กับยอดกำไร/ขาดทุนเต็มความกว้างแถว พร้อม `FittedBox.scaleDown` กันตัดเลข 4 ตำแหน่ง, บรรทัดที่ 3 แสดงสกุลเงินและชื่อพอร์ตย่อยด้านล่างไม่เบียดชื่อสินทรัพย์
+    - ปรับแถวสินทรัพย์รอเข้าซื้อให้แยกชื่อสินทรัพย์, ชื่อเต็ม, และพอร์ตย่อยออกเป็น 3 บรรทัดชัดเจน
+  - **รายการอัตโนมัติ (`recurring_rules_screen.dart`, `app_th.arb`, `app_en.arb`)**:
+    - แยกบรรทัดชื่อรายการ+จำนวนเงินให้อยู่ด้านบนเต็มความกว้าง และย้ายสวิตช์เปิด-ปิด (`SizedBox(width: 38, height: 24)` + `FittedBox` แก้ปัญหา Switch จองพื้นที่เกินจริง) ลงมาอยู่ฝั่งขวาของบรรทัดที่ 2 คู่กับปุ่ม `⋮`
+    - เพิ่มคำแปล `recurringEveryDayOfMonth` (`ทุกวันที่ {day}` / `Every day {day}`) ลดความยาวคำรอบเดือน ทำให้เห็นวันที่รอบถัดไปครบ, แสดงชื่อบัญชีแยกในบรรทัดล่างบนจอมือถือ, ปรับปุ่มกรอง 4 ช่องให้พอดีจอ `390px` และเพิ่ม `bottom padding` เป็น `104px` หลบปุ่ม FAB
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **365/365** tests (100%)
 
 - [x] **Fix Reactive Auth State in `currentUserProvider` & Auto-Refresh Backup Stats (`auth_service.dart`, `backup_restore_screen.dart`, `auth_reactive_user_provider_test.dart`) (10 ธ.ค. 2026)**:
   - แก้ `currentUserProvider` ใน `auth_service.dart` ให้คอยฟัง `authStateProvider` (`ref.watch(authStateProvider)`) เพื่อให้หน้า `BackupRestoreScreen`, `SettingsScreen` และ `SyncStatusWidget` อัปเดตสถานะเชื่อมต่อ Google และแสดงปุ่มซิงค์/เครื่องมือขั้นสูงทันทีหลังเข้าสู่ระบบหรือออกจากระบบโดยไม่ต้องปิดเปิดแอปใหม่

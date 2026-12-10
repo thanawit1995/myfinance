@@ -255,5 +255,42 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'Mobile (390x844, Lumi Light): long fund ticker SCBGOLDH and sub-portfolio display cleanly without truncation',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final db = await createSeededPortfolioDb(
+          symbol: 'SCBGOLDH',
+          name: 'SCB Gold THB Hedge Fund',
+        );
+        await (db.update(db.assets)..where((a) => a.id.equals('asset-bdms')))
+            .write(const AssetsCompanion(portfolioId: Value('port-1')));
+        addTearDown(() async => db.close());
+
+        await tester.pumpWidget(buildTestApp(db, LumiTheme.lightTheme));
+        await tester.pumpAndSettle();
+
+        final verticalScroll = find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ).first;
+        await tester.scrollUntilVisible(find.text('SCBGOLDH').first, 200, scrollable: verticalScroll);
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final symbolFinder = find.text('SCBGOLDH').last;
+        expect(symbolFinder, findsOneWidget);
+        expect(tester.getSize(symbolFinder).width, greaterThan(110));
+        final metaFinder = find.textContaining('พอร์ตเกษียณ DCA').last;
+        expect(metaFinder, findsOneWidget);
+        expect(tester.getSize(metaFinder).width, greaterThan(180));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
   });
 }

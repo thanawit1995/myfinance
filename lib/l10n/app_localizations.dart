@@ -2102,6 +2102,12 @@ abstract class AppLocalizations {
   /// **'วันที่ {day}'**
   String recurringDayOfMonthShort(int day);
 
+  /// No description provided for @recurringEveryDayOfMonth.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกวันที่ {day}'**
+  String recurringEveryDayOfMonth(int day);
+
   /// No description provided for @recurringForecastCashFlow.
   ///
   /// In th, this message translates to:

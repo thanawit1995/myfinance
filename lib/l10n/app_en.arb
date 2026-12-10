@@ -505,6 +505,12 @@
       "day": { "type": "int" }
     }
   },
+  "recurringEveryDayOfMonth": "Every day {day}",
+  "@recurringEveryDayOfMonth": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
   "recurringForecastCashFlow": "30-Day Cash Flow",
   "recurringForecastItemsCount": "{count} items",
   "@recurringForecastItemsCount": {

@@ -45,11 +45,14 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
     final accentColor = VaultTheme.accent(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final theme = Theme.of(context);
 
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       appBar: AppBar(
         backgroundColor: VaultTheme.surface(context),
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           l10n?.manageCategories ?? 'จัดการหมวดหมู่รายรับ-รายจ่าย',
           style: TextStyle(
@@ -58,22 +61,6 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
             fontWeight: FontWeight.w700,
             color: VaultTheme.primaryText(context),
           ),
-        ),
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: accentColor,
-          labelColor: accentColor,
-          unselectedLabelColor: VaultTheme.secondaryText(context),
-          tabs: [
-            Tab(
-              icon: const Icon(Icons.arrow_upward, color: Colors.redAccent),
-              text: l10n?.expenseCategories ?? 'หมวดหมู่รายจ่าย',
-            ),
-            Tab(
-              icon: const Icon(Icons.arrow_downward, color: Colors.green),
-              text: l10n?.incomeCategories ?? 'หมวดหมู่รายรับ',
-            ),
-          ],
         ),
         actions: [
           Tooltip(
@@ -89,11 +76,50 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
             ),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(45),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 44,
+                child: TabBar(
+                  controller: _tabController,
+                  indicatorColor: accentColor,
+                  indicatorWeight: 2.5,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  labelColor: accentColor,
+                  unselectedLabelColor: VaultTheme.secondaryText(context),
+                  dividerColor: Colors.transparent,
+                  labelStyle: const TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  tabs: [
+                    Tab(text: l10n?.expenseCategories ?? 'หมวดหมู่รายจ่าย'),
+                    Tab(text: l10n?.incomeCategories ?? 'หมวดหมู่รายรับ'),
+                  ],
+                ),
+              ),
+              Divider(
+                height: 1,
+                thickness: 0.75,
+                color: VaultTheme.border(context),
+              ),
+            ],
+          ),
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: accentColor,
-        foregroundColor: Colors.white,
-        elevation: isLumi ? 3 : 2,
+        foregroundColor: theme.colorScheme.onPrimary,
+        elevation: isLumi ? 2 : 1.5,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(isLumi ? 24 : 14)),
         onPressed: () async {
           final currentType = _tabController.index == 0 ? 'expense' : 'income';
@@ -103,12 +129,23 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
         icon: const Icon(Icons.add),
         label: Text(l10n?.addNewCategory ?? 'เพิ่มหมวดหมู่ใหม่'),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _CategoryListView(categoryType: 'expense', showInactive: _showInactive, onChanged: _refresh),
-          _CategoryListView(categoryType: 'income', showInactive: _showInactive, onChanged: _refresh),
-        ],
+      body: SafeArea(
+        top: false,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _CategoryListView(
+              categoryType: 'expense',
+              showInactive: _showInactive,
+              onChanged: _refresh,
+            ),
+            _CategoryListView(
+              categoryType: 'income',
+              showInactive: _showInactive,
+              onChanged: _refresh,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -172,9 +209,10 @@ class _CategoryListViewState extends ConsumerState<_CategoryListView> {
   Widget build(BuildContext context) {
     final dao = ref.watch(categoriesDaoProvider);
     final isExpense = widget.categoryType == 'expense';
-    final isLumi = VaultTheme.isLumi(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final warningColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFC77700);
 
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -184,129 +222,160 @@ class _CategoryListViewState extends ConsumerState<_CategoryListView> {
 
     if (categories.isEmpty) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              widget.showInactive ? Icons.visibility_off_outlined : Icons.category_outlined,
-              size: 48,
-              color: VaultTheme.mutedText(context),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.showInactive
-                  ? (isThai ? 'ไม่มีหมวดหมู่ที่ถูกปิดใช้งาน' : 'No inactive categories')
-                  : (isThai
-                      ? 'ยังไม่มีหมวดหมู่สำหรับ${isExpense ? 'รายจ่าย' : 'รายรับ'}'
-                      : 'No categories for ${isExpense ? 'Expense' : 'Income'}'),
-              style: TextStyle(color: VaultTheme.secondaryText(context)),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                widget.showInactive ? Icons.visibility_off_outlined : Icons.category_outlined,
+                size: 48,
+                color: VaultTheme.mutedText(context),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.showInactive
+                    ? (isThai ? 'ไม่มีหมวดหมู่ที่ถูกปิดใช้งาน' : 'No inactive categories')
+                    : (isThai
+                        ? 'ยังไม่มีหมวดหมู่สำหรับ${isExpense ? 'รายจ่าย' : 'รายรับ'}'
+                        : 'No categories for ${isExpense ? 'Expense' : 'Income'}'),
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  color: VaultTheme.secondaryText(context),
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (widget.showInactive) {
-      return ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: categories.length + 2,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, size: 18, color: Colors.orange),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      isThai
-                          ? 'หมวดหมู่เหล่านี้ถูกซ่อนอยู่ กดปุ่ม "กู้คืน" เพื่อเปิดใช้งานอีกครั้ง'
-                          : 'These categories are hidden. Tap "Restore" to reactivate.',
-                      style: const TextStyle(fontSize: 13, color: Colors.orange),
-                    ),
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            children: [
+              Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: warningColor.withValues(alpha: isDark ? 0.16 : 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: warningColor.withValues(alpha: 0.4),
+                    width: 0.8,
                   ),
-                ],
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, size: 18, color: warningColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isThai
+                            ? 'หมวดหมู่เหล่านี้ถูกซ่อนอยู่ กดปุ่ม "กู้คืน" เพื่อเปิดใช้งานอีกครั้ง'
+                            : 'These categories are hidden. Tap "Restore" to reactivate.',
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: warningColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            );
-          }
-          if (index == categories.length + 1) {
-            return const SizedBox(height: 80);
-          }
-          final cat = categories[index - 1];
-          return _buildCategoryCard(cat, isExpense, isLumi, isThai, l10n, dao, index - 1);
-        },
+              Container(
+                decoration: BoxDecoration(
+                  color: VaultTheme.surface(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: VaultTheme.border(context), width: 0.8),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    for (int i = 0; i < categories.length; i++)
+                      _buildCategoryRow(
+                        categories[i],
+                        isThai,
+                        l10n,
+                        dao,
+                        isLast: i == categories.length - 1,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
 
-    return ReorderableListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-      itemCount: categories.length,
-            // ignore: deprecated_member_use
-            onReorder: (oldIndex, newIndex) async {
-              if (newIndex > oldIndex) {
-                newIndex -= 1;
-              }
-              setState(() {
-                final item = categories.removeAt(oldIndex);
-                categories.insert(newIndex, item);
-              });
-              await dao.updateCategorySortOrders(categories.map((c) => c.id).toList());
-              widget.onChanged();
-            },
-            itemBuilder: (context, index) {
-              final cat = categories[index];
-              return _buildCategoryCard(
-                cat,
-                isExpense,
-                isLumi,
-                isThai,
-                l10n,
-                dao,
-                index,
-                key: ValueKey(cat.id),
-          );
-        },
-      );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: ReorderableListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          itemCount: categories.length,
+          onReorderItem: (oldIndex, newIndex) async {
+            setState(() {
+              final item = categories.removeAt(oldIndex);
+              categories.insert(newIndex, item);
+            });
+            await dao.updateCategorySortOrders(categories.map((c) => c.id).toList());
+            widget.onChanged();
+          },
+          itemBuilder: (context, index) {
+            final cat = categories[index];
+            return _buildCategoryRow(
+              cat,
+              isThai,
+              l10n,
+              dao,
+              key: ValueKey(cat.id),
+              isFirst: index == 0,
+              isLast: index == categories.length - 1,
+            );
+          },
+        ),
+      ),
+    );
   }
 
-  Widget _buildCategoryCard(
+  Widget _buildCategoryRow(
     Category cat,
-    bool isExpense,
-    bool isLumi,
     bool isThai,
     AppLocalizations? l10n,
-    CategoriesDao dao,
-    int index, {
+    CategoriesDao dao, {
     Key? key,
+    bool isFirst = false,
+    bool isLast = false,
   }) {
     final showInactive = widget.showInactive;
     final primaryName = isThai
         ? cat.nameTh
         : (cat.nameEn.trim().isNotEmpty ? cat.nameEn : cat.nameTh);
-    final secondaryName = isThai
-        ? cat.nameEn
-        : (cat.nameEn.trim().isNotEmpty ? cat.nameTh : '');
+    final secondaryName =
+        isThai ? cat.nameEn : (cat.nameEn.trim().isNotEmpty ? cat.nameTh : '');
+    final radius = showInactive
+        ? BorderRadius.zero
+        : BorderRadius.vertical(
+            top: isFirst ? const Radius.circular(14) : Radius.zero,
+            bottom: isLast ? const Radius.circular(14) : Radius.zero,
+          );
 
-    return Card(
+    return Material(
       key: key,
-      margin: const EdgeInsets.only(bottom: 8),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(isLumi ? 16 : 12),
-        side: BorderSide(color: VaultTheme.border(context)),
-      ),
       color: showInactive
-          ? VaultTheme.surface(context).withValues(alpha: 0.5)
+          ? VaultTheme.surface(context).withValues(alpha: 0.72)
           : VaultTheme.surface(context),
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(isLumi ? 16 : 12),
         onTap: showInactive
             ? null
             : () async {
@@ -317,110 +386,140 @@ class _CategoryListViewState extends ConsumerState<_CategoryListView> {
                   await _loadData();
                 }
               },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-          children: [
-            CategoryColorHelper.buildCategorySquircleBadge(
-              context,
-              icon: cat.icon,
-              color: CategoryColorHelper.getColor(
-                cat.color,
-                categoryName: cat.nameTh,
-                iconName: cat.icon,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: isFirst && !showInactive
+                  ? BorderSide(color: VaultTheme.border(context), width: 0.8)
+                  : BorderSide.none,
+              left: showInactive
+                  ? BorderSide.none
+                  : BorderSide(color: VaultTheme.border(context), width: 0.8),
+              right: showInactive
+                  ? BorderSide.none
+                  : BorderSide(color: VaultTheme.border(context), width: 0.8),
+              bottom: BorderSide(
+                color: VaultTheme.border(context),
+                width: isLast ? 0.8 : 0.65,
               ),
-              size: 42,
-              iconSize: 22,
-              isInactive: showInactive,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          primaryName,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14.5,
-                            color: showInactive
-                                ? VaultTheme.mutedText(context)
-                                : VaultTheme.primaryText(context),
-                          ),
-                        ),
-                      ),
-                      if (cat.isSystem) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: VaultTheme.border(context).withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              CategoryColorHelper.buildCategorySquircleBadge(
+                context,
+                icon: cat.icon,
+                color: CategoryColorHelper.getColor(
+                  cat.color,
+                  categoryName: cat.nameTh,
+                  iconName: cat.icon,
+                ),
+                size: 40,
+                iconSize: 20,
+                isInactive: showInactive,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
                           child: Text(
-                            l10n?.defaultBadge ?? 'ค่าเริ่มต้น',
+                            primaryName,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: VaultTheme.secondaryText(context),
+                              fontFamily: VaultTheme.fontFamily,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              color: showInactive
+                                  ? VaultTheme.mutedText(context)
+                                  : VaultTheme.primaryText(context),
                             ),
                           ),
                         ),
+                        if (cat.isSystem) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: VaultTheme.surfaceSubtle(context),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(
+                                color: VaultTheme.border(context),
+                                width: 0.6,
+                              ),
+                            ),
+                            child: Text(
+                              l10n?.defaultBadge ?? 'ค่าเริ่มต้น',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: VaultTheme.secondaryText(context),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                  if (secondaryName.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      secondaryName,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 12,
-                        color: VaultTheme.secondaryText(context),
+                    ),
+                    if (secondaryName.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        secondaryName,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 12,
+                          color: VaultTheme.secondaryText(context),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-            if (showInactive) ...[
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () async {
-                  await dao.restoreCategory(cat.id);
-                  widget.onChanged();
-                  await _loadData();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(isThai
-                          ? 'เปิดใช้งาน "${cat.nameTh}" แล้ว'
-                          : 'Restored "$primaryName"'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                child: Text(
-                  l10n?.restoreCategory ?? 'กู้คืน',
-                  style: const TextStyle(fontSize: 12),
                 ),
               ),
+              if (showInactive) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: VaultTheme.accent(context),
+                  ),
+                  onPressed: () async {
+                    await dao.restoreCategory(cat.id);
+                    widget.onChanged();
+                    await _loadData();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isThai
+                              ? 'เปิดใช้งาน "${cat.nameTh}" แล้ว'
+                              : 'Restored "$primaryName"',
+                        ),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    l10n?.restoreCategory ?? 'กู้คืน',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(width: 24),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 }

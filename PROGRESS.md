@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 5 ธันวาคม 2026 (Phase 2: อัปเกรดหน้าวางแผนภาษี, สุขภาพการเงิน, ถังขยะ และหน้าต่างแก้ไขเป็น VaultTheme + Minimal Flat + AdaptiveFormModal)
+อัปเดตล่าสุด: 10 ธันวาคม 2026 (Phase 3: อัปเกรด Settings หลัก, PIN, ทะเบียนหนี้สิน, ประกันภัย, หมวดหมู่, เงินได้ต่างประเทศ และ AdaptiveFormModal ครบทั้ง 4 โหมดสี)
+
+- [x] **Phase 3 Settings, PIN, Liabilities, Insurance, Categories & Foreign Remittance Overhaul (`pin_setup_dialog.dart`, `pin_lock_dialog.dart`, `settings_screen.dart`, `liabilities_insurance_screen.dart`, `liability_form_dialog.dart`, `insurance_form_dialog.dart`, `insurance_policies_screen.dart`, `categories_screen.dart`, `foreign_remittance_screen.dart`, `adaptive_form_modal.dart`, `phase3_settings_screens_test.dart`) (10 ธ.ค. 2026)**:
+  - **1. หน้าต่างรหัสผ่าน PIN (`PinSetupDialog`, `PinLockDialog`)**:
+    - เปลี่ยนมาใช้สีและเส้นขอบตาม `VaultTheme` (รองรับ VAULT & Lumi กลางวัน/กลางคืน 100%), ล้างสีเทา/แดงตายตัวออก, เพิ่ม `SafeArea` + `maxWidth: 360` + `SingleChildScrollView` กันล้นบนจอมือถือขนาดเล็ก
+  - **2. หน้าการตั้งค่าหลัก (`SettingsScreen`)**:
+    - `AppBar` ไร้เงา + เส้นแบ่งบาง, ครอบ `SafeArea` + `maxWidth: 920` บนจอ PC, จัดแนวสวิตช์ธีม Lumi ให้ตรงกับแถวอื่นๆ, และล้างสีฝังตายตัวทั้งส่วนแสดงรูปมาสคอต Lumi / พื้นหลัง / ป้ายซิงค์คลาวด์ออกทั้งหมด
+  - **3. ทะเบียนหนี้สินและหน้าต่างฟอร์ม (`LiabilitiesInsuranceScreen`, `LiabilityFormDialog`, `InsuranceFormDialog`)**:
+    - ยุบ `Scaffold` ซ้อนกัน, เปลี่ยน `Card` เป็นบล็อก Minimal Flat คั่นด้วย `Divider`, แปลงหน้าต่างฟอร์มหนี้สิน/ชำระค่างวด/ประกันภัยทั้งหมดเป็น `AdaptiveFormModal` + ใช้ `Money.tryParse` (ไม่มี `double` เรื่องเงิน)
+    - แก้บั๊ก `AdaptiveFormModalShell` ในโหมดแผ่นล่างมือถือให้ห่อด้วย `Material` (แก้ปัญหา `SwitchListTile` แจ้งเตือนบนมือถือ)
+  - **4. กรมธรรม์ประกันภัย (`InsurancePoliciesScreen`) & จัดการหมวดหมู่ (`CategoriesScreen`)**:
+    - เปลี่ยนหน้าประกันภัยจากระบบ `Card` และสีฝังตายตัว เป็นตารางสรุป Minimal Flat + แถวรายการคั่นด้วยเส้นบาง พร้อมป้ายสถานะคอนทราสต์สูงทั้งกลางวันและกลางคืน
+    - ปรับแถบ `TabBar` หน้าหมวดหมู่ให้สูงเพียง `44px` ข้อความล้วน, แถวหมวดหมู่ Minimal Flat รองรับลากเรียงลำดับ (`onReorderItem`), และครอบ `SafeArea` + `maxWidth: 920`
+  - **5. ติดตามเงินได้ต่างประเทศ (`ForeignRemittanceScreen`)**:
+    - เปลี่ยนเป็น Minimal Flat + `SafeArea` + `maxWidth: 920`, แสดงปี **ค.ศ. และ พ.ศ.**, ใช้ `Money`/`Decimal` คำนวณเงินและ FX (`6` ตำแหน่ง) แทน `double`, และแปลงหน้าต่างเพิ่ม/แก้ไข/กำหนดวันทั้ง 3 จุดเป็น `AdaptiveFormModal`
+  - **6. การทดสอบ**: เพิ่ม Widget Tests (`phase3_settings_screens_test.dart`) ครอบคลุม 4 ธีม × มือถือ/PC (`flutter analyze` 0 issues, `flutter test` ผ่าน **347/347** tests)
 
 - [x] **Phase 2 Settings Screens & Modals Overhaul (`tax_screen.dart`, `tax_rules_edit_dialog.dart`, `financial_health_screen.dart`, `health_settings_dialog.dart`, `metric_detail_sheet.dart`, `trash_bin_screen.dart`, `phase2_settings_screens_test.dart`) (5 ธ.ค. 2026)**:
   - **วางแผนภาษี (`TaxScreen` + `TaxRulesEditDialog`)**:

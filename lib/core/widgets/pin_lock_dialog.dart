@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../security/auth_provider.dart';
+import '../theme/vault_theme.dart';
 
 class PinLockDialog extends ConsumerStatefulWidget {
   final VoidCallback onUnlocked;
@@ -116,7 +117,13 @@ class _PinLockDialogState extends ConsumerState<PinLockDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final surface = VaultTheme.surface(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final negative = VaultTheme.negative(context);
+    final isDark = VaultTheme.isDark(context);
 
     return Focus(
       autofocus: true,
@@ -133,98 +140,151 @@ class _PinLockDialogState extends ConsumerState<PinLockDialog> {
         }
         return KeyEventResult.ignored;
       },
-      child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Stack(
-          children: [
-            Container(
-              width: 340,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+      child: SafeArea(
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Material(
+              color: surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: border.withValues(alpha: isDark ? 0.7 : 0.85), width: 0.9),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
                 children: [
-                  Icon(Icons.lock_outline, size: 48, color: theme.colorScheme.primary),
-                  const SizedBox(height: 16),
-                  Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(6, (index) {
-                      final isFilled = index < _enteredPin.length;
-                      return Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 8),
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isFilled ? theme.colorScheme.primary : Colors.transparent,
-                          border: Border.all(
-                            color: isFilled ? theme.colorScheme.primary : Colors.grey.shade400,
-                            width: 2,
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+                            shape: BoxShape.circle,
                           ),
+                          child: Icon(Icons.lock_outline, size: 30, color: accent),
                         ),
-                      );
-                    }),
+                        const SizedBox(height: 14),
+                        Text(
+                          widget.title,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(6, (index) {
+                            final isFilled = index < _enteredPin.length;
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                              width: 15,
+                              height: 15,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isFilled ? accent : Colors.transparent,
+                                border: Border.all(
+                                  color: isFilled
+                                      ? accent
+                                      : VaultTheme.mutedText(context).withValues(alpha: 0.65),
+                                  width: 1.8,
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 22,
+                          child: _errorMessage != null
+                              ? Text(
+                                  _errorMessage!,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    color: negative,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        _buildRow(['1', '2', '3']),
+                        const SizedBox(height: 12),
+                        _buildRow(['4', '5', '6']),
+                        const SizedBox(height: 12),
+                        _buildRow(['7', '8', '9']),
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            SizedBox(
+                              width: 64,
+                              height: 64,
+                              child: IconButton(
+                                icon: Icon(Icons.fingerprint, size: 28, color: accent),
+                                onPressed: _tryBiometric,
+                                tooltip: 'สแกนลายนิ้วมือ',
+                              ),
+                            ),
+                            _buildKey('0'),
+                            SizedBox(
+                              width: 64,
+                              height: 64,
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.backspace_outlined,
+                                  size: 24,
+                                  color: secondaryText,
+                                ),
+                                onPressed: _onBackspace,
+                                tooltip: 'ลบ',
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        if (widget.canCancel)
+                          TextButton.icon(
+                            icon: Icon(Icons.arrow_back, size: 18, color: secondaryText),
+                            label: Text(
+                              'ยกเลิก / ย้อนกลับ',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                color: secondaryText,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: () => Navigator.of(context).pop(false),
+                          ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 20,
-                    child: _errorMessage != null
-                        ? Text(
-                            _errorMessage!,
-                            style: const TextStyle(color: Colors.red, fontSize: 12),
-                            textAlign: TextAlign.center,
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildRow(['1', '2', '3']),
-                  const SizedBox(height: 12),
-                  _buildRow(['4', '5', '6']),
-                  const SizedBox(height: 12),
-                  _buildRow(['7', '8', '9']),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.fingerprint, size: 28),
-                        onPressed: _tryBiometric,
-                        tooltip: 'สแกนลายนิ้วมือ',
-                      ),
-                      _buildKey('0'),
-                      IconButton(
-                        icon: const Icon(Icons.backspace_outlined, size: 24),
-                        onPressed: _onBackspace,
-                        tooltip: 'ลบ',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
                   if (widget.canCancel)
-                    TextButton.icon(
-                      icon: const Icon(Icons.arrow_back),
-                      label: const Text('ยกเลิก / ย้อนกลับ'),
-                      onPressed: () => Navigator.of(context).pop(false),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: IconButton(
+                        icon: Icon(Icons.close, color: secondaryText),
+                        tooltip: 'ปิดหน้าต่าง',
+                        onPressed: () => Navigator.of(context).pop(false),
+                      ),
                     ),
                 ],
               ),
             ),
-            if (widget.canCancel)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'ปิดหน้าต่าง',
-                  onPressed: () => Navigator.of(context).pop(false),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
     );
@@ -238,6 +298,7 @@ class _PinLockDialogState extends ConsumerState<PinLockDialog> {
   }
 
   Widget _buildKey(String text) {
+    final isDark = VaultTheme.isDark(context);
     return SizedBox(
       width: 64,
       height: 64,
@@ -245,12 +306,21 @@ class _PinLockDialogState extends ConsumerState<PinLockDialog> {
         style: OutlinedButton.styleFrom(
           shape: const CircleBorder(),
           padding: EdgeInsets.zero,
-          side: BorderSide(color: Colors.grey.shade300),
+          backgroundColor: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.45),
+          foregroundColor: VaultTheme.primaryText(context),
+          side: BorderSide(
+            color: VaultTheme.border(context).withValues(alpha: isDark ? 0.8 : 0.9),
+            width: 0.9,
+          ),
         ),
         onPressed: () => _onKeyPress(text),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          style: VaultTheme.tabular(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: VaultTheme.primaryText(context),
+          ),
         ),
       ),
     );

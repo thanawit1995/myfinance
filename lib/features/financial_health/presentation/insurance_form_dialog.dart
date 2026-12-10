@@ -6,16 +6,33 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/money.dart';
+import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
+
+String _formatSatangForInput(int satang) {
+  final sign = satang < 0 ? '-' : '';
+  final abs = satang.abs();
+  return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
+}
 
 class InsuranceFormDialog extends ConsumerStatefulWidget {
   final InsurancePolicy? policyToEdit;
+  final bool isBottomSheet;
 
-  const InsuranceFormDialog({super.key, this.policyToEdit});
+  const InsuranceFormDialog({
+    super.key,
+    this.policyToEdit,
+    this.isBottomSheet = false,
+  });
 
   static Future<bool?> show(BuildContext context, {InsurancePolicy? policy}) {
-    return showDialog<bool>(
+    return showAdaptiveFormModal<bool>(
       context: context,
-      builder: (_) => InsuranceFormDialog(policyToEdit: policy),
+      builder: (_, isBottomSheet) => InsuranceFormDialog(
+        policyToEdit: policy,
+        isBottomSheet: isBottomSheet,
+      ),
     );
   }
 
@@ -34,15 +51,16 @@ class _InsuranceFormDialogState extends ConsumerState<InsuranceFormDialog> {
 
   String _insuranceType = 'life';
   DateTime? _dueDate;
+  bool _isSaving = false;
 
   Map<String, String> _getTypeLabels(bool isThai) => {
-    'life': isThai ? 'ประกันชีวิต (Life)' : 'Life Insurance',
-    'health': isThai ? 'ประกันสุขภาพ (Health)' : 'Health Insurance',
-    'accident': isThai ? 'ประกันอุบัติเหตุ (Accident)' : 'Accident Insurance',
-    'critical_illness': isThai ? 'ประกันโรคร้ายแรง (CI)' : 'Critical Illness (CI)',
-    'savings': isThai ? 'ประกันออมทรัพย์ (Endowment)' : 'Savings / Endowment',
-    'other': isThai ? 'อื่นๆ' : 'Other',
-  };
+        'life': isThai ? 'ประกันชีวิต (Life)' : 'Life Insurance',
+        'health': isThai ? 'ประกันสุขภาพ (Health)' : 'Health Insurance',
+        'accident': isThai ? 'ประกันอุบัติเหตุ (Accident)' : 'Accident Insurance',
+        'critical_illness': isThai ? 'ประกันโรคร้ายแรง (CI)' : 'Critical Illness (CI)',
+        'savings': isThai ? 'ประกันออมทรัพย์ (Endowment)' : 'Savings / Endowment',
+        'other': isThai ? 'อื่นๆ' : 'Other',
+      };
 
   @override
   void initState() {
@@ -50,13 +68,13 @@ class _InsuranceFormDialogState extends ConsumerState<InsuranceFormDialog> {
     final item = widget.policyToEdit;
     _nameController = TextEditingController(text: item?.policyName ?? '');
     _sumInsuredController = TextEditingController(
-      text: item != null ? (item.sumInsuredSatang / 100).toStringAsFixed(2) : '',
+      text: item != null ? _formatSatangForInput(item.sumInsuredSatang) : '',
     );
     _medicalCoverageController = TextEditingController(
-      text: item != null ? (item.medicalCoverageSatang / 100).toStringAsFixed(2) : '',
+      text: item != null ? _formatSatangForInput(item.medicalCoverageSatang) : '',
     );
     _annualPremiumController = TextEditingController(
-      text: item != null ? (item.annualPremiumSatang / 100).toStringAsFixed(2) : '',
+      text: item != null ? _formatSatangForInput(item.annualPremiumSatang) : '',
     );
     _noteController = TextEditingController(text: item?.note ?? '');
 
@@ -87,52 +105,60 @@ class _InsuranceFormDialogState extends ConsumerState<InsuranceFormDialog> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSaving || !_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
 
-    final dao = ref.read(insuranceDaoProvider);
-    final sumInsuredBaht = double.tryParse(_sumInsuredController.text.trim()) ?? 0;
-    final medCoverageBaht = double.tryParse(_medicalCoverageController.text.trim()) ?? 0;
-    final annualPremiumBaht = double.tryParse(_annualPremiumController.text.trim()) ?? 0;
+    try {
+      final dao = ref.read(insuranceDaoProvider);
+      final sumInsuredSatang =
+          (Money.tryParse(_sumInsuredController.text) ?? const Money.zero()).inSatang;
+      final medCoverageSatang =
+          (Money.tryParse(_medicalCoverageController.text) ?? const Money.zero()).inSatang;
+      final annualPremiumSatang =
+          (Money.tryParse(_annualPremiumController.text) ?? const Money.zero()).inSatang;
 
-    final sumInsuredSatang = (sumInsuredBaht * 100).round();
-    final medCoverageSatang = (medCoverageBaht * 100).round();
-    final annualPremiumSatang = (annualPremiumBaht * 100).round();
+      if (widget.policyToEdit == null) {
+        await dao.createPolicy(
+          InsurancePoliciesCompanion.insert(
+            id: const Uuid().v4(),
+            policyName: _nameController.text.trim(),
+            insuranceType: _insuranceType,
+            sumInsuredSatang: sumInsuredSatang,
+            medicalCoverageSatang: medCoverageSatang,
+            annualPremiumSatang: annualPremiumSatang,
+            dueDate: drift.Value(_dueDate),
+            note: drift.Value(
+              _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+            ),
+            createdAt: DateTime.now(),
+            updatedAt: DateTime.now(),
+          ),
+        );
+      } else {
+        await dao.updatePolicy(
+          InsurancePoliciesCompanion(
+            id: drift.Value(widget.policyToEdit!.id),
+            policyName: drift.Value(_nameController.text.trim()),
+            insuranceType: drift.Value(_insuranceType),
+            sumInsuredSatang: drift.Value(sumInsuredSatang),
+            medicalCoverageSatang: drift.Value(medCoverageSatang),
+            annualPremiumSatang: drift.Value(annualPremiumSatang),
+            dueDate: drift.Value(_dueDate),
+            note: drift.Value(
+              _noteController.text.trim().isEmpty ? null : _noteController.text.trim(),
+            ),
+            updatedAt: drift.Value(DateTime.now()),
+          ),
+        );
+      }
 
-    if (widget.policyToEdit == null) {
-      // Create new
-      await dao.createPolicy(
-        InsurancePoliciesCompanion.insert(
-          id: const Uuid().v4(),
-          policyName: _nameController.text.trim(),
-          insuranceType: _insuranceType,
-          sumInsuredSatang: sumInsuredSatang,
-          medicalCoverageSatang: medCoverageSatang,
-          annualPremiumSatang: annualPremiumSatang,
-          dueDate: drift.Value(_dueDate),
-          note: drift.Value(_noteController.text.trim().isEmpty ? null : _noteController.text.trim()),
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        ),
-      );
-    } else {
-      // Update existing
-      await dao.updatePolicy(
-        InsurancePoliciesCompanion(
-          id: drift.Value(widget.policyToEdit!.id),
-          policyName: drift.Value(_nameController.text.trim()),
-          insuranceType: drift.Value(_insuranceType),
-          sumInsuredSatang: drift.Value(sumInsuredSatang),
-          medicalCoverageSatang: drift.Value(medCoverageSatang),
-          annualPremiumSatang: drift.Value(annualPremiumSatang),
-          dueDate: drift.Value(_dueDate),
-          note: drift.Value(_noteController.text.trim().isEmpty ? null : _noteController.text.trim()),
-          updatedAt: drift.Value(DateTime.now()),
-        ),
-      );
-    }
-
-    if (mounted) {
-      Navigator.of(context).pop(true);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -142,153 +168,203 @@ class _InsuranceFormDialogState extends ConsumerState<InsuranceFormDialog> {
     final isEditing = widget.policyToEdit != null;
     final typeLabels = _getTypeLabels(isThai);
 
-    return AlertDialog(
-      title: Text(isEditing
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isEditing
           ? (isThai ? 'แก้ไขกรมธรรม์ประกัน' : 'Edit Insurance Policy')
-          : (isThai ? 'เพิ่มกรมธรรม์ประกันใหม่' : 'Add New Insurance Policy')),
-      content: SizedBox(
-        width: 480,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+          : (isThai ? 'เพิ่มกรมธรรม์ประกันใหม่' : 'Add New Insurance Policy'),
+      subtitle: isThai
+          ? 'บันทึกความคุ้มครองและเบี้ยประกันรายปี'
+          : 'Track coverage and annual premium',
+      leadingIcon: Icons.shield_outlined,
+      body: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _nameController,
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText:
+                    isThai ? 'ชื่อแผนประกัน / กรมธรรม์ / บริษัท *' : 'Policy Name / Insurer *',
+                hintText: isThai
+                    ? 'เช่น AIA สุขภาพเหมาจ่าย, เมืองไทยประกันชีวิต 10/1'
+                    : 'e.g. AIA Health, Muang Thai Life',
+              ),
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? (isThai ? 'กรุณาระบุชื่อ' : 'Please specify policy name')
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _insuranceType,
+              isExpanded: true,
+              dropdownColor: VaultTheme.surface(context),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ประเภทประกัน' : 'Insurance Type',
+              ),
+              items: typeLabels.entries
+                  .map((e) => DropdownMenuItem(
+                        value: e.key,
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
+                      ))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) setState(() => _insuranceType = val);
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
               children: [
-                TextFormField(
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ชื่อแผนประกัน / กรมธรรม์ / บริษัท *' : 'Policy Name / Insurer *',
-                    hintText: isThai ? 'เช่น AIA สุขภาพเหมาจ่าย, เมืองไทยประกันชีวิต 10/1' : 'e.g. AIA Health, Muang Thai Life',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
+                Expanded(
+                  child: TextFormField(
+                    controller: _sumInsuredController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                    ],
+                    style: VaultTheme.tabular(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: VaultTheme.primaryText(context),
+                    ),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      context,
+                      labelText: isThai ? 'ทุนประกันชีวิต' : 'Life Sum Insured',
+                      hintText: '0.00',
+                      suffixText: isThai ? 'บาท' : 'THB',
+                    ),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? (isThai ? 'กรุณาระบุชื่อ' : 'Please specify policy name')
-                      : null,
                 ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _insuranceType,
-                  decoration: InputDecoration(
-                    labelText: isThai ? 'ประเภทประกัน' : 'Insurance Type',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: typeLabels.entries
-                      .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) setState(() => _insuranceType = val);
-                  },
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _sumInsuredController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'ทุนประกันชีวิต (บาท)' : 'Life Sum Insured (THB)',
-                          hintText: '0.00',
-                          suffixText: isThai ? 'บาท' : 'THB',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _medicalCoverageController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                    ],
+                    style: VaultTheme.tabular(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: VaultTheme.primaryText(context),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _medicalCoverageController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'วงเงินคุ้มครองสุขภาพ/โรคร้าย' : 'Medical / CI Coverage',
-                          hintText: '0.00',
-                          suffixText: isThai ? 'บาท' : 'THB',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                      ),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      context,
+                      labelText: isThai ? 'วงเงินสุขภาพ/CI' : 'Medical / CI',
+                      hintText: '0.00',
+                      suffixText: isThai ? 'บาท' : 'THB',
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _annualPremiumController,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                        decoration: InputDecoration(
-                          labelText: isThai ? 'เบี้ยประกันต่อปี (บาท) *' : 'Annual Premium (THB) *',
-                          hintText: '0.00',
-                          suffixText: isThai ? 'บาท' : 'THB',
-                          isDense: true,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return isThai ? 'กรุณาระบุ' : 'Required';
-                          }
-                          if (double.tryParse(v.trim()) == null) {
-                            return isThai ? 'ตัวเลขไม่ถูกต้อง' : 'Invalid number';
-                          }
-                          return null;
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                        ),
-                        onPressed: _pickDueDate,
-                        icon: const Icon(Icons.calendar_today, size: 18),
-                        label: Text(
-                          _dueDate != null
-                              ? DateFormat('dd/MM/yyyy').format(_dueDate!)
-                              : (isThai ? 'วันครบกำหนดชำระ' : 'Due Date'),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _noteController,
-                  decoration: InputDecoration(
-                    labelText: isThai
-                        ? 'บันทึกเพิ่มเติม (เช่น เลขกรมธรรม์, ผู้รับผลประโยชน์)'
-                        : 'Notes (e.g. policy no., beneficiary)',
-                    isDense: true,
-                    border: const OutlineInputBorder(),
                   ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _annualPremiumController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                    ],
+                    style: VaultTheme.tabular(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: VaultTheme.primaryText(context),
+                    ),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      context,
+                      labelText: isThai ? 'เบี้ยต่อปี (บาท) *' : 'Annual Premium *',
+                      hintText: '0.00',
+                      suffixText: isThai ? 'บาท' : 'THB',
+                    ),
+                    validator: (v) {
+                      if (v == null || v.trim().isEmpty) {
+                        return isThai ? 'กรุณาระบุ' : 'Required';
+                      }
+                      if (Money.tryParse(v.trim()) == null) {
+                        return isThai ? 'ตัวเลขไม่ถูกต้อง' : 'Invalid number';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _pickDueDate,
+                    child: Container(
+                      height: 46,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: VaultTheme.surfaceSubtle(context).withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: VaultTheme.border(context).withValues(alpha: 0.75),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today,
+                            size: 16,
+                            color: VaultTheme.accent(context),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _dueDate != null
+                                  ? DateFormat('dd/MM/yyyy').format(_dueDate!)
+                                  : (isThai ? 'วันครบกำหนด' : 'Due Date'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: _dueDate != null
+                                    ? VaultTheme.primaryText(context)
+                                    : VaultTheme.secondaryText(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _noteController,
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai
+                    ? 'บันทึกเพิ่มเติม (เลขกรมธรรม์, ผู้รับผลประโยชน์)'
+                    : 'Notes (e.g. policy no., beneficiary)',
+              ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: _save,
-          child: Text(isEditing
-              ? (isThai ? 'บันทึกการแก้ไข' : 'Save Changes')
-              : (isThai ? 'เพิ่มกรมธรรม์' : 'Add Policy')),
-        ),
-      ],
+      footer: AdaptiveFormFooter(
+        cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+        submitLabel: isEditing
+            ? (isThai ? 'บันทึกการแก้ไข' : 'Save')
+            : (isThai ? 'เพิ่มกรมธรรม์' : 'Add Policy'),
+        isSaving: _isSaving,
+        onCancel: () => Navigator.of(context).pop(false),
+        onSubmit: _save,
+      ),
     );
   }
 }

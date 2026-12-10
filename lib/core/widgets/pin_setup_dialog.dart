@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../security/auth_provider.dart';
+import '../theme/vault_theme.dart';
 
 enum PinSetupStep {
   enterOld,
@@ -140,7 +141,13 @@ class _PinSetupDialogState extends ConsumerState<PinSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final surface = VaultTheme.surface(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final negative = VaultTheme.negative(context);
+    final isDark = VaultTheme.isDark(context);
 
     return Focus(
       autofocus: true,
@@ -157,107 +164,165 @@ class _PinSetupDialogState extends ConsumerState<PinSetupDialog> {
         }
         return KeyEventResult.ignored;
       },
-      child: Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Stack(
-        children: [
-          Container(
-            width: 340,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+      child: SafeArea(
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Material(
+              color: surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: border.withValues(alpha: isDark ? 0.7 : 0.85), width: 0.9),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
                 children: [
-                  Icon(
-                    _step == PinSetupStep.enterOld
-                        ? Icons.lock_clock_outlined
-                        : (_step == PinSetupStep.enterNew ? Icons.lock_reset : Icons.lock_outline),
-                    size: 40,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    _title,
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 18),
-                  // 6-digit dots indicator
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(6, (index) {
-                      final filled = index < _enteredPin.length;
-                      return Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 7),
-                        width: 15,
-                        height: 15,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: filled ? theme.colorScheme.primary : Colors.grey.shade300,
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: isDark ? 0.2 : 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _step == PinSetupStep.enterOld
+                                ? Icons.lock_clock_outlined
+                                : (_step == PinSetupStep.enterNew
+                                    ? Icons.lock_reset
+                                    : Icons.lock_outline),
+                            size: 28,
+                            color: accent,
+                          ),
                         ),
-                      );
-                    }),
-                  ),
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      _errorMessage!,
-                      style: const TextStyle(color: Colors.red, fontSize: 13),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  // Keypad
-                  Column(
-                    children: [
-                      _buildRow(['1', '2', '3']),
-                      const SizedBox(height: 10),
-                      _buildRow(['4', '5', '6']),
-                      const SizedBox(height: 10),
-                      _buildRow(['7', '8', '9']),
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          const SizedBox(width: 58, height: 58),
-                          _buildKey('0'),
-                          IconButton(
-                            icon: const Icon(Icons.backspace_outlined, size: 24),
-                            onPressed: _onBackspace,
-                            tooltip: 'ลบ',
+                        const SizedBox(height: 12),
+                        Text(
+                          _title,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _subtitle,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 12.5,
+                            color: secondaryText,
+                            height: 1.35,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 20),
+                        // 6-digit dots indicator
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(6, (index) {
+                            final filled = index < _enteredPin.length;
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              margin: const EdgeInsets.symmetric(horizontal: 7),
+                              width: 14,
+                              height: 14,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: filled ? accent : Colors.transparent,
+                                border: Border.all(
+                                  color: filled
+                                      ? accent
+                                      : VaultTheme.mutedText(context).withValues(alpha: 0.65),
+                                  width: 1.8,
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                        if (_errorMessage != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            _errorMessage!,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              color: negative,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 20),
+                        // Keypad
+                        Column(
+                          children: [
+                            _buildRow(['1', '2', '3']),
+                            const SizedBox(height: 10),
+                            _buildRow(['4', '5', '6']),
+                            const SizedBox(height: 10),
+                            _buildRow(['7', '8', '9']),
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                const SizedBox(width: 58, height: 58),
+                                _buildKey('0'),
+                                SizedBox(
+                                  width: 58,
+                                  height: 58,
+                                  child: IconButton(
+                                    icon: Icon(
+                                      Icons.backspace_outlined,
+                                      size: 22,
+                                      color: secondaryText,
+                                    ),
+                                    onPressed: _onBackspace,
+                                    tooltip: 'ลบ',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        TextButton.icon(
+                          icon: Icon(Icons.arrow_back, size: 18, color: secondaryText),
+                          label: Text(
+                            'ยกเลิก',
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              color: secondaryText,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: () => Navigator.of(context).pop(false),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  TextButton.icon(
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('ยกเลิก'),
-                    onPressed: () => Navigator.of(context).pop(false),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: IconButton(
+                      icon: Icon(Icons.close, color: secondaryText),
+                      tooltip: 'ยกเลิก',
+                      onPressed: () => Navigator.of(context).pop(false),
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-          Positioned(
-            top: 10,
-            right: 10,
-            child: IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: 'ยกเลิก',
-              onPressed: () => Navigator.of(context).pop(false),
-            ),
-          ),
-        ],
+        ),
       ),
-    ),
     );
   }
 
@@ -269,6 +334,7 @@ class _PinSetupDialogState extends ConsumerState<PinSetupDialog> {
   }
 
   Widget _buildKey(String text) {
+    final isDark = VaultTheme.isDark(context);
     return SizedBox(
       width: 58,
       height: 58,
@@ -276,12 +342,21 @@ class _PinSetupDialogState extends ConsumerState<PinSetupDialog> {
         style: OutlinedButton.styleFrom(
           shape: const CircleBorder(),
           padding: EdgeInsets.zero,
-          side: BorderSide(color: Colors.grey.shade300),
+          backgroundColor: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.45),
+          foregroundColor: VaultTheme.primaryText(context),
+          side: BorderSide(
+            color: VaultTheme.border(context).withValues(alpha: isDark ? 0.8 : 0.9),
+            width: 0.9,
+          ),
         ),
         onPressed: () => _onKeyPress(text),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: VaultTheme.tabular(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: VaultTheme.primaryText(context),
+          ),
         ),
       ),
     );

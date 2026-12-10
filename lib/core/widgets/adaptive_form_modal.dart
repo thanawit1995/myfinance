@@ -242,16 +242,17 @@ class AdaptiveFormModalShell extends StatelessWidget {
     if (isBottomSheet) {
       return Padding(
         padding: EdgeInsets.only(bottom: bottomInset),
-        child: Container(
+        child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: screenHeight * maxHeightFraction),
-          decoration: BoxDecoration(
+          child: Material(
             color: surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            border: Border(
-              top: BorderSide(color: border.withValues(alpha: 0.7), width: 0.8),
+            shape: RoundedRectangleBorder(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              side: BorderSide(color: border.withValues(alpha: 0.7), width: 0.8),
             ),
+            clipBehavior: Clip.antiAlias,
+            child: innerContent,
           ),
-          child: innerContent,
         ),
       );
     }

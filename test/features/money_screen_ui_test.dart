@@ -215,7 +215,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('อาหาร'), findsOneWidget);
-    expect(find.text('แตะหมวดเพื่อดูรายการ'), findsOneWidget);
+    expect(find.text('แตะหมวดเพื่อดูรายการ'), findsNothing);
+    expect(find.byTooltip('จัดการหมวดหมู่'), findsOneWidget);
 
     await tester.tap(find.text('โครงการพิเศษ'));
     await tester.pumpAndSettle();

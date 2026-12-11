@@ -33,6 +33,33 @@ class BudgetScreen extends ConsumerStatefulWidget {
 
 class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  Future<MonthlyBudgetOverview>? _monthlyOverviewFuture;
+  MonthlyBudgetOverview? _cachedMonthlyOverview;
+  Future<List<ProjectStatus>>? _projectsFuture;
+  List<ProjectStatus>? _cachedProjects;
+  int _lastLoadedTxVersion = -1;
+
+  void _loadTabFutures() {
+    final now = DateTime.now();
+    final bgDao = ref.read(budgetsDaoProvider);
+    final projectsDao = ref.read(projectsDaoProvider);
+
+    _monthlyOverviewFuture = bgDao.getMonthlyBudgetOverview(now.year, now.month).then((data) {
+      _cachedMonthlyOverview = data;
+      return data;
+    });
+    _projectsFuture = projectsDao.getAllActiveProjectStatuses().then((data) {
+      _cachedProjects = data;
+      return data;
+    });
+  }
+
+  void _refreshTabData() {
+    if (!mounted) return;
+    setState(() {
+      _loadTabFutures();
+    });
+  }
 
   @override
   void initState() {
@@ -40,9 +67,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final requested = ref.read(budgetRequestedTabProvider);
     final initialIndex = (requested != null && requested >= 0 && requested < 2) ? requested : 0;
     _tabController = TabController(length: 2, initialIndex: initialIndex, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
     if (requested != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -72,6 +96,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
         });
       }
     });
+    final txVersion = ref.watch(transactionsVersionProvider);
+    if (_monthlyOverviewFuture == null || _projectsFuture == null || _lastLoadedTxVersion != txVersion) {
+      _lastLoadedTxVersion = txVersion;
+      _loadTabFutures();
+    }
     final accentColor = VaultTheme.accent(context);
     final l10n = AppLocalizations.of(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -100,19 +129,22 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         ),
                       ),
                       const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        icon: const Icon(Icons.add, size: 18),
-                        tooltip: _tabController.index == 0
-                            ? (l10n?.budgetSetCategoryAction ?? (isThai ? 'ตั้งงบหมวดหมู่' : 'Set Category Budget'))
-                            : (l10n?.budgetNewProjectAction ?? (isThai ? 'สร้างโครงการใหม่' : 'New Project')),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () {
-                          if (_tabController.index == 0) {
-                            _showAddBudgetDialog(context);
-                          } else {
-                            _showProjectFormDialog(context);
-                          }
-                        },
+                      AnimatedBuilder(
+                        animation: _tabController,
+                        builder: (_, _) => IconButton.filledTonal(
+                          icon: const Icon(Icons.add, size: 18),
+                          tooltip: _tabController.index == 0
+                              ? (l10n?.budgetSetCategoryAction ?? (isThai ? 'ตั้งงบหมวดหมู่' : 'Set Category Budget'))
+                              : (l10n?.budgetNewProjectAction ?? (isThai ? 'สร้างโครงการใหม่' : 'New Project')),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () {
+                            if (_tabController.index == 0) {
+                              _showAddBudgetDialog(context);
+                            } else {
+                              _showProjectFormDialog(context);
+                            }
+                          },
+                        ),
                       ),
                     ],
                   ),
@@ -121,8 +153,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                   child: TabBarView(
                     controller: _tabController,
                     children: [
-                      _buildMonthlyBudgetsTab(context),
-                      _buildProjectsTab(context),
+                      _KeepAliveTab(child: _buildMonthlyBudgetsTab(context)),
+                      _KeepAliveTab(child: _buildProjectsTab(context)),
                     ],
                   ),
                 ),
@@ -135,9 +167,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
   }
 
   Widget _buildMonthlyBudgetsTab(BuildContext context) {
-    final bgDao = ref.watch(budgetsDaoProvider);
-    ref.watch(transactionsVersionProvider);
-    final now = DateTime.now();
     final isLumi = VaultTheme.isLumi(context);
     final isDark = VaultTheme.isDark(context);
     final ext = VaultTheme.extension(context);
@@ -145,9 +174,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final l10n = AppLocalizations.of(context);
 
     return FutureBuilder<MonthlyBudgetOverview>(
-      future: bgDao.getMonthlyBudgetOverview(now.year, now.month),
+      future: _monthlyOverviewFuture,
+      initialData: _cachedMonthlyOverview,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && snapshot.data == null) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -203,7 +233,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                           await Navigator.of(context).push(
                             MaterialPageRoute(builder: (_) => const CategoriesScreen()),
                           );
-                          if (mounted) setState(() {});
+                          _refreshTabData();
                         },
                       ),
                     ],
@@ -393,17 +423,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         await Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => const CategoriesScreen()),
                         );
-                        if (mounted) setState(() {});
+                        _refreshTabData();
                       },
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      l10n?.budgetTapRowHint ?? (isThai ? 'แตะหมวดเพื่อดูรายการ' : 'Tap row for transactions'),
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11.5,
-                        color: VaultTheme.secondaryText(context),
-                      ),
                     ),
                   ],
                 ),
@@ -908,7 +929,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
   }
 
   Widget _buildProjectsTab(BuildContext context) {
-    final projectsDao = ref.watch(projectsDaoProvider);
     final isLumi = VaultTheme.isLumi(context);
     final isDark = VaultTheme.isDark(context);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -916,9 +936,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.65);
 
     return FutureBuilder<List<ProjectStatus>>(
-      future: projectsDao.getAllActiveProjectStatuses(),
+      future: _projectsFuture,
+      initialData: _cachedProjects,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting && snapshot.data == null) {
           return const Center(child: CircularProgressIndicator());
         }
 
@@ -1155,7 +1176,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                                     await ref.read(specialProjectModeProvider.notifier).disable();
                                   }
                                   ref.read(transactionsVersionProvider.notifier).state++;
-                                  if (mounted) setState(() {});
+                                  _refreshTabData();
                                 }
                               },
                             ),
@@ -1479,7 +1500,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         );
                     ref.read(transactionsVersionProvider.notifier).state++;
                     if (ctx.mounted) Navigator.of(ctx).pop('saved');
-                    if (mounted) setState(() {});
+                    _refreshTabData();
                   }
                 },
               ),
@@ -1613,7 +1634,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                   await ref.read(budgetsDaoProvider).deleteBudget(b.budgetId);
                   ref.read(transactionsVersionProvider.notifier).state++;
                   if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) setState(() {});
+                  _refreshTabData();
                 }
               },
             ),
@@ -1627,7 +1648,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                     );
                 ref.read(transactionsVersionProvider.notifier).state++;
                 if (ctx.mounted) Navigator.of(ctx).pop();
-                if (mounted) setState(() {});
+                _refreshTabData();
               }
             },
           ),
@@ -1968,7 +1989,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
 
                   ref.read(transactionsVersionProvider.notifier).state++;
                   if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) setState(() {});
+                  _refreshTabData();
                 },
               ),
             );
@@ -1976,5 +1997,25 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
         );
       },
     );
+  }
+}
+
+class _KeepAliveTab extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveTab({required this.child});
+
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

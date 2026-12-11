@@ -7,6 +7,80 @@ import '../database/app_database.dart';
 import '../services/backup_restore_service.dart';
 import '../services/sqlite_reader/sqlite_reader.dart';
 
+Map<String, dynamic> _encodeSnapshotPayloadInIsolate(Map<String, dynamic> args) {
+  final rawBytes = args['rawBytes'] as Uint8List;
+  final customMascotB64 = args['customMascotB64'] as String?;
+  final customCardBgB64 = args['customCardBgB64'] as String?;
+  final packagedAtIso = args['packagedAtIso'] as String;
+
+  final archive = Archive();
+  archive.addFile(ArchiveFile('database.sqlite', rawBytes.length, rawBytes));
+
+  final metaMap = <String, dynamic>{
+    'version': 1,
+    'packaged_at': packagedAtIso,
+    'custom_lumi_mascot_base64': ?customMascotB64,
+    'custom_lumi_card_bg_base64': ?customCardBgB64,
+  };
+  final metaBytes = utf8.encode(jsonEncode(metaMap));
+  archive.addFile(ArchiveFile('metadata.json', metaBytes.length, metaBytes));
+
+  // Encode ZIP without inner deflation, then GZip once in background isolate to cut CPU time
+  final zipData = ZipEncoder().encode(archive, level: Deflate.NO_COMPRESSION);
+  if (zipData == null) {
+    throw Exception('ไม่สามารถบีบอัดข้อมูลสำรองได้');
+  }
+
+  final compressed = GZipEncoder().encode(zipData);
+  if (compressed == null) {
+    throw Exception('ไม่สามารถบีบอัด GZip ได้');
+  }
+
+  final base64Payload = base64Encode(compressed);
+  return {
+    'base64Payload': base64Payload,
+    'compressedSizeBytes': compressed.length,
+  };
+}
+
+Map<String, dynamic> _decodeSnapshotPayloadInIsolate(String base64Payload) {
+  final compressedBytes = base64Decode(base64Payload.trim());
+  final decompressed = GZipDecoder().decodeBytes(compressedBytes);
+
+  Uint8List sqliteBytes;
+  Map<String, dynamic>? metadata;
+
+  try {
+    final archive = ZipDecoder().decodeBytes(decompressed);
+    final dbFile = archive.findFile('database.sqlite');
+    if (dbFile != null) {
+      sqliteBytes = Uint8List.fromList(dbFile.content as List<int>);
+
+      final metaFile = archive.findFile('metadata.json');
+      if (metaFile != null) {
+        try {
+          final metaStr = utf8.decode(metaFile.content as List<int>);
+          final decoded = jsonDecode(metaStr);
+          if (decoded is Map<String, dynamic>) {
+            metadata = decoded;
+          }
+        } catch (e) {
+          debugPrint('[CloudSnapshot] Error decoding metadata: $e');
+        }
+      }
+    } else {
+      sqliteBytes = Uint8List.fromList(decompressed);
+    }
+  } catch (_) {
+    sqliteBytes = Uint8List.fromList(decompressed);
+  }
+
+  return {
+    'sqliteBytes': sqliteBytes,
+    'metadata': metadata,
+  };
+}
+
 class SnapshotPackResult {
   final String base64Payload;
   final int rawSizeBytes;
@@ -29,19 +103,23 @@ class CloudVaultSnapshotHelper {
     } catch (_) {}
 
     Uint8List? rawBytes;
-    try {
-      rawBytes = await dumpDriftDatabaseToSqliteBytes(db);
-    } catch (e) {
-      debugPrint('[CloudSnapshot] dumpDriftDatabaseToSqliteBytes note: $e');
-    }
-
-    if (rawBytes == null || rawBytes.isEmpty) {
-      if (!kIsWeb) {
+    if (!kIsWeb) {
+      try {
         final service = BackupRestoreService(db: db);
         final file = await service.getLocalDatabaseFile();
         if (file != null && await file.exists()) {
           rawBytes = await file.readAsBytes();
         }
+      } catch (e) {
+        debugPrint('[CloudSnapshot] local file read note: $e');
+      }
+    }
+
+    if (rawBytes == null || rawBytes.isEmpty) {
+      try {
+        rawBytes = await dumpDriftDatabaseToSqliteBytes(db);
+      } catch (e) {
+        debugPrint('[CloudSnapshot] dumpDriftDatabaseToSqliteBytes note: $e');
       }
     }
 
@@ -58,72 +136,18 @@ class CloudVaultSnapshotHelper {
       customCardBgB64 = prefs.getString('custom_lumi_card_bg_base64');
     } catch (_) {}
 
-    // Archive containing database and preferences metadata
-    final archive = Archive();
-    archive.addFile(ArchiveFile('database.sqlite', rawBytes.length, rawBytes));
+    final encoded = await compute(_encodeSnapshotPayloadInIsolate, {
+      'rawBytes': rawBytes,
+      'customMascotB64': customMascotB64,
+      'customCardBgB64': customCardBgB64,
+      'packagedAtIso': DateTime.now().toUtc().toIso8601String(),
+    });
 
-    final metaMap = <String, dynamic>{
-      'version': 1,
-      'packaged_at': DateTime.now().toUtc().toIso8601String(),
-      'custom_lumi_mascot_base64': ?customMascotB64,
-      'custom_lumi_card_bg_base64': ?customCardBgB64,
-    };
-    final metaBytes = utf8.encode(jsonEncode(metaMap));
-    archive.addFile(ArchiveFile('metadata.json', metaBytes.length, metaBytes));
-
-    final zipData = ZipEncoder().encode(archive);
-    if (zipData == null) {
-      throw Exception('ไม่สามารถบีบอัดข้อมูลสำรองได้');
-    }
-
-    final compressed = GZipEncoder().encode(zipData);
-    if (compressed == null) {
-      throw Exception('ไม่สามารถบีบอัด GZip ได้');
-    }
-
-    final base64Payload = base64Encode(compressed);
     return SnapshotPackResult(
-      base64Payload: base64Payload,
+      base64Payload: encoded['base64Payload'] as String,
       rawSizeBytes: rawBytes.length,
-      compressedSizeBytes: compressed.length,
+      compressedSizeBytes: encoded['compressedSizeBytes'] as int,
     );
-  }
-
-  static ({Uint8List sqliteBytes, Map<String, dynamic>? metadata}) _extractSnapshotPayload(String base64Payload) {
-    final compressedBytes = base64Decode(base64Payload.trim());
-    final decompressed = GZipDecoder().decodeBytes(compressedBytes);
-
-    Uint8List sqliteBytes;
-    Map<String, dynamic>? metadata;
-
-    // Check if decompressed bytes are a ZIP container or raw SQLite file
-    try {
-      final archive = ZipDecoder().decodeBytes(decompressed);
-      final dbFile = archive.findFile('database.sqlite');
-      if (dbFile != null) {
-        sqliteBytes = Uint8List.fromList(dbFile.content as List<int>);
-
-        final metaFile = archive.findFile('metadata.json');
-        if (metaFile != null) {
-          try {
-            final metaStr = utf8.decode(metaFile.content as List<int>);
-            final decoded = jsonDecode(metaStr);
-            if (decoded is Map<String, dynamic>) {
-              metadata = decoded;
-            }
-          } catch (e) {
-            debugPrint('[CloudSnapshot] Error decoding metadata: $e');
-          }
-        }
-      } else {
-        sqliteBytes = Uint8List.fromList(decompressed);
-      }
-    } catch (_) {
-      // Legacy snapshot format: raw SQLite file directly GZipped
-      sqliteBytes = Uint8List.fromList(decompressed);
-    }
-
-    return (sqliteBytes: sqliteBytes, metadata: metadata);
   }
 
   static Future<bool> _restoreMediaFromMetadata(Map<String, dynamic>? metadata) async {
@@ -148,11 +172,11 @@ class CloudVaultSnapshotHelper {
 
   /// ถอดรหัส Base64 แตกไฟล์ GZip และกู้คืนฐานข้อมูล SQLite รวมถึงรูปภาพที่บันทึกไว้เข้าสู่เครื่อง
   static Future<bool> unpackCompressedBase64ToDatabase(String base64Payload, AppDatabase db) async {
-    final extracted = _extractSnapshotPayload(base64Payload);
-    await _restoreMediaFromMetadata(extracted.metadata);
+    final extracted = await compute(_decodeSnapshotPayloadInIsolate, base64Payload);
+    await _restoreMediaFromMetadata(extracted['metadata'] as Map<String, dynamic>?);
 
     final service = BackupRestoreService(db: db);
-    final ok = await service.restoreDatabase(bytes: extracted.sqliteBytes);
+    final ok = await service.restoreDatabase(bytes: extracted['sqliteBytes'] as Uint8List);
     return ok;
   }
 
@@ -165,16 +189,17 @@ class CloudVaultSnapshotHelper {
   }) async {
     if (targetTables.isEmpty && !restoreMedia) return 0;
 
-    final extracted = _extractSnapshotPayload(base64Payload);
+    final extracted = await compute(_decodeSnapshotPayloadInIsolate, base64Payload);
     int restoredCount = 0;
 
     if (targetTables.isNotEmpty) {
-      final backupData = await readSqliteBackupData(extracted.sqliteBytes);
+      final backupData = await readSqliteBackupData(extracted['sqliteBytes'] as Uint8List);
       final service = BackupRestoreService(db: db);
       restoredCount += await service.restoreSelectedTables(backupData, targetTables);
     }
 
-    if (restoreMedia && await _restoreMediaFromMetadata(extracted.metadata)) {
+    if (restoreMedia &&
+        await _restoreMediaFromMetadata(extracted['metadata'] as Map<String, dynamic>?)) {
       restoredCount += 1;
     }
 
@@ -219,9 +244,9 @@ class CloudVaultSnapshotHelper {
     String base64Payload,
     AppDatabase db,
   ) async {
-    final extracted = _extractSnapshotPayload(base64Payload);
-    await _restoreMediaFromMetadata(extracted.metadata);
-    final backupData = await readSqliteBackupData(extracted.sqliteBytes);
+    final extracted = await compute(_decodeSnapshotPayloadInIsolate, base64Payload);
+    await _restoreMediaFromMetadata(extracted['metadata'] as Map<String, dynamic>?);
+    final backupData = await readSqliteBackupData(extracted['sqliteBytes'] as Uint8List);
     return mergeMissingMetadataFromBackupData(backupData, db);
   }
 

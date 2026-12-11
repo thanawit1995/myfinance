@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 11 ธันวาคม 2026 (Phase 6 Fixes: โทนสีฟ้าโอนเงินใน Quick Add, ปุ่มสลับงบประมาณขนาดเท่ากันพร้อมสไลด์ต่อเนื่อง, ลบปุ่ม Fix Cost หน้างบประมาณ & ย่อสวิตช์ Fix Cost หน้าหมวดหมู่, แก้ Fix Cost ซ้อนรูป Lumi และแก้บั๊ก Backup/Sync ไอคอนกับพอร์ตการลงทุนหาย)
+อัปเดตล่าสุด: 11 ธันวาคม 2026 (Performance & UI Fix: ย้ายงานบีบอัด/แตกไฟล์ Master Snapshot ออกจากการซิงค์อัตโนมัติไปรันใน Background Isolate แก้อาการแอปค้าง ANR + ตัดข้อความแนะนำและแก้จอกระพริบเวลาสลับแท็บในหน้างบประมาณ)
+
+- [x] **ANR/Freeze Fix via Background Isolate Snapshots & Zero-Flash Budget Tab Switcher (`cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `budget_screen.dart`, `phase6_ui_and_sync_fixes_test.dart`, `money_screen_ui_test.dart`) (11 ธ.ค. 2026)**:
+  - **แก้อาการแอปค้างและหลุด (ANR) หลังอัปเดต (`cloud_vault_snapshot_helper.dart`, `sync_service.dart`)**:
+    - ย้ายการแพ็กและแตกไฟล์ ZIP+GZip+Base64 ของ **Master Snapshot** ไปรันใน Background Isolate (`compute(...)`), อ่านไฟล์ SQLite โดยตรงบน Android/Windows แทนการวนดึงทีละแถว และตัดการบีบอัดซ้ำ 2 รอบออก (`Deflate.NO_COMPRESSION` ในชั้น ZIP แล้ว GZip ชั้นเดียว)
+    - นำคำสั่งสร้าง/แตก Master Snapshot ออกจาก `pushLocalChangesSilently`, `quickStartupSync` และ `_executeFullSync` เพื่อให้การซิงค์หลังแก้หมวดหมู่/บัญชีเสร็จทันทีไม่ค้างเกิน 5 วินาที (คงการแพ็กไว้เฉพาะตอนกด Force Push และกู้คืนใน Force Pull)
+  - **ตัดข้อความแนะนำและแก้หน้าจอกระพริบเวลาสลับแท็บในหน้างบประมาณ (`budget_screen.dart`)**:
+    - ลบข้อความ `"แตะหมวดเพื่อดูรายการ"` ออกจากหัวข้อ **"งบประมาณแยกตามหมวดหมู่"** ให้ไอคอน **"จัดการหมวดหมู่"** อยู่ขวาสุดเรียบร้อย
+    - ลบ `_tabController.addListener(setState)` ออก ใช้ `AnimatedBuilder` ครอบเฉพาะปุ่ม `+`, แคชข้อมูลของทั้งสองแท็บคู่กับ `initialData` ใน `FutureBuilder`, และห่อด้วย `_KeepAliveTab` (`AutomaticKeepAliveClientMixin`) เพื่อไม่ให้สร้าง Future ใหม่และไม่โชว์ตัวหมุนโหลดกระพริบเวลาสลับแท็บไปมา
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **441/441** tests
 
 - [x] **Transfer Blue, Equal Sliding Budget Switcher, Compact Fix Cost, Lumi Overlap & Icon/Portfolio Sync Resilience (`vault_theme.dart`, `app_theme.dart`, `quick_add_screen.dart`, `budget_screen.dart`, `category_form_dialog.dart`, `budget_hero_card.dart`, `vault_home_screen.dart`, `sync_all_missing_tables.sql`, `image_cropper_dialog.dart`, `app_icon_selector.dart`, `investments_dao.dart`, `sqlite_backup_data.dart`, `sqlite_reader_native.dart`, `sqlite_reader_web.dart`, `backup_restore_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_sync_icons_and_portfolios_test.dart`, `phase6_ui_and_sync_fixes_test.dart`) (11 ธ.ค. 2026)**:
   - **โทนสีฟ้าสำหรับรายการโอนเงิน (`vault_theme.dart`, `app_theme.dart`, `quick_add_screen.dart`)**:

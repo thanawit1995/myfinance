@@ -110,21 +110,12 @@ class SyncService extends StateNotifier<SyncState> {
     'transactions',
   ];
 
-  /// ตารางเมตาดาต้าสำคัญที่ควรอัปเดต Cloud Master Snapshot ตามหลังแบบหน่วงเวลาอัตโนมัติ
-  static const Set<String> _metadataSnapshotTriggerTables = {
-    'accounts',
-    'categories',
-    'investment_portfolios',
-    'assets',
-  };
-
   StreamSubscription? _connectivitySub;
   StreamSubscription? _authSub;
   StreamSubscription? _dbUpdatesSub;
   Timer? _autoSyncDebounceTimer;
   final Set<String> _pendingPushTables = <String>{};
   DateTime? _lastPushAt;
-  DateTime? _lastSnapshotPushAt;
   bool _isPerformingSync = false;
   Completer<void>? _activeSyncCompleter;
   DateTime? _lastSyncCompletedAt;
@@ -434,10 +425,6 @@ class SyncService extends StateNotifier<SyncState> {
         await _syncInvestmentSales(userId, pushSince, pushOnly: true);
       }
       _lastPushAt = DateTime.now();
-
-      if (tablesToPush.any(_metadataSnapshotTriggerTables.contains)) {
-        await _maybeRefreshMasterSnapshot(userId);
-      }
     } catch (e) {
       debugPrint('[Sync] Silent push error: $e');
     } finally {
@@ -542,23 +529,8 @@ class SyncService extends StateNotifier<SyncState> {
       // Purge any legacy historical settle transactions locally
       await _db.creditCardDao.purgeHistoricalSettlements();
 
-      // Delta sync across all 22 data sources in 5 dependency-ordered parallel tiers
-      final missingTables = <String>{};
-      final missingColumns = <String>{};
-      pulledRows += await _runTieredSync(
-        userId,
-        lastSync,
-        missingCloudTables: missingTables,
-        missingCloudColumns: missingColumns,
-      );
-
-      if (missingTables.isNotEmpty || missingColumns.isNotEmpty) {
-        pulledRows += await _repairMissingMetadataFromMasterSnapshot(
-          userId,
-          missingTables: missingTables,
-          missingColumns: missingColumns,
-        );
-      }
+      // Delta sync across all 22 data sources in 5 dependency-ordered parallel tiers (lightweight, non-blocking)
+      pulledRows += await _runTieredSync(userId, lastSync);
 
       // Repair erroneous recurring auto-posts and push soft-deletes to Supabase
       final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1083,22 +1055,6 @@ class SyncService extends StateNotifier<SyncState> {
     return true;
   }
 
-  Future<void> _maybeRefreshMasterSnapshot(String userId, {bool force = false}) async {
-    if (!force &&
-        _lastSnapshotPushAt != null &&
-        DateTime.now().difference(_lastSnapshotPushAt!) < const Duration(seconds: 30)) {
-      return;
-    }
-    try {
-      final saved = await _pushMasterSnapshot(userId);
-      if (saved) {
-        _lastSnapshotPushAt = DateTime.now();
-      }
-    } catch (e) {
-      debugPrint('[Sync] _maybeRefreshMasterSnapshot note: $e');
-    }
-  }
-
   Future<bool> _hasUnpopulatedSyncMetadata() async {
     try {
       final portfolios = await (_db.select(_db.investmentPortfolios)
@@ -1223,9 +1179,6 @@ class SyncService extends StateNotifier<SyncState> {
             '[Sync] Master snapshot saved to minimal projects fallback (${packResult.compressedSizeBytes} bytes) after $e',
           );
         }
-      }
-      if (saved) {
-        _lastSnapshotPushAt = DateTime.now();
       }
       return saved;
     } catch (e) {
@@ -1464,23 +1417,7 @@ class SyncService extends StateNotifier<SyncState> {
     final lastSync = forceFullSync ? null : state.lastSyncAt;
 
     // Sync all 22 data sources across 5 dependency-ordered parallel tiers
-    final missingTables = <String>{};
-    final missingColumns = <String>{};
-    await _runTieredSync(
-      userId,
-      lastSync,
-      pullOnly: pullOnly,
-      missingCloudTables: missingTables,
-      missingCloudColumns: missingColumns,
-    );
-
-    if (missingTables.isNotEmpty || missingColumns.isNotEmpty) {
-      await _repairMissingMetadataFromMasterSnapshot(
-        userId,
-        missingTables: missingTables,
-        missingColumns: missingColumns,
-      );
-    }
+    await _runTieredSync(userId, lastSync, pullOnly: pullOnly);
 
     // 11. Repair erroneous recurring auto-posts and push soft-deletes to Supabase
     final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1513,9 +1450,6 @@ class SyncService extends StateNotifier<SyncState> {
           await _upsertTransactionsPayload(payload);
         }
         await _syncRecurring(userId, null, pushOnly: true);
-        if (!pullOnly) {
-          await _maybeRefreshMasterSnapshot(userId);
-        }
       } catch (_) {}
     }
 

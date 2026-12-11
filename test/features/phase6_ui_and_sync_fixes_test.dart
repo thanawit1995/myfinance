@@ -169,16 +169,27 @@ void main() {
       expect(switcherFinder, findsOneWidget);
       final sizeOnMonthly = tester.getSize(switcherFinder);
 
-      // No Fix Cost exclusion button in top bar
+      // No Fix Cost exclusion button in top bar, and no 'แตะหมวดเพื่อดูรายการ' hint
       expect(find.byTooltip('หมวดที่ละเว้น'), findsNothing);
+      expect(find.text('แตะหมวดเพื่อดูรายการ'), findsNothing);
+      expect(find.byTooltip('จัดการหมวดหมู่'), findsOneWidget);
 
-      // Switch to Special Projects tab
+      // Switch to Special Projects tab -> no loading spinner flash
       await tester.tap(find.text('โครงการพิเศษ'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await tester.pumpAndSettle();
 
       final sizeOnProjects = tester.getSize(switcherFinder);
       expect(sizeOnProjects.width, closeTo(sizeOnMonthly.width, 0.01));
       expect(sizeOnProjects.height, closeTo(sizeOnMonthly.height, 0.01));
+
+      // Switch back to Monthly Budget tab -> zero flash / zero spinner
+      await tester.tap(find.text('งบประมาณรายเดือน'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpAndSettle();
+
       expect(tester.takeException(), isNull);
     });
 

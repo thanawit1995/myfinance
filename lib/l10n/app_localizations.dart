@@ -863,7 +863,7 @@ abstract class AppLocalizations {
   /// No description provided for @appVersionFooter.
   ///
   /// In th, this message translates to:
-  /// **'OURS v1.0.0\nOur money, our journey.'**
+  /// **'OURS v2.0.0\nOur money, our journey.'**
   String get appVersionFooter;
 
   /// No description provided for @masterBudget.

@@ -826,7 +826,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 // App version info
                 Center(
                   child: Text(
-                    l10n?.appVersionFooter ?? 'OURS v1.0.0\nOur money, our journey.',
+                    l10n?.appVersionFooter ?? 'OURS v2.0.0\nOur money, our journey.',
                     style: TextStyle(
                       fontFamily: VaultTheme.fontFamily,
                       fontSize: 12,

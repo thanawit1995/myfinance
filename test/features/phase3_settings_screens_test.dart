@@ -240,6 +240,13 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
           expect(find.text('การตั้งค่า'), findsOneWidget);
+          final versionFinder = find.text('OURS v2.0.0\nOur money, our journey.');
+          await tester.scrollUntilVisible(
+            versionFinder,
+            300,
+            scrollable: find.byType(Scrollable).first,
+          );
+          expect(versionFinder, findsOneWidget);
 
           // 2. PinLockDialog
           await tester.pumpWidget(

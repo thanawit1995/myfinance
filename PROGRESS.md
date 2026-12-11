@@ -1,6 +1,12 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 11 ธันวาคม 2026 (Performance & UI Fix: ย้ายงานบีบอัด/แตกไฟล์ Master Snapshot ออกจากการซิงค์อัตโนมัติไปรันใน Background Isolate แก้อาการแอปค้าง ANR + ตัดข้อความแนะนำและแก้จอกระพริบเวลาสลับแท็บในหน้างบประมาณ)
+อัปเดตล่าสุด: 11 ธันวาคม 2026 (Release v2.0.0+2: อัปเดตโลโก้แอป OURS ใหม่ครบทุกแพลตฟอร์ม, ปรับขนาดรูปมาสคอต Lumi ทั้ง 6 สถานะเป็น 512×512 โปร่งใส, อัปเดตเวอร์ชันแอปเป็น 2.0.0+2 และสร้าง Android Release APK)
+
+- [x] **OURS v2.0.0 Branding, Optimized Lumi Mascots & Release APK (`pubspec.yaml`, `app_th.arb`, `app_en.arb`, `settings_screen.dart`, `assets/images/*`, `web/icons/*`, `android/app/src/main/res/mipmap-*`) (11 ธ.ค. 2026)**:
+  - **โลโก้แอป OURS โฉมใหม่ครบทุกแพลตฟอร์ม**: แปลงและปรับขนาดจาก `app_logo.jpeg` เป็น PNG คมชัดไปยัง `assets/images/app_logo.png`, `assets/images/lumi_cat_crisp.png`, ไอคอน Web App / PWA (`web/favicon.png`, `web/icons/Icon-*.png`), และไอคอนแอป Android ครบ 5 ความละเอียด (`mipmap-{mdpi..xxxhdpi}/ic_launcher.png`) พร้อมลบไฟล์ `.jpeg` ซ้ำออก
+  - **ปรับขนาดรูปมาสคอต Lumi 6 สถานะ (`smile`, `warning`, `shock` × Light/Dark)**: ย่อจาก `2048×2048` (~54 MB รวม) เป็น `512×512` PNG พร้อมคงพื้นหลังโปร่งใสครบถ้วน (เหลือรวม ~2.0 MB) ช่วยให้โหลดเร็วและประหยัดพื้นที่บนมือถือและเว็บ
+  - **อัปเดตเวอร์ชันแอปเป็น `2.0.0+2`**: อัปเดต `pubspec.yaml`, `app_th.arb`, `app_en.arb`, รัน `flutter gen-l10n`, อัปเดตข้อความสำรองใน `settings_screen.dart`, และเพิ่มการตรวจสอบข้อความ `OURS v2.0.0` ใน `phase3_settings_screens_test.dart`
+  - **การทดสอบและสร้างไฟล์ติดตั้ง**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **441/441** tests, และ `flutter build apk --release` สร้าง `myfinance-release.apk` (46.8 MB) สำเร็จ
 
 - [x] **ANR/Freeze Fix via Background Isolate Snapshots & Zero-Flash Budget Tab Switcher (`cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `budget_screen.dart`, `phase6_ui_and_sync_fixes_test.dart`, `money_screen_ui_test.dart`) (11 ธ.ค. 2026)**:
   - **แก้อาการแอปค้างและหลุด (ANR) หลังอัปเดต (`cloud_vault_snapshot_helper.dart`, `sync_service.dart`)**:

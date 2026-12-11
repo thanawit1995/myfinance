@@ -410,7 +410,7 @@ class AppLocalizationsTh extends AppLocalizations {
       'ดาวน์โหลด / ส่งออกไฟล์สำรองข้อมูลสำเร็จ สามารถบันทึกลง Google Drive ของคุณได้เลย';
 
   @override
-  String get appVersionFooter => 'OURS v1.0.0\nOur money, our journey.';
+  String get appVersionFooter => 'OURS v2.0.0\nOur money, our journey.';
 
   @override
   String get masterBudget => 'MASTER BUDGET';

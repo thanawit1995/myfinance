@@ -16,12 +16,14 @@ class ImageCropperDialog extends StatefulWidget {
   final Uint8List imageBytes;
   final double aspectRatio; // e.g. 1.0 for square, 0.9 for character
   final String title;
+  final double maxOutputDimension;
 
   const ImageCropperDialog({
     super.key,
     required this.imageBytes,
     this.aspectRatio = 1.0,
     this.title = 'ครอบตัดรูปภาพ',
+    this.maxOutputDimension = 512.0,
   });
 
   /// Displays the crop dialog and returns the cropped image bytes (PNG).
@@ -30,6 +32,7 @@ class ImageCropperDialog extends StatefulWidget {
     required Uint8List imageBytes,
     double aspectRatio = 1.0,
     String? title,
+    double maxOutputDimension = 512.0,
   }) {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     return showDialog<Uint8List>(
@@ -39,6 +42,7 @@ class ImageCropperDialog extends StatefulWidget {
         imageBytes: imageBytes,
         aspectRatio: aspectRatio,
         title: title ?? (isThai ? 'ครอบตัดรูปภาพ' : 'Crop Image'),
+        maxOutputDimension: maxOutputDimension,
       ),
     );
   }
@@ -174,8 +178,8 @@ class _ImageCropperDialogState extends State<ImageCropperDialog> {
       final cropWindowLeft = (_viewportWidth - _cropWindowWidth) / 2.0;
       final cropWindowTop = (_viewportHeight - _cropWindowHeight) / 2.0;
 
-      // Desired output resolution (max 512 for smooth rendering and compact storage)
-      const maxTargetDimension = 512.0;
+      // Desired output resolution (defaults to 512, 160 for compact syncable icons)
+      final maxTargetDimension = widget.maxOutputDimension;
       final targetWidth = widget.aspectRatio >= 1.0
           ? maxTargetDimension
           : maxTargetDimension * widget.aspectRatio;

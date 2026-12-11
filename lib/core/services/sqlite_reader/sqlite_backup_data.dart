@@ -5,6 +5,7 @@ class SqliteBackupData {
   final List<Map<String, dynamic>> accounts;
   final List<Map<String, dynamic>> categories;
   final List<Map<String, dynamic>> transactions;
+  final List<Map<String, dynamic>> investmentPortfolios;
   final List<Map<String, dynamic>> assets;
   final List<Map<String, dynamic>> insurancePolicies;
   final List<Map<String, dynamic>> liabilities;
@@ -25,6 +26,7 @@ class SqliteBackupData {
     this.accounts = const [],
     this.categories = const [],
     this.transactions = const [],
+    this.investmentPortfolios = const [],
     this.assets = const [],
     this.insurancePolicies = const [],
     this.liabilities = const [],

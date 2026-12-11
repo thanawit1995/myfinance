@@ -91,119 +91,15 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                   child: Row(
                     children: [
                       Expanded(
-                        child: Container(
-                          height: 36,
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: VaultTheme.surface(context),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: VaultTheme.border(context).withValues(alpha: isDark ? 0.65 : 0.8),
-                              width: 0.75,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () {
-                                    _tabController.animateTo(0);
-                                    setState(() {});
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 150),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: _tabController.index == 0
-                                          ? accentColor.withValues(alpha: isDark ? 0.22 : 0.14)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Text(
-                                      l10n?.monthlyBudgetTab ?? (isThai ? 'งบประมาณรายเดือน' : 'Monthly Budget'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontSize: 12,
-                                        fontWeight: _tabController.index == 0
-                                            ? FontWeight.w700
-                                            : FontWeight.normal,
-                                        color: _tabController.index == 0
-                                            ? accentColor
-                                            : VaultTheme.secondaryText(context),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(16),
-                                  onTap: () {
-                                    _tabController.animateTo(1);
-                                    setState(() {});
-                                  },
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 150),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: _tabController.index == 1
-                                          ? accentColor.withValues(alpha: isDark ? 0.22 : 0.14)
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    child: Text(
-                                      l10n?.specialProjectsTab ?? (isThai ? 'โครงการพิเศษ' : 'Projects'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontSize: 12,
-                                        fontWeight: _tabController.index == 1
-                                            ? FontWeight.w700
-                                            : FontWeight.normal,
-                                        color: _tabController.index == 1
-                                            ? accentColor
-                                            : VaultTheme.secondaryText(context),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                        child: _buildSlidingTabSwitcher(
+                          context: context,
+                          accentColor: accentColor,
+                          isDark: isDark,
+                          leftLabel: l10n?.monthlyBudgetTab ?? (isThai ? 'งบประมาณรายเดือน' : 'Monthly Budget'),
+                          rightLabel: l10n?.specialProjectsTab ?? (isThai ? 'โครงการพิเศษ' : 'Projects'),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      if (_tabController.index == 0) ...[
-                        IconButton(
-                          icon: Icon(
-                            Icons.filter_alt_off_outlined,
-                            size: 20,
-                            color: VaultTheme.secondaryText(context),
-                          ),
-                          tooltip: l10n?.budgetManageExcludedButton ?? (isThai ? 'หมวดที่ละเว้น' : 'Excluded'),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => _showExcludedCategoriesModal(context),
-                        ),
-                        IconButton(
-                          icon: Icon(
-                            Icons.category_outlined,
-                            size: 20,
-                            color: VaultTheme.secondaryText(context),
-                          ),
-                          tooltip: l10n?.manageCategories ?? 'จัดการหมวดหมู่',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => const CategoriesScreen()),
-                            );
-                            if (mounted) setState(() {});
-                          },
-                        ),
-                      ],
+                      const SizedBox(width: 8),
                       IconButton.filledTonal(
                         icon: const Icon(Icons.add, size: 18),
                         tooltip: _tabController.index == 0
@@ -301,11 +197,14 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                         onPressed: () => _showAddBudgetDialog(context),
                       ),
                       OutlinedButton.icon(
-                        icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-                        label: Text(
-                          l10n?.budgetManageExcludedButton ?? (isThai ? 'หมวดที่ละเว้น' : 'Excluded'),
-                        ),
-                        onPressed: () => _showExcludedCategoriesModal(context),
+                        icon: const Icon(Icons.category_outlined, size: 18),
+                        label: Text(l10n?.manageCategories ?? (isThai ? 'จัดการหมวดหมู่' : 'Manage Categories')),
+                        onPressed: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                          );
+                          if (mounted) setState(() {});
+                        },
                       ),
                     ],
                   ),
@@ -400,63 +299,59 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                   ),
                   if (overview.totalExcludedSpentSatang > 0 || overview.excludedCategoryCount > 0) ...[
                     const SizedBox(height: 10),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => _showExcludedCategoriesModal(context),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.filter_alt_off_outlined,
-                              size: 13.5,
-                              color: VaultTheme.secondaryText(context),
-                            ),
-                            const SizedBox(width: 5),
-                            Expanded(
-                              child: Text(
-                                overview.totalExcludedSpentSatang > 0
-                                    ? (l10n?.budgetExcludedSummary(
-                                            Money(overview.totalExcludedSpentSatang).format(symbol: '฿')) ??
-                                        (isThai
-                                            ? 'ไม่รวมรายการคงที่/โครงการ ${Money(overview.totalExcludedSpentSatang).format(symbol: '฿')}'
-                                            : 'Excl. fixed/projects ${Money(overview.totalExcludedSpentSatang).format(symbol: '฿')}'))
-                                    : (l10n?.budgetExcludedCountBadge(overview.excludedCategoryCount) ??
-                                        (isThai
-                                            ? 'ละเว้น ${overview.excludedCategoryCount} หมวด'
-                                            : '${overview.excludedCategoryCount} excluded')),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: VaultTheme.secondaryText(context),
-                                ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt_off_outlined,
+                            size: 13.5,
+                            color: VaultTheme.secondaryText(context),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              overview.totalExcludedSpentSatang > 0
+                                  ? (l10n?.budgetExcludedSummary(
+                                          Money(overview.totalExcludedSpentSatang).format(symbol: '฿')) ??
+                                      (isThai
+                                          ? 'ไม่รวมรายการคงที่/โครงการ ${Money(overview.totalExcludedSpentSatang).format(symbol: '฿')}'
+                                          : 'Excl. fixed/projects ${Money(overview.totalExcludedSpentSatang).format(symbol: '฿')}'))
+                                  : (l10n?.budgetExcludedCountBadge(overview.excludedCategoryCount) ??
+                                      (isThai
+                                          ? 'ละเว้น ${overview.excludedCategoryCount} หมวด'
+                                          : '${overview.excludedCategoryCount} excluded')),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: VaultTheme.secondaryText(context),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: VaultTheme.accent(context).withValues(alpha: isDark ? 0.2 : 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                l10n?.budgetExcludedCountBadge(overview.excludedCategoryCount) ??
-                                    (isThai
-                                        ? 'ละเว้น ${overview.excludedCategoryCount} หมวด'
-                                        : '${overview.excludedCategoryCount} excluded'),
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: VaultTheme.accent(context),
-                                ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: VaultTheme.accent(context).withValues(alpha: isDark ? 0.2 : 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              l10n?.budgetExcludedCountBadge(overview.excludedCategoryCount) ??
+                                  (isThai
+                                      ? 'ละเว้น ${overview.excludedCategoryCount} หมวด'
+                                      : '${overview.excludedCategoryCount} excluded'),
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: VaultTheme.accent(context),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -484,6 +379,24 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                       ),
                     ),
                     const SizedBox(width: 8),
+                    IconButton(
+                      icon: Icon(
+                        Icons.category_outlined,
+                        size: 18,
+                        color: VaultTheme.secondaryText(context),
+                      ),
+                      tooltip: l10n?.manageCategories ?? (isThai ? 'จัดการหมวดหมู่' : 'Manage Categories'),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: EdgeInsets.zero,
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                    const SizedBox(width: 4),
                     Text(
                       l10n?.budgetTapRowHint ?? (isThai ? 'แตะหมวดเพื่อดูรายการ' : 'Tap row for transactions'),
                       style: TextStyle(
@@ -1328,119 +1241,109 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     );
   }
 
-  Future<void> _showExcludedCategoriesModal(BuildContext context) async {
-    final allExpenseCats = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
-    if (!context.mounted) return;
-
-    final Map<String, bool> workingState = {
-      for (final c in allExpenseCats) c.id: c.excludeFromBudget,
-    };
-
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) {
-        final isThai = Localizations.localeOf(ctx).languageCode == 'th';
-        final l10n = AppLocalizations.of(ctx);
-        final primaryText = VaultTheme.primaryText(ctx);
-        final secondaryText = VaultTheme.secondaryText(ctx);
-        final isDark = VaultTheme.isDark(ctx);
-        final hairlineColor = VaultTheme.border(ctx).withValues(alpha: isDark ? 0.45 : 0.65);
-
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            return AdaptiveFormModalShell(
-              isBottomSheet: isBottomSheet,
-              title: l10n?.budgetManageExcludedTitle ??
-                  (isThai ? 'ตั้งค่าหมวดหมู่ที่ละเว้น (Fix Cost)' : 'Excluded Categories (Fix Cost)'),
-              leadingIcon: Icons.filter_alt_off_outlined,
-              maxDialogWidth: 520,
-              body: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildSlidingTabSwitcher({
+    required BuildContext context,
+    required Color accentColor,
+    required bool isDark,
+    required String leftLabel,
+    required String rightLabel,
+  }) {
+    final anim = _tabController.animation;
+    return Container(
+      key: const Key('budget_mode_switcher'),
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: VaultTheme.surface(context),
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(
+          color: VaultTheme.border(context).withValues(alpha: isDark ? 0.65 : 0.8),
+          width: 0.75,
+        ),
+      ),
+      child: AnimatedBuilder(
+        animation: anim ?? _tabController,
+        builder: (ctx, _) {
+          final double animValue = (anim?.value ?? _tabController.index.toDouble()).clamp(0.0, 1.0);
+          final secondary = VaultTheme.secondaryText(context);
+          final leftSelected = animValue < 0.5;
+          final rightSelected = animValue >= 0.5;
+          return LayoutBuilder(
+            builder: (_, constraints) {
+              final pillWidth = constraints.maxWidth / 2;
+              return Stack(
                 children: [
-                  Text(
-                    l10n?.budgetManageExcludedSubtitle ??
-                        (isThai
-                            ? 'เลือกรายจ่ายคงที่ เช่น ค่าน้ำ ค่าไฟ ค่าภาษี ประกัน ที่ไม่ต้องการให้นับรวมในงบประมาณรายเดือน'
-                            : 'Select fixed/annual expenses (utilities, tax, insurance) to exclude from monthly budget tracking'),
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 12.5,
-                      color: secondaryText,
+                  Align(
+                    alignment: Alignment(-1.0 + 2.0 * animValue, 0.0),
+                    child: Container(
+                      width: pillWidth,
+                      height: double.infinity,
+                      decoration: BoxDecoration(
+                        color: accentColor.withValues(alpha: isDark ? 0.24 : 0.15),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 360),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: allExpenseCats.length,
-                      separatorBuilder: (_, _) => Divider(height: 1, thickness: 0.6, color: hairlineColor),
-                      itemBuilder: (_, index) {
-                        final cat = allExpenseCats[index];
-                        final isExcluded = workingState[cat.id] ?? false;
-                        final catColor = CategoryColorHelper.getColor(
-                          cat.color,
-                          categoryName: cat.nameTh,
-                          iconName: cat.icon,
-                        );
-                        return SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          secondary: CategoryColorHelper.buildCategorySquircleBadge(
-                            dialogCtx,
-                            icon: cat.icon,
-                            color: catColor,
-                            size: 34,
-                            iconSize: 18,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _tabController.animateTo(
+                            0,
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
                           ),
-                          title: Text(
-                            cat.localizedName(dialogCtx),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: primaryText,
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              leftLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12,
+                                fontWeight: leftSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: Color.lerp(secondary, accentColor, 1.0 - animValue),
+                              ),
                             ),
                           ),
-                          value: isExcluded,
-                          activeThumbColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-                          onChanged: (val) => setDialogState(() => workingState[cat.id] = val),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _tabController.animateTo(
+                            1,
+                            duration: const Duration(milliseconds: 240),
+                            curve: Curves.easeOutCubic,
+                          ),
+                          child: Container(
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              rightLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12,
+                                fontWeight: rightSelected ? FontWeight.w700 : FontWeight.w500,
+                                color: Color.lerp(secondary, accentColor, animValue),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-              footer: AdaptiveFormFooter(
-                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
-                submitLabel: isThai ? 'บันทึก' : 'Save',
-                onCancel: () => Navigator.of(ctx).pop(),
-                onSubmit: () async {
-                  await ref.read(categoriesDaoProvider).bulkUpdateExcludeFromBudget(workingState);
-                  ref.read(transactionsVersionProvider.notifier).state++;
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) {
-                    setState(() {});
-                    ScaffoldMessenger.of(this.context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          l10n?.budgetSaveExclusionSuccess ??
-                              (isThai
-                                  ? 'บันทึกหมวดหมู่ที่ละเว้นเรียบร้อยแล้ว'
-                                  : 'Updated excluded categories'),
-                        ),
-                        behavior: SnackBarBehavior.floating,
-                      ),
-                    );
-                  }
-                },
-              ),
-            );
-          },
-        );
-      },
+              );
+            },
+          );
+        },
+      ),
     );
   }
 

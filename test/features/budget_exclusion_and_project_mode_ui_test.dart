@@ -297,12 +297,9 @@ void main() {
       expect(find.textContaining('ไม่รวมรายการคงที่/โครงการ'), findsOneWidget);
       expect(find.textContaining('รายการที่ละเว้นในเดือนนี้'), findsOneWidget);
 
-      // Open Excluded Categories Modal
-      await tester.tap(find.byTooltip('หมวดที่ละเว้น'));
-      await tester.pumpAndSettle();
-      expect(find.text('ตั้งค่าหมวดหมู่ที่ละเว้น (Fix Cost)'), findsOneWidget);
-      await tester.tap(find.text('ยกเลิก'));
-      await tester.pumpAndSettle();
+      // Verify top Fix Cost button is removed while Manage Categories shortcut remains
+      expect(find.byTooltip('หมวดที่ละเว้น'), findsNothing);
+      expect(find.byTooltip('จัดการหมวดหมู่'), findsOneWidget);
 
       // Switch to Special Projects Tab -> verify mode switch card & badges are removed
       await tester.tap(find.text('โครงการพิเศษ'));
@@ -429,7 +426,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ละเว้นจากงบประมาณรายเดือน (Fix Cost)'), findsOneWidget);
+      expect(find.text('Fix Cost (ไม่นับรวมงบเดือน)'), findsOneWidget);
 
       await tester.enterText(find.byType(TextFormField).first, 'ค่าภาษีประจำปี');
       await tester.tap(find.byType(Switch));

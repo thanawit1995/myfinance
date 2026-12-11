@@ -8,7 +8,6 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
-import '../../../../l10n/app_localizations.dart';
 
 class CategoryFormDialog extends ConsumerStatefulWidget {
   final Category? categoryToEdit;
@@ -98,7 +97,10 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.orange),
+            style: FilledButton.styleFrom(
+              backgroundColor: VaultTheme.accent(ctx),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(isThai ? 'ซ่อนหมวดหมู่' : 'Hide'),
           ),
@@ -142,7 +144,10 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(
+              backgroundColor: VaultTheme.negative(ctx),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(isThai ? 'ลบหมวดหมู่' : 'Delete'),
           ),
@@ -239,7 +244,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
     final surface = VaultTheme.surface(context);
     final surfaceSubtle = VaultTheme.surfaceSubtle(context);
     final accent = VaultTheme.accent(context);
-    final warnColor = isDark ? Colors.orange.shade300 : Colors.orange.shade800;
+    final warnColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFD97706);
     final dangerColor = VaultTheme.negative(context);
 
     return AdaptiveFormModalShell(
@@ -279,7 +284,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
               },
             ),
             if (_categoryType == 'expense') ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Material(
                 color: surfaceSubtle.withValues(alpha: isDark ? 0.35 : 0.45),
                 shape: RoundedRectangleBorder(
@@ -292,34 +297,48 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
                   ),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: SwitchListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                  title: Text(
-                    AppLocalizations.of(context)?.categoryExcludeFromBudgetLabel ??
-                        (isThai
-                            ? 'ละเว้นจากงบประมาณรายเดือน (Fix Cost)'
-                            : 'Exclude from monthly budget (Fix Cost)'),
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: primaryText,
+                child: InkWell(
+                  key: const Key('category_fix_cost_toggle_row'),
+                  onTap: () => setState(() => _excludeFromBudget = !_excludeFromBudget),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt_off_outlined,
+                            size: 17,
+                            color: _excludeFromBudget
+                                ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706))
+                                : secondaryText,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isThai ? 'Fix Cost (ไม่นับรวมงบเดือน)' : 'Fix Cost (Exclude from budget)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Switch.adaptive(
+                            key: const Key('category_fix_cost_switch'),
+                            value: _excludeFromBudget,
+                            activeThumbColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (val) => setState(() => _excludeFromBudget = val),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  subtitle: Text(
-                    AppLocalizations.of(context)?.categoryExcludeFromBudgetSubtitle ??
-                        (isThai
-                            ? 'รายจ่ายในหมวดนี้จะไม่ถูกนำไปหักงบประมาณรายเดือน'
-                            : 'Expenses in this category won\'t count against monthly budget'),
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 11.5,
-                      color: secondaryText,
-                    ),
-                  ),
-                  value: _excludeFromBudget,
-                  activeThumbColor: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
-                  onChanged: (val) => setState(() => _excludeFromBudget = val),
                 ),
               ),
             ],

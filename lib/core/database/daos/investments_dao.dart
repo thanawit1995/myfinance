@@ -217,15 +217,19 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
   }
 
   Future<void> deletePortfolio(String id) async {
-    // Unassign assets first
+    final now = DateTime.now();
+    // Unassign assets first (update updatedAt so sync pushes unassignment)
     await (update(assets)..where((a) => a.portfolioId.equals(id))).write(
-      const AssetsCompanion(portfolioId: Value(null)),
+      AssetsCompanion(
+        portfolioId: const Value(null),
+        updatedAt: Value(now),
+      ),
     );
     // Soft delete portfolio
     await (update(investmentPortfolios)..where((p) => p.id.equals(id))).write(
       InvestmentPortfoliosCompanion(
-        deletedAt: Value(DateTime.now()),
-        updatedAt: Value(DateTime.now()),
+        deletedAt: Value(now),
+        updatedAt: Value(now),
       ),
     );
   }

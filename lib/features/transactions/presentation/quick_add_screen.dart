@@ -1025,22 +1025,23 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     final projectAccent = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
     const projectButtonBg = Color(0xFF0284C7);
 
+    final transferBlue = VaultTheme.transferColor(context);
     final amountBgColor = isProjectMode
         ? (isDark
             ? const Color(0xFF102A43).withValues(alpha: 0.90)
             : Colors.white.withValues(alpha: 0.94))
         : (isDark
-            ? const Color(0xFF1E293B)
+            ? (_transactionType == 'transfer' ? const Color(0xFF0F2537) : const Color(0xFF1E293B))
             : (_transactionType == 'expense'
                 ? const Color(0xFFFEF2F2)
-                : (_transactionType == 'income' ? const Color(0xFFECFDF5) : const Color(0xFFEEF2FF))));
+                : (_transactionType == 'income' ? const Color(0xFFECFDF5) : const Color(0xFFEFF6FF))));
     final amountBorderColor = isProjectMode
         ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0EA5E9))
         : (isDark
-            ? const Color(0xFF334155)
+            ? (_transactionType == 'transfer' ? const Color(0xFF2B4C7E) : const Color(0xFF334155))
             : (_transactionType == 'expense'
                 ? const Color(0xFFFECACA)
-                : (_transactionType == 'income' ? const Color(0xFFA7F3D0) : const Color(0xFFC7D2FE))));
+                : (_transactionType == 'income' ? const Color(0xFFA7F3D0) : const Color(0xFF93C5FD))));
     final amountTextColor = _transactionType == 'expense'
         ? AppTheme.expenseColor(context)
         : (_transactionType == 'income' ? AppTheme.incomeColor(context) : AppTheme.transferColor(context));
@@ -1160,6 +1161,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                 style: SegmentedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
+                  selectedBackgroundColor: !isProjectMode && _transactionType == 'transfer'
+                      ? transferBlue.withValues(alpha: isDark ? 0.24 : 0.14)
+                      : null,
+                  selectedForegroundColor: !isProjectMode && _transactionType == 'transfer'
+                      ? transferBlue
+                      : null,
                 ),
                 segments: [
                   ButtonSegment(value: 'expense', label: Text(l10n?.expense ?? (isThai ? 'รายจ่าย' : 'Expense'), style: const TextStyle(fontSize: 13)), icon: const Icon(Icons.remove_circle_outline, size: 16)),
@@ -1354,10 +1361,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                           ? VaultTheme.negative(context)
                           : (_transactionType == 'income'
                               ? VaultTheme.positive(context)
-                              : VaultTheme.accent(context))),
+                              : transferBlue)),
                   foregroundColor: isProjectMode
                       ? Colors.white
-                      : (isDark ? const Color(0xFF161311) : Colors.white),
+                      : (_transactionType == 'transfer'
+                          ? (isDark ? const Color(0xFF082032) : Colors.white)
+                          : (isDark ? const Color(0xFF161311) : Colors.white)),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 icon: Icon(
@@ -2063,9 +2072,13 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 4),
-          child: Icon(Icons.arrow_forward, size: 18),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Icon(
+            Icons.arrow_forward_rounded,
+            size: 18,
+            color: VaultTheme.transferColor(context),
+          ),
         ),
         Expanded(
           child: InkWell(

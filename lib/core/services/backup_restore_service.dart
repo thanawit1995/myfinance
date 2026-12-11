@@ -449,6 +449,8 @@ class BackupRestoreService {
         return data.categories;
       case 'transactions':
         return data.transactions;
+      case 'investment_portfolios':
+        return data.investmentPortfolios;
       case 'assets':
         return data.assets;
       case 'insurance_policies':
@@ -557,6 +559,10 @@ class BackupRestoreService {
             await db.customStatement('DELETE FROM transactions;');
             await _insertTableRows('transactions', data.transactions);
           }
+          if (data.investmentPortfolios.isNotEmpty) {
+            await db.customStatement('DELETE FROM investment_portfolios;');
+            await _insertTableRows('investment_portfolios', data.investmentPortfolios);
+          }
           if (data.assets.isNotEmpty) {
             await db.customStatement('DELETE FROM assets;');
             await _insertTableRows('assets', data.assets);
@@ -613,6 +619,7 @@ class BackupRestoreService {
     }
 
     try {
+      db.markTablesUpdated(db.allTables.toSet());
       db.transactionsDao.onLedgerModified?.call();
     } catch (_) {}
   }

@@ -1436,35 +1436,55 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
             ],
             if (excludedSatang > 0) ...[
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    Icons.filter_alt_off_outlined,
-                    size: 13,
-                    color: isLumi
-                        ? (isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570))
-                        : VaultTheme.secondaryText(context),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      l10n?.budgetExcludedSummary(Money(excludedSatang).format(symbol: '฿')) ??
-                          (isThai
-                              ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedSatang).format(symbol: '฿')}'
-                              : 'Excl. fixed/projects ${Money(excludedSatang).format(symbol: '฿')}'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: VaultTheme.fontFamily,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: isLumi
-                            ? (isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570))
-                            : VaultTheme.secondaryText(context),
+              Container(
+                padding: isLumi
+                    ? const EdgeInsets.symmetric(horizontal: 10, vertical: 5)
+                    : EdgeInsets.zero,
+                decoration: isLumi
+                    ? BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF1F1623).withValues(alpha: 0.92)
+                            : Colors.white.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.14)
+                              : const Color(0xFFE6C8D4),
+                          width: 0.75,
+                        ),
+                      )
+                    : null,
+                child: Row(
+                  mainAxisSize: isLumi ? MainAxisSize.min : MainAxisSize.max,
+                  children: [
+                    Icon(
+                      Icons.filter_alt_off_outlined,
+                      size: 13,
+                      color: isLumi
+                          ? (isDark ? const Color(0xFFF3E6EF) : const Color(0xFF5B3B49))
+                          : VaultTheme.secondaryText(context),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        l10n?.budgetExcludedSummary(Money(excludedSatang).format(symbol: '฿')) ??
+                            (isThai
+                                ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedSatang).format(symbol: '฿')}'
+                                : 'Excl. fixed/projects ${Money(excludedSatang).format(symbol: '฿')}'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 11.5,
+                          fontWeight: isLumi ? FontWeight.w600 : FontWeight.w500,
+                          color: isLumi
+                              ? (isDark ? const Color(0xFFF3E6EF) : const Color(0xFF5B3B49))
+                              : VaultTheme.secondaryText(context),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ],

@@ -110,12 +110,21 @@ class SyncService extends StateNotifier<SyncState> {
     'transactions',
   ];
 
+  /// ตารางเมตาดาต้าสำคัญที่ควรอัปเดต Cloud Master Snapshot ตามหลังแบบหน่วงเวลาอัตโนมัติ
+  static const Set<String> _metadataSnapshotTriggerTables = {
+    'accounts',
+    'categories',
+    'investment_portfolios',
+    'assets',
+  };
+
   StreamSubscription? _connectivitySub;
   StreamSubscription? _authSub;
   StreamSubscription? _dbUpdatesSub;
   Timer? _autoSyncDebounceTimer;
   final Set<String> _pendingPushTables = <String>{};
   DateTime? _lastPushAt;
+  DateTime? _lastSnapshotPushAt;
   bool _isPerformingSync = false;
   Completer<void>? _activeSyncCompleter;
   DateTime? _lastSyncCompletedAt;
@@ -425,6 +434,10 @@ class SyncService extends StateNotifier<SyncState> {
         await _syncInvestmentSales(userId, pushSince, pushOnly: true);
       }
       _lastPushAt = DateTime.now();
+
+      if (tablesToPush.any(_metadataSnapshotTriggerTables.contains)) {
+        await _maybeRefreshMasterSnapshot(userId);
+      }
     } catch (e) {
       debugPrint('[Sync] Silent push error: $e');
     } finally {
@@ -530,7 +543,22 @@ class SyncService extends StateNotifier<SyncState> {
       await _db.creditCardDao.purgeHistoricalSettlements();
 
       // Delta sync across all 22 data sources in 5 dependency-ordered parallel tiers
-      pulledRows += await _runTieredSync(userId, lastSync);
+      final missingTables = <String>{};
+      final missingColumns = <String>{};
+      pulledRows += await _runTieredSync(
+        userId,
+        lastSync,
+        missingCloudTables: missingTables,
+        missingCloudColumns: missingColumns,
+      );
+
+      if (missingTables.isNotEmpty || missingColumns.isNotEmpty) {
+        pulledRows += await _repairMissingMetadataFromMasterSnapshot(
+          userId,
+          missingTables: missingTables,
+          missingColumns: missingColumns,
+        );
+      }
 
       // Repair erroneous recurring auto-posts and push soft-deletes to Supabase
       final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -997,34 +1025,32 @@ class SyncService extends StateNotifier<SyncState> {
 
     // Pull 100% of cloud data across all 5 parallel tiers
     final missingTables = <String>{};
-    await _runTieredSync(userId, null, pullOnly: true, missingCloudTables: missingTables);
+    final missingColumns = <String>{};
+    await _runTieredSync(
+      userId,
+      null,
+      pullOnly: true,
+      missingCloudTables: missingTables,
+      missingCloudColumns: missingColumns,
+    );
 
-    // Fallback: if any Supabase Phase 2 / optional tables do not exist yet (e.g., investment_lots),
-    // restore those missing tables from the compressed Cloud Master Snapshot so nothing is lost.
-    if (missingTables.isNotEmpty) {
+    // Fallback: if any Supabase Phase 2 / optional tables or columns (accounts.icon, assets.portfolio_id, etc.)
+    // do not exist yet on Supabase, or if metadata was omitted by cloud pull, restore & merge from the
+    // compressed Cloud Master Snapshot so icons & investment portfolios are never lost.
+    final needsSnapshotMetadataCheck = missingTables.isNotEmpty ||
+        missingColumns.isNotEmpty ||
+        await _hasUnpopulatedSyncMetadata();
+    if (needsSnapshotMetadataCheck) {
       debugPrint(
-        '[Sync] Missing cloud tables detected on Force Pull (${missingTables.join(', ')}). '
-        'Falling back to Master Snapshot...',
+        '[Sync] Checking Cloud Master Snapshot on Force Pull '
+        '(missingTables=${missingTables.join(',')}, missingColumns=${missingColumns.join(',')})...',
       );
-      try {
-        final snapshotB64 = await _fetchMasterSnapshotBase64(userId);
-        if (snapshotB64 != null && snapshotB64.isNotEmpty) {
-          final sqlTables = missingTables.where((t) => t != 'user_preferences').toSet();
-          final restoreMedia = missingTables.contains('user_preferences');
-          final restored = await CloudVaultSnapshotHelper.unpackSelectedTablesFromCompressedBase64(
-            snapshotB64,
-            _db,
-            sqlTables,
-            restoreMedia: restoreMedia,
-          );
-          debugPrint('[Sync] Restored $restored items from Master Snapshot for missing cloud tables.');
-          if (restoreMedia) {
-            onPreferencesSynced?.call();
-          }
-        }
-      } catch (e) {
-        debugPrint('[Sync] Master Snapshot fallback on Force Pull note: $e');
-      }
+      await _repairMissingMetadataFromMasterSnapshot(
+        userId,
+        missingTables: missingTables,
+        missingColumns: missingColumns,
+        mergeMetadataFields: true,
+      );
     }
 
     try {
@@ -1055,6 +1081,88 @@ class SyncService extends StateNotifier<SyncState> {
       missingCloudTables: sortedMissing,
     );
     return true;
+  }
+
+  Future<void> _maybeRefreshMasterSnapshot(String userId, {bool force = false}) async {
+    if (!force &&
+        _lastSnapshotPushAt != null &&
+        DateTime.now().difference(_lastSnapshotPushAt!) < const Duration(seconds: 30)) {
+      return;
+    }
+    try {
+      final saved = await _pushMasterSnapshot(userId);
+      if (saved) {
+        _lastSnapshotPushAt = DateTime.now();
+      }
+    } catch (e) {
+      debugPrint('[Sync] _maybeRefreshMasterSnapshot note: $e');
+    }
+  }
+
+  Future<bool> _hasUnpopulatedSyncMetadata() async {
+    try {
+      final portfolios = await (_db.select(_db.investmentPortfolios)
+            ..where((p) => p.deletedAt.isNull()))
+          .get();
+      if (portfolios.isEmpty) return true;
+
+      final activeAccounts = await (_db.select(_db.accounts)
+            ..where((a) => a.deletedAt.isNull()))
+          .get();
+      if (activeAccounts.any((a) => a.icon == null || a.icon!.isEmpty)) return true;
+
+      final activeCategories = await (_db.select(_db.categories)
+            ..where((c) => c.deletedAt.isNull()))
+          .get();
+      if (activeCategories.any((c) => c.icon == null || c.icon!.isEmpty)) return true;
+
+      final activeAssets = await (_db.select(_db.assets)
+            ..where((a) => a.deletedAt.isNull()))
+          .get();
+      if (activeAssets.any(
+        (a) => (a.portfolioId == null || a.portfolioId!.isEmpty) || (a.icon == null || a.icon!.isEmpty),
+      )) {
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<int> _repairMissingMetadataFromMasterSnapshot(
+    String userId, {
+    Set<String> missingTables = const {},
+    Set<String> missingColumns = const {},
+    bool mergeMetadataFields = true,
+  }) async {
+    int restored = 0;
+    try {
+      final snapshotB64 = await _fetchMasterSnapshotBase64(userId);
+      if (snapshotB64 != null && snapshotB64.isNotEmpty) {
+        if (missingTables.isNotEmpty) {
+          final sqlTables = missingTables.where((t) => t != 'user_preferences').toSet();
+          final restoreMedia = missingTables.contains('user_preferences');
+          restored += await CloudVaultSnapshotHelper.unpackSelectedTablesFromCompressedBase64(
+            snapshotB64,
+            _db,
+            sqlTables,
+            restoreMedia: restoreMedia,
+          );
+          if (restoreMedia) {
+            onPreferencesSynced?.call();
+          }
+        }
+        if (mergeMetadataFields || missingColumns.isNotEmpty) {
+          restored += await CloudVaultSnapshotHelper.mergeMissingMetadataFromCompressedBase64(
+            snapshotB64,
+            _db,
+          );
+        }
+        debugPrint('[Sync] Master Snapshot repair restored $restored items.');
+      }
+    } catch (e) {
+      debugPrint('[Sync] Master Snapshot repair note: $e');
+    }
+    return restored;
   }
 
   /// อัปโหลดฐานข้อมูล SQLite ทั้ง 25 ตาราง (บีบอัด GZip Base64) ขึ้นเป็น Master Snapshot
@@ -1115,6 +1223,9 @@ class SyncService extends StateNotifier<SyncState> {
             '[Sync] Master snapshot saved to minimal projects fallback (${packResult.compressedSizeBytes} bytes) after $e',
           );
         }
+      }
+      if (saved) {
+        _lastSnapshotPushAt = DateTime.now();
       }
       return saved;
     } catch (e) {
@@ -1353,7 +1464,23 @@ class SyncService extends StateNotifier<SyncState> {
     final lastSync = forceFullSync ? null : state.lastSyncAt;
 
     // Sync all 22 data sources across 5 dependency-ordered parallel tiers
-    await _runTieredSync(userId, lastSync, pullOnly: pullOnly);
+    final missingTables = <String>{};
+    final missingColumns = <String>{};
+    await _runTieredSync(
+      userId,
+      lastSync,
+      pullOnly: pullOnly,
+      missingCloudTables: missingTables,
+      missingCloudColumns: missingColumns,
+    );
+
+    if (missingTables.isNotEmpty || missingColumns.isNotEmpty) {
+      await _repairMissingMetadataFromMasterSnapshot(
+        userId,
+        missingTables: missingTables,
+        missingColumns: missingColumns,
+      );
+    }
 
     // 11. Repair erroneous recurring auto-posts and push soft-deletes to Supabase
     final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1386,6 +1513,9 @@ class SyncService extends StateNotifier<SyncState> {
           await _upsertTransactionsPayload(payload);
         }
         await _syncRecurring(userId, null, pushOnly: true);
+        if (!pullOnly) {
+          await _maybeRefreshMasterSnapshot(userId);
+        }
       } catch (_) {}
     }
 
@@ -1429,14 +1559,33 @@ class SyncService extends StateNotifier<SyncState> {
     bool pushOnly = false,
     bool pullOnly = false,
     Set<String>? missingCloudTables,
+    Set<String>? missingCloudColumns,
   }) async {
     int totalPulled = 0;
 
     // Tier 1: Independent root tables + custom user preferences
     final tier1Counts = await Future.wait([
-      _syncAccounts(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncCategories(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncInvestmentPortfolios(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncAccounts(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        missingCloudColumns: missingCloudColumns,
+      ),
+      _syncCategories(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        missingCloudColumns: missingCloudColumns,
+      ),
+      _syncInvestmentPortfolios(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        missingCloudTables: missingCloudTables,
+      ),
       _syncFxRates(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
       _syncInsurance(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncProjects(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
@@ -1451,7 +1600,13 @@ class SyncService extends StateNotifier<SyncState> {
     // Tier 2: Tables depending on accounts / categories / portfolios
     final tier2Counts = await Future.wait([
       _syncLiabilities(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncAssets(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncAssets(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        missingCloudColumns: missingCloudColumns,
+      ),
       _syncBudgets(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncRecurring(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncBalanceSnapshots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
@@ -1495,7 +1650,68 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 1. Accounts ────────────────────────────────────────────────────────────
 
-  Future<int> _syncAccounts(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<void> _upsertWithOptionalColumnFallback({
+    required String tableName,
+    required List<Map<String, dynamic>> payload,
+    required List<String> optionalColumns,
+    int chunkSize = 15,
+    Set<String>? missingCloudColumns,
+  }) async {
+    final strippedColumns = <String>{};
+    for (var i = 0; i < payload.length; i += chunkSize) {
+      final rawChunk = payload.sublist(i, math.min(i + chunkSize, payload.length));
+      var currentChunk = rawChunk.map((row) {
+        final copy = Map<String, dynamic>.from(row);
+        for (final col in strippedColumns) {
+          copy.remove(col);
+        }
+        return copy;
+      }).toList();
+
+      while (true) {
+        try {
+          await _supabase.from(tableName).upsert(currentChunk, onConflict: 'id');
+          break;
+        } catch (e) {
+          final errStr = e.toString();
+          String? culprit;
+          for (final col in optionalColumns) {
+            if (!strippedColumns.contains(col) && errStr.contains("'$col'")) {
+              culprit = col;
+              break;
+            }
+          }
+          if (culprit == null && errStr.contains('PGRST204')) {
+            for (final col in optionalColumns) {
+              if (!strippedColumns.contains(col)) {
+                culprit = col;
+                break;
+              }
+            }
+          }
+          if (culprit != null) {
+            strippedColumns.add(culprit);
+            missingCloudColumns?.add('$tableName.$culprit');
+            currentChunk = currentChunk.map((row) {
+              final copy = Map<String, dynamic>.from(row);
+              copy.remove(culprit);
+              return copy;
+            }).toList();
+            continue;
+          }
+          rethrow;
+        }
+      }
+    }
+  }
+
+  Future<int> _syncAccounts(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudColumns,
+  }) async {
     if (!pullOnly) {
       final q = _db.select(_db.accounts);
       if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
@@ -1513,6 +1729,7 @@ class SyncService extends StateNotifier<SyncState> {
           'due_day': a.dueDay,
           'credit_limit_satang': a.creditLimitSatang,
           'icon': a.icon,
+          'is_default': a.isDefault,
           'is_active': a.isActive,
           'sync_version': a.syncVersion,
           'created_at': a.createdAt.toUtc().toIso8601String(),
@@ -1520,21 +1737,13 @@ class SyncService extends StateNotifier<SyncState> {
           'deleted_at': a.deletedAt?.toUtc().toIso8601String(),
         }).toList();
 
-        try {
-          await _supabase.from('accounts').upsert(payload, onConflict: 'id');
-        } catch (e) {
-          // หากตาราง accounts บน Supabase ยังไม่ได้เพิ่มคอลัมน์ icon ให้ตัด icon ออกชั่วคราวแล้ว upsert อีกรอบ
-          if (e.toString().contains("'icon'") || e.toString().contains('PGRST204')) {
-            final fallbackPayload = payload.map((m) {
-              final copy = Map<String, dynamic>.from(m);
-              copy.remove('icon');
-              return copy;
-            }).toList();
-            await _supabase.from('accounts').upsert(fallbackPayload, onConflict: 'id');
-          } else {
-            rethrow;
-          }
-        }
+        await _upsertWithOptionalColumnFallback(
+          tableName: 'accounts',
+          payload: payload,
+          optionalColumns: const ['is_default', 'icon'],
+          chunkSize: 10,
+          missingCloudColumns: missingCloudColumns,
+        );
       }
     }
 
@@ -1547,13 +1756,21 @@ class SyncService extends StateNotifier<SyncState> {
     if (cloudRows.isNotEmpty) {
       final localAccounts = await _db.select(_db.accounts).get();
       final localIconMap = {for (final a in localAccounts) a.id: a.icon};
+      final localDefaultMap = {for (final a in localAccounts) a.id: a.isDefault};
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
           final row = r as Map<String, dynamic>;
           final accountId = row['id'] as String;
+          if (!row.containsKey('icon')) {
+            missingCloudColumns?.add('accounts.icon');
+          }
           final cloudIcon = row['icon'] as String?;
-          final iconToSave = cloudIcon ?? localIconMap[accountId];
+          final iconToSave =
+              (cloudIcon != null && cloudIcon.isNotEmpty) ? cloudIcon : localIconMap[accountId];
+          final defaultToSave = row.containsKey('is_default')
+              ? (row['is_default'] as bool? ?? false)
+              : (localDefaultMap[accountId] ?? false);
 
           batch.insert(
             _db.accounts,
@@ -1567,6 +1784,7 @@ class SyncService extends StateNotifier<SyncState> {
               dueDay: Value(row['due_day'] as int?),
               creditLimitSatang: Value(row['credit_limit_satang'] as int?),
               icon: Value(iconToSave),
+              isDefault: Value(defaultToSave),
               isActive: Value(row['is_active'] as bool? ?? true),
               syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
               createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
@@ -1583,7 +1801,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 2. Categories ──────────────────────────────────────────────────────────
 
-  Future<int> _syncCategories(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncCategories(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudColumns,
+  }) async {
     if (!pullOnly) {
       final q = _db.select(_db.categories);
       if (lastSync != null) q.where((c) => c.updatedAt.isBiggerThanValue(lastSync));
@@ -1609,21 +1833,13 @@ class SyncService extends StateNotifier<SyncState> {
           'updated_at': c.updatedAt.toUtc().toIso8601String(),
           'deleted_at': c.deletedAt?.toUtc().toIso8601String(),
         }).toList();
-        try {
-          await _supabase.from('categories').upsert(payload, onConflict: 'id');
-        } catch (e) {
-          final errStr = e.toString();
-          if (errStr.contains('exclude_from_budget') || errStr.contains('PGRST204')) {
-            final fallbackPayload = payload.map((row) {
-              final copy = Map<String, dynamic>.from(row);
-              copy.remove('exclude_from_budget');
-              return copy;
-            }).toList();
-            await _supabase.from('categories').upsert(fallbackPayload, onConflict: 'id');
-          } else {
-            rethrow;
-          }
-        }
+        await _upsertWithOptionalColumnFallback(
+          tableName: 'categories',
+          payload: payload,
+          optionalColumns: const ['exclude_from_budget', 'sort_order', 'color', 'icon'],
+          chunkSize: 15,
+          missingCloudColumns: missingCloudColumns,
+        );
       }
     }
 
@@ -1636,14 +1852,25 @@ class SyncService extends StateNotifier<SyncState> {
     if (cloudRows.isNotEmpty) {
       final localCategories = await _db.select(_db.categories).get();
       final localIconMap = {for (final c in localCategories) c.id: c.icon};
+      final localColorMap = {for (final c in localCategories) c.id: c.color};
       final localExcludeMap = {for (final c in localCategories) c.id: c.excludeFromBudget};
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
           final row = r as Map<String, dynamic>;
           final categoryId = row['id'] as String;
+          if (!row.containsKey('icon')) {
+            missingCloudColumns?.add('categories.icon');
+          }
+          if (!row.containsKey('color')) {
+            missingCloudColumns?.add('categories.color');
+          }
           final cloudIcon = row['icon'] as String?;
-          final iconToSave = cloudIcon ?? localIconMap[categoryId];
+          final iconToSave =
+              (cloudIcon != null && cloudIcon.isNotEmpty) ? cloudIcon : localIconMap[categoryId];
+          final cloudColor = row['color'] as String?;
+          final colorToSave =
+              (cloudColor != null && cloudColor.isNotEmpty) ? cloudColor : localColorMap[categoryId];
           final excludeToSave = row.containsKey('exclude_from_budget')
               ? (row['exclude_from_budget'] as bool? ?? false)
               : (localExcludeMap[categoryId] ?? false);
@@ -1658,7 +1885,7 @@ class SyncService extends StateNotifier<SyncState> {
               parentId: Value(row['parent_id'] as String?),
               taxIncomeType: Value(row['tax_income_type'] as String?),
               icon: Value(iconToSave),
-              color: Value(row['color'] as String?),
+              color: Value(colorToSave),
               isSystem: Value(row['is_system'] as bool? ?? false),
               isActive: Value(row['is_active'] as bool? ?? true),
               excludeFromBudget: Value(excludeToSave),
@@ -1758,7 +1985,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 3. Assets (Investments) ────────────────────────────────────────────────
 
-  Future<int> _syncAssets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncAssets(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    Set<String>? missingCloudColumns,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -1785,35 +2018,13 @@ class SyncService extends StateNotifier<SyncState> {
             'deleted_at': a.deletedAt?.toUtc().toIso8601String(),
           }).toList();
 
-          try {
-            await _supabase.from('assets').upsert(payload, onConflict: 'id');
-          } catch (e) {
-            final errStr = e.toString();
-            if (errStr.contains("'icon'") || errStr.contains("'portfolio_id'") || errStr.contains('PGRST204')) {
-              final fallbackPayload = payload.map((m) {
-                final copy = Map<String, dynamic>.from(m);
-                if (errStr.contains("'portfolio_id'")) copy.remove('portfolio_id');
-                if (errStr.contains("'icon'")) copy.remove('icon');
-                if (!errStr.contains("'portfolio_id'") && !errStr.contains("'icon'")) {
-                  copy.remove('portfolio_id');
-                }
-                return copy;
-              }).toList();
-              try {
-                await _supabase.from('assets').upsert(fallbackPayload, onConflict: 'id');
-              } catch (_) {
-                final secondFallback = fallbackPayload.map((m) {
-                  final copy = Map<String, dynamic>.from(m);
-                  copy.remove('portfolio_id');
-                  copy.remove('icon');
-                  return copy;
-                }).toList();
-                await _supabase.from('assets').upsert(secondFallback, onConflict: 'id');
-              }
-            } else {
-              rethrow;
-            }
-          }
+          await _upsertWithOptionalColumnFallback(
+            tableName: 'assets',
+            payload: payload,
+            optionalColumns: const ['portfolio_id', 'icon', 'market', 'extra_details_json'],
+            chunkSize: 15,
+            missingCloudColumns: missingCloudColumns,
+          );
         }
       }
 
@@ -1833,11 +2044,21 @@ class SyncService extends StateNotifier<SyncState> {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
             final assetId = row['id'] as String;
+            if (!row.containsKey('portfolio_id')) {
+              missingCloudColumns?.add('assets.portfolio_id');
+            }
+            if (!row.containsKey('icon')) {
+              missingCloudColumns?.add('assets.icon');
+            }
             final cloudIcon = row['icon'] as String?;
-            final iconToSave = cloudIcon ?? localIconMap[assetId];
+            final iconToSave =
+                (cloudIcon != null && cloudIcon.isNotEmpty) ? cloudIcon : localIconMap[assetId];
             final cloudPortfolioId = row['portfolio_id'] as String?;
-            // Preserve local portfolioId if cloud row does not have one, so it never reverts to null
-            final portfolioIdToSave = cloudPortfolioId ?? localPortfolioMap[assetId];
+            // Preserve local portfolioId if cloud row omits it or returns empty/null
+            final portfolioIdToSave =
+                (cloudPortfolioId != null && cloudPortfolioId.isNotEmpty)
+                    ? cloudPortfolioId
+                    : localPortfolioMap[assetId];
 
             batch.insert(
               _db.assets,

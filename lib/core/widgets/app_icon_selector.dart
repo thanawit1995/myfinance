@@ -85,6 +85,7 @@ class AppIconSelector extends StatelessWidget {
                       imageBytes: bytes,
                       aspectRatio: 1.0,
                       title: isThai ? 'ครอบตัดไอคอน (1:1)' : 'Crop Icon (1:1)',
+                      maxOutputDimension: 160.0,
                     );
                     if (croppedBytes != null && ctx.mounted) {
                       final b64 = base64Encode(croppedBytes);

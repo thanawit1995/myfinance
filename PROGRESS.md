@@ -1,6 +1,20 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 11 ธันวาคม 2026 (Phase 5: เก็บงานสีฝังตายตัวรอบสุดท้ายใน QuickAddScreen, BackupRestoreScreen และ RecurringRuleDialog พร้อมตรวจสอบความครบถ้วนของคำแปล ARB ไทย/อังกฤษและทดสอบครบ 4 โหมดสี)
+อัปเดตล่าสุด: 11 ธันวาคม 2026 (Phase 6 Fixes: โทนสีฟ้าโอนเงินใน Quick Add, ปุ่มสลับงบประมาณขนาดเท่ากันพร้อมสไลด์ต่อเนื่อง, ลบปุ่ม Fix Cost หน้างบประมาณ & ย่อสวิตช์ Fix Cost หน้าหมวดหมู่, แก้ Fix Cost ซ้อนรูป Lumi และแก้บั๊ก Backup/Sync ไอคอนกับพอร์ตการลงทุนหาย)
+
+- [x] **Transfer Blue, Equal Sliding Budget Switcher, Compact Fix Cost, Lumi Overlap & Icon/Portfolio Sync Resilience (`vault_theme.dart`, `app_theme.dart`, `quick_add_screen.dart`, `budget_screen.dart`, `category_form_dialog.dart`, `budget_hero_card.dart`, `vault_home_screen.dart`, `sync_all_missing_tables.sql`, `image_cropper_dialog.dart`, `app_icon_selector.dart`, `investments_dao.dart`, `sqlite_backup_data.dart`, `sqlite_reader_native.dart`, `sqlite_reader_web.dart`, `backup_restore_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_sync_icons_and_portfolios_test.dart`, `phase6_ui_and_sync_fixes_test.dart`) (11 ธ.ค. 2026)**:
+  - **โทนสีฟ้าสำหรับรายการโอนเงิน (`vault_theme.dart`, `app_theme.dart`, `quick_add_screen.dart`)**:
+    - เปลี่ยน `VaultTheme.transferColor` และ `AppTheme.transferColor` เป็นสีฟ้าปรับตามโหมดสีอัตโนมัติ (กลางวัน `#2563EB` พื้น `#EFF6FF`, กลางคืน `#60A5FA` พื้น `#0F2537`) และนำไปใช้กับตัวเลข กรอบจำนวนเงิน ไอคอนลูกศร ปุ่มโหมดโอนเงิน และปุ่มบันทึกใน `QuickAddScreen` (คงโทนฟ้า-ขาวก้อนเมฆของโหมดโครงการพิเศษไว้เหมือนเดิม)
+  - **ปุ่มสลับงบประมาณขนาดคงที่พร้อมสไลด์ต่อเนื่อง & ลบปุ่มตั้งค่า Fix Cost (`budget_screen.dart`, `category_form_dialog.dart`)**:
+    - ทำให้แถวบนของ `BudgetScreen` คงโครงสร้างกว้างเท่ากันทั้งแท็บ "งบประมาณรายเดือน" และ "โครงการพิเศษ" พร้อมแถบสีพื้นหลังสไลด์ต่อเนื่องตาม `_tabController.animation`, ลบปุ่มตั้งค่า Fix Cost และ `_showExcludedCategoriesModal` ออกจาก `BudgetScreen` (คงทางลัด "จัดการหมวดหมู่" ไว้ในหัวข้อส่วนงบแยกหมวดหมู่)
+    - ปรับสวิตช์ Fix Cost ใน `CategoryFormDialog` ให้เหลือ 1 บรรทัดกระชับ (`Fix Cost (ไม่นับรวมงบเดือน)`)
+  - **แก้ข้อความ Fix Cost ซ้อนทับรูปน้อง Lumi (`budget_hero_card.dart`, `vault_home_screen.dart`)**:
+    - ยกตำแหน่งรูปน้อง Lumi ขึ้นเมื่อมีข้อความ Fix Cost (`bottom: 34`) และห่อข้อความ Fix Cost ด้วยป้ายพื้นหลังกึ่งทึบขอบบาง ให้อ่านชัดเจนทั้งกลางวัน กลางคืน และเมื่อตั้งพื้นหลังการ์ดเอง
+  - **แก้บั๊ก Backup & Sync ไอคอนบัญชี/หมวดหมู่ และการจัดพอร์ตการลงทุนหาย (`sync_all_missing_tables.sql`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_restore_service.dart`, `sqlite_reader_*.dart`, `app_icon_selector.dart`)**:
+    - เพิ่มคอลัมน์ `accounts.icon`, `accounts.is_default`, `categories.icon`, `categories.color`, `categories.sort_order`, `categories.exclude_from_budget` ใน `sync_all_missing_tables.sql`
+    - เพิ่มเมธอด `mergeMissingMetadataFromCompressedBase64` ใน `CloudVaultSnapshotHelper` และเรียกผสานคืน `accounts.icon`, `categories.icon`/`color`, `investment_portfolios`, และ `assets.portfolio_id` จาก Cloud Master Snapshot อัตโนมัติหลัง Force Pull / Sync เมื่อคลาวด์ยังไม่มีคอลัมน์หรือส่งค่าว่าง
+    - แบ่งส่ง `accounts`/`categories`/`assets` เป็นชุดย่อยด้วย `_upsertWithOptionalColumnFallback`, รักษา `localColorMap` ใน `_syncCategories`, อัปเดต Master Snapshot แบบหน่วงเวลาหลังแก้เมตาดาต้า, ลดขนาดครอปไอคอนใน `AppIconSelector` เหลือ `160×160` และเพิ่ม `investment_portfolios` เข้าใน Local SQLite Backup/Restore
+  - **การทดสอบ**: เพิ่ม `backup_sync_icons_and_portfolios_test.dart` และ `phase6_ui_and_sync_fixes_test.dart` (`flutter analyze` **0 issues**, `flutter test` ผ่าน **441/441** tests)
 
 - [x] **Phase 5 Final Polish — Hardcoded Colors Cleanup, Localization Parity & Multi-Theme Verification (`quick_add_screen.dart`, `backup_restore_screen.dart`, `recurring_rule_dialog.dart`, `phase5_final_polish_test.dart`) (11 ธ.ค. 2026)**:
   - **เก็บสีฝังตายตัวใน `QuickAddScreen` (`quick_add_screen.dart`)**:

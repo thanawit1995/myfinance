@@ -40,6 +40,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
   final accounts = readTable('accounts');
   final categories = readTable('categories');
   final transactions = readTable('transactions');
+  final investmentPortfolios = readTable('investment_portfolios');
   final assets = readTable('assets');
   final insurance = readTable('insurance_policies');
   final liabilities = readTable('liabilities');
@@ -89,6 +90,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
     accounts: accounts,
     categories: categories,
     transactions: transactions,
+    investmentPortfolios: investmentPortfolios,
     assets: assets,
     insurancePolicies: insurance,
     liabilities: liabilities,

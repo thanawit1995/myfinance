@@ -116,7 +116,8 @@ class VaultTheme {
   // --- Backward Compatibility for semantic methods ---
   static Color incomeColor(BuildContext context) => positive(context);
   static Color expenseColor(BuildContext context) => negative(context);
-  static Color transferColor(BuildContext context) => accent(context);
+  static Color transferColor(BuildContext context) =>
+      isDark(context) ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
   static Color subtleTextColor(BuildContext context) => secondaryText(context);
 
   // --- Dark Theme Definition (Midnight Slate) ---

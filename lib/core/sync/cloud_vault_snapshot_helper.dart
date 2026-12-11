@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:archive/archive.dart';
+import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
@@ -178,5 +179,212 @@ class CloudVaultSnapshotHelper {
     }
 
     return restoredCount;
+  }
+
+  static DateTime _parseSqliteDateTime(dynamic v) {
+    if (v is DateTime) return v.toLocal();
+    if (v is int) {
+      return (v > 100000000000
+              ? DateTime.fromMillisecondsSinceEpoch(v, isUtc: true)
+              : DateTime.fromMillisecondsSinceEpoch(v * 1000, isUtc: true))
+          .toLocal();
+    }
+    if (v is String && v.isNotEmpty) {
+      final parsed = DateTime.tryParse(v);
+      if (parsed != null) return parsed.toLocal();
+    }
+    return DateTime.now();
+  }
+
+  static DateTime? _parseNullableSqliteDateTime(dynamic v) {
+    if (v == null) return null;
+    if (v is String && v.isEmpty) return null;
+    return _parseSqliteDateTime(v);
+  }
+
+  static bool _parseSqliteBool(dynamic v, {bool fallback = false}) {
+    if (v is bool) return v;
+    if (v is num) return v != 0;
+    if (v is String) {
+      final lower = v.toLowerCase();
+      if (lower == 'true' || lower == '1') return true;
+      if (lower == 'false' || lower == '0') return false;
+    }
+    return fallback;
+  }
+
+  /// ผสานคืนข้อมูลไอคอนบัญชี/หมวดหมู่/สินทรัพย์ และการจัดพอร์ตการลงทุนที่ขาดหาย
+  /// จาก Cloud Master Snapshot หลังจากซิงค์แบบตาราง (โดยไม่เขียนทับค่าที่มีอยู่แล้วในเครื่อง)
+  static Future<int> mergeMissingMetadataFromCompressedBase64(
+    String base64Payload,
+    AppDatabase db,
+  ) async {
+    final extracted = _extractSnapshotPayload(base64Payload);
+    await _restoreMediaFromMetadata(extracted.metadata);
+    final backupData = await readSqliteBackupData(extracted.sqliteBytes);
+    return mergeMissingMetadataFromBackupData(backupData, db);
+  }
+
+  @visibleForTesting
+  static Future<int> mergeMissingMetadataFromBackupData(
+    SqliteBackupData backupData,
+    AppDatabase db,
+  ) async {
+    final snapAccounts = backupData.allTables['accounts'] ?? backupData.accounts;
+    final snapCategories = backupData.allTables['categories'] ?? backupData.categories;
+    final snapPortfolios =
+        backupData.allTables['investment_portfolios'] ?? backupData.investmentPortfolios;
+    final snapAssets = backupData.allTables['assets'] ?? backupData.assets;
+
+    int repairedCount = 0;
+    bool touchedPortfolios = false;
+    bool touchedAccounts = false;
+    bool touchedCategories = false;
+    bool touchedAssets = false;
+
+    await db.transaction(() async {
+      // 1. Restore missing investment_portfolios first so asset.portfolioId references remain valid
+      final existingPortfolios = await db.select(db.investmentPortfolios).get();
+      final validPortfolioIds = <String>{for (final p in existingPortfolios) p.id};
+      for (final row in snapPortfolios) {
+        final pid = row['id'] as String?;
+        final name = row['name'] as String?;
+        if (pid == null || pid.isEmpty || name == null || name.isEmpty) continue;
+        if (row['deleted_at'] != null) continue;
+        if (!validPortfolioIds.contains(pid)) {
+          await db.into(db.investmentPortfolios).insert(
+                InvestmentPortfoliosCompanion.insert(
+                  id: pid,
+                  name: name,
+                  description: Value(row['description'] as String?),
+                  color: Value(row['color'] as String?),
+                  isDefault: Value(_parseSqliteBool(row['is_default'])),
+                  syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
+                  createdAt: _parseSqliteDateTime(row['created_at']),
+                  updatedAt: _parseSqliteDateTime(row['updated_at']),
+                  deletedAt: Value(_parseNullableSqliteDateTime(row['deleted_at'])),
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+          validPortfolioIds.add(pid);
+          repairedCount++;
+          touchedPortfolios = true;
+        }
+      }
+
+      // 2. Restore missing account icons (and is_default flag if needed)
+      if (snapAccounts.isNotEmpty) {
+        final localAccounts = await db.select(db.accounts).get();
+        final localAccountMap = {for (final a in localAccounts) a.id: a};
+        for (final row in snapAccounts) {
+          final id = row['id'] as String?;
+          if (id == null) continue;
+          final local = localAccountMap[id];
+          if (local == null) continue;
+
+          final snapIcon = row['icon'] as String?;
+          final needsIcon = (local.icon == null || local.icon!.isEmpty) &&
+              snapIcon != null &&
+              snapIcon.isNotEmpty;
+          final snapIsDefault = _parseSqliteBool(row['is_default']);
+          final needsDefault = !local.isDefault && snapIsDefault;
+
+          if (needsIcon || needsDefault) {
+            await (db.update(db.accounts)..where((a) => a.id.equals(id))).write(
+              AccountsCompanion(
+                icon: needsIcon ? Value(snapIcon) : const Value.absent(),
+                isDefault: needsDefault ? const Value(true) : const Value.absent(),
+              ),
+            );
+            repairedCount++;
+            touchedAccounts = true;
+          }
+        }
+      }
+
+      // 3. Restore missing category icons and colors
+      if (snapCategories.isNotEmpty) {
+        final localCategories = await db.select(db.categories).get();
+        final localCategoryMap = {for (final c in localCategories) c.id: c};
+        for (final row in snapCategories) {
+          final id = row['id'] as String?;
+          if (id == null) continue;
+          final local = localCategoryMap[id];
+          if (local == null) continue;
+
+          final snapIcon = row['icon'] as String?;
+          final snapColor = row['color'] as String?;
+          final needsIcon = (local.icon == null || local.icon!.isEmpty) &&
+              snapIcon != null &&
+              snapIcon.isNotEmpty;
+          final needsColor = (local.color == null || local.color!.isEmpty) &&
+              snapColor != null &&
+              snapColor.isNotEmpty;
+
+          if (needsIcon || needsColor) {
+            await (db.update(db.categories)..where((c) => c.id.equals(id))).write(
+              CategoriesCompanion(
+                icon: needsIcon ? Value(snapIcon) : const Value.absent(),
+                color: needsColor ? Value(snapColor) : const Value.absent(),
+              ),
+            );
+            repairedCount++;
+            touchedCategories = true;
+          }
+        }
+      }
+
+      // 4. Restore missing asset portfolio_id and icon
+      if (snapAssets.isNotEmpty) {
+        final localAssets = await db.select(db.assets).get();
+        final localAssetMap = {for (final a in localAssets) a.id: a};
+        for (final row in snapAssets) {
+          final id = row['id'] as String?;
+          if (id == null) continue;
+          final local = localAssetMap[id];
+          if (local == null) continue;
+
+          final snapPid = row['portfolio_id'] as String?;
+          final snapIcon = row['icon'] as String?;
+          final needsPortfolio = (local.portfolioId == null || local.portfolioId!.isEmpty) &&
+              snapPid != null &&
+              snapPid.isNotEmpty &&
+              validPortfolioIds.contains(snapPid);
+          final needsIcon = (local.icon == null || local.icon!.isEmpty) &&
+              snapIcon != null &&
+              snapIcon.isNotEmpty;
+
+          if (needsPortfolio || needsIcon) {
+            await (db.update(db.assets)..where((a) => a.id.equals(id))).write(
+              AssetsCompanion(
+                portfolioId: needsPortfolio ? Value(snapPid) : const Value.absent(),
+                icon: needsIcon ? Value(snapIcon) : const Value.absent(),
+              ),
+            );
+            repairedCount++;
+            touchedAssets = true;
+          }
+        }
+      }
+    });
+
+    if (repairedCount > 0) {
+      final touched = <TableInfo>{
+        if (touchedPortfolios) db.investmentPortfolios,
+        if (touchedAccounts) db.accounts,
+        if (touchedCategories) db.categories,
+        if (touchedAssets) db.assets,
+      };
+      if (touched.isNotEmpty) {
+        try {
+          db.markTablesUpdated(touched);
+        } catch (_) {}
+      }
+      try {
+        db.transactionsDao.onLedgerModified?.call();
+      } catch (_) {}
+    }
+
+    return repairedCount;
   }
 }

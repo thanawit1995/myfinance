@@ -101,13 +101,15 @@ class BudgetHeroCard extends ConsumerWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Layer 1: Mascot sitting on the right, layered behind the budget progress bar
+                // Layer 1: Mascot sitting on the right, layered cleanly above Fix Cost row when present
                 Positioned(
                   right: -2,
-                  bottom: -4,
+                  bottom: excludedExpenseSatang > 0 ? 34 : -4,
                   child: IgnorePointer(
                     child: Builder(
                       builder: (context) {
+                        final mascotW = excludedExpenseSatang > 0 ? 136.0 : 148.0;
+                        final mascotH = excludedExpenseSatang > 0 ? 140.0 : 154.0;
                         final customData = ref.watch(customMascotProvider);
                         if (customData != null && customData.isNotEmpty) {
                           try {
@@ -118,13 +120,13 @@ class BudgetHeroCard extends ConsumerWidget {
                               borderRadius: BorderRadius.circular(18),
                               child: Image.memory(
                                 bytes,
-                                width: 148,
-                                height: 154,
+                                width: mascotW,
+                                height: mascotH,
                                 fit: BoxFit.contain,
                                 errorBuilder: (_, _, _) => Image.asset(
                                   defaultMascotAsset,
-                                  width: 148,
-                                  height: 154,
+                                  width: mascotW,
+                                  height: mascotH,
                                   fit: BoxFit.contain,
                                 ),
                               ),
@@ -133,8 +135,8 @@ class BudgetHeroCard extends ConsumerWidget {
                         }
                         return Image.asset(
                           defaultMascotAsset,
-                          width: 148,
-                          height: 154,
+                          width: mascotW,
+                          height: mascotH,
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         );
@@ -274,33 +276,49 @@ class BudgetHeroCard extends ConsumerWidget {
                         ],
                         if (excludedExpenseSatang > 0) ...[
                           const SizedBox(height: 8),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.filter_alt_off_outlined,
-                                size: 12.5,
-                                color: isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570),
+                          Container(
+                            key: const Key('lumi_hero_excluded_pill'),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? const Color(0xFF1F1623).withValues(alpha: 0.92)
+                                  : Colors.white.withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.14)
+                                    : const Color(0xFFE6C8D4),
+                                width: 0.75,
                               ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  l10n?.budgetExcludedSummary(
-                                          Money(excludedExpenseSatang).format(symbol: '฿')) ??
-                                      (isThai
-                                          ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedExpenseSatang).format(symbol: '฿')}'
-                                          : 'Excl. fixed/projects ${Money(excludedExpenseSatang).format(symbol: '฿')}'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark ? const Color(0xFFD3C5D0) : const Color(0xFF7A6570),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.filter_alt_off_outlined,
+                                  size: 13,
+                                  color: isDark ? const Color(0xFFF3E6EF) : const Color(0xFF5B3B49),
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    l10n?.budgetExcludedSummary(
+                                            Money(excludedExpenseSatang).format(symbol: '฿')) ??
+                                        (isThai
+                                            ? 'ไม่รวมรายการคงที่/โครงการ ${Money(excludedExpenseSatang).format(symbol: '฿')}'
+                                            : 'Excl. fixed/projects ${Money(excludedExpenseSatang).format(symbol: '฿')}'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: isDark ? const Color(0xFFF3E6EF) : const Color(0xFF5B3B49),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ],

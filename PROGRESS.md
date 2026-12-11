@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 10 ธันวาคม 2026 (Phase 4: ยกเครื่องหน้าจอรองกลุ่มการลงทุน, รายงาน 7 แบบ, นำเข้าข้อมูล, รายละเอียดบัญชี/บัตรเครดิต และรายได้ค้างรับ เป็น Minimal Flat + VaultTheme + SafeArea + Adaptive Modal)
+อัปเดตล่าสุด: 11 ธันวาคม 2026 (Phase 5: เก็บงานสีฝังตายตัวรอบสุดท้ายใน QuickAddScreen, BackupRestoreScreen และ RecurringRuleDialog พร้อมตรวจสอบความครบถ้วนของคำแปล ARB ไทย/อังกฤษและทดสอบครบ 4 โหมดสี)
+
+- [x] **Phase 5 Final Polish — Hardcoded Colors Cleanup, Localization Parity & Multi-Theme Verification (`quick_add_screen.dart`, `backup_restore_screen.dart`, `recurring_rule_dialog.dart`, `phase5_final_polish_test.dart`) (11 ธ.ค. 2026)**:
+  - **เก็บสีฝังตายตัวใน `QuickAddScreen` (`quick_add_screen.dart`)**:
+    - เปลี่ยนสี `Colors.*` ที่ฝังตายตัวในแผ่นประวัติ (`_showHistorySheet`), ปุ่มบันทึกโหมดปกติ, แบนเนอร์กรมธรรม์ประกัน (`_buildSelectedPolicyBanner`), แผ่นเลือกกรมธรรม์ (`_selectInsurancePolicy`), แผ่นเลือกบัญชี และส่วนโอนเงินต่างประเทศ ให้ใช้ `VaultTheme` (`primaryText`, `secondaryText`, `border`, `surface`, `surfaceSubtle`, `positive`, `negative`, `accent`) พร้อมคงโทนฟ้า-ขาว/เมฆของโหมดโครงการพิเศษไว้ครบถ้วน และเพิ่ม `isExpanded: true` + `TextOverflow.ellipsis` กันข้อความ Dropdown ล้นบนจอมือถือ `390px`
+  - **เก็บสีฝังตายตัวใน `BackupRestoreScreen` และ `RecurringRuleDialog` (`backup_restore_screen.dart`, `recurring_rule_dialog.dart`)**:
+    - เปลี่ยนสีไอคอน ปุ่ม Dialog ป้ายเตือน และสถานะซิงค์ใน `BackupRestoreScreen` จาก `Colors.teal`/`amber`/`orange`/`red`/`grey`/`blue` เป็น `VaultTheme` และสีเตือนแบบ Adaptive ที่ตัดกับพื้นหลังชัดเจนทั้ง 4 โหมดสี
+    - เปลี่ยนสี `CircularProgressIndicator` บนปุ่มบันทึกใน `RecurringRuleDialog` จาก `Colors.white` เป็น `Theme.of(context).colorScheme.onPrimary`
+  - **ตรวจสอบความครบถ้วนของภาษาและการทดสอบ (`app_th.arb`, `app_en.arb`, `phase5_final_polish_test.dart`)**:
+    - ตรวจสอบไฟล์คำแปล `app_th.arb` และ `app_en.arb` ตรงกันครบ **476/476** คีย์ (ไม่มีคีย์ตกหล่น)
+    - เพิ่ม `phase5_final_polish_test.dart` ทดสอบ `QuickAddScreen`, `BackupRestoreScreen` และ `RecurringRuleDialog` ครบทั้ง **4 โหมดสี × 2 ขนาดหน้าจอ (`390×844`, `1280×900`)** รวม **24** กรณีผ่านทั้งหมด (`flutter analyze` **0 issues**, `flutter test` ผ่าน **405/405** tests)
 
 - [x] **Phase 4 Investments Secondary, Reports, Import & Account/Detail Screens Overhaul (`portfolio_screen.dart`, `asset_form_dialog.dart`, `dividend_income_dialog.dart`, `lot_inspection_screen.dart`, `monthly_valuation_screen.dart`, `reports_screen.dart`, `import_wizard_screen.dart`, `import_history_screen.dart`, `account_detail_screen.dart`, `credit_card_summary_screen.dart`, `accrued_income_screen.dart`, `phase4_secondary_screens_test.dart`) (10 ธ.ค. 2026)**:
   - **1. กลุ่มการลงทุนรอง (`portfolio_screen.dart`, `asset_form_dialog.dart`, `dividend_income_dialog.dart`, `lot_inspection_screen.dart`, `monthly_valuation_screen.dart`)**:

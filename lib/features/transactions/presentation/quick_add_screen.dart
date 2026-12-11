@@ -345,7 +345,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                         height: 4,
                         margin: const EdgeInsets.only(top: 10, bottom: 8),
                         decoration: BoxDecoration(
-                          color: Colors.grey.withValues(alpha: 0.4),
+                          color: VaultTheme.border(ctx),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -386,13 +386,17 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                             ? Center(
                                 child: Text(
                                   isThai ? 'ไม่พบประวัติรายการในช่วง 30 วันที่ผ่านมา' : 'No history found in the last 30 days',
-                                  style: TextStyle(color: Colors.grey.shade600),
+                                  style: TextStyle(color: VaultTheme.secondaryText(ctx)),
                                 ),
                               )
                             : ListView.separated(
                                 controller: scrollController,
                                 itemCount: filtered.length,
-                                separatorBuilder: (context, index) => const Divider(height: 1),
+                                separatorBuilder: (context, index) => Divider(
+                                  height: 1,
+                                  thickness: 0.6,
+                                  color: VaultTheme.border(ctx).withValues(alpha: 0.55),
+                                ),
                                 itemBuilder: (ctx, i) {
                                   final tx = filtered[i];
                                   final cat = tx.categoryId != null ? catMap[tx.categoryId] : null;
@@ -401,16 +405,17 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                                       : (isThai ? 'ไม่ระบุหมวดหมู่' : 'Uncategorized');
                                   final displayName = tx.note?.isNotEmpty == true ? tx.note! : catName;
                                   final dateStr = DateFormat('d/M/yyyy').format(tx.transactionDate);
-                                  final amountStr = '฿${Money(tx.amountOriginalSatang).format(symbol: "")}';
+                                  final amountStr = Money(tx.amountOriginalSatang).format(symbol: '฿');
+                                  final itemColor = _transactionType == 'expense'
+                                      ? VaultTheme.negative(ctx)
+                                      : (_transactionType == 'income'
+                                          ? VaultTheme.positive(ctx)
+                                          : VaultTheme.accent(ctx));
 
                                   return ListTile(
                                     leading: CircleAvatar(
                                       radius: 18,
-                                      backgroundColor: _transactionType == 'expense'
-                                          ? Colors.red.withValues(alpha: 0.12)
-                                          : _transactionType == 'income'
-                                              ? Colors.green.withValues(alpha: 0.12)
-                                              : Colors.blue.withValues(alpha: 0.12),
+                                      backgroundColor: itemColor.withValues(alpha: 0.14),
                                       child: Icon(
                                         _transactionType == 'expense'
                                             ? Icons.arrow_upward_rounded
@@ -418,32 +423,29 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                                                 ? Icons.arrow_downward_rounded
                                                 : Icons.swap_horiz,
                                         size: 18,
-                                        color: _transactionType == 'expense'
-                                            ? Colors.red
-                                            : _transactionType == 'income'
-                                                ? Colors.green
-                                                : Colors.blue,
+                                        color: itemColor,
                                       ),
                                     ),
                                     title: Text(
                                       displayName,
-                                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                        color: VaultTheme.primaryText(ctx),
+                                      ),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     subtitle: Text(
                                       '$catName • $dateStr',
-                                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                                      style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(ctx)),
                                     ),
                                     trailing: Text(
                                       amountStr,
-                                      style: TextStyle(
+                                      style: VaultTheme.tabular(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
-                                        color: _transactionType == 'expense'
-                                            ? Colors.red
-                                            : _transactionType == 'income'
-                                                ? Colors.green
-                                                : Colors.blue,
+                                        color: itemColor,
                                       ),
                                     ),
                                     onTap: () {
@@ -1349,9 +1351,13 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   backgroundColor: isProjectMode
                       ? projectButtonBg
                       : (_transactionType == 'expense'
-                          ? Colors.red.shade700
-                          : (_transactionType == 'income' ? Colors.green.shade700 : Colors.blue.shade700)),
-                  foregroundColor: isProjectMode ? Colors.white : null,
+                          ? VaultTheme.negative(context)
+                          : (_transactionType == 'income'
+                              ? VaultTheme.positive(context)
+                              : VaultTheme.accent(context))),
+                  foregroundColor: isProjectMode
+                      ? Colors.white
+                      : (isDark ? const Color(0xFF161311) : Colors.white),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 icon: Icon(
@@ -1567,16 +1573,17 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
   }
 
   Widget _buildSelectedPolicyBanner(ThemeData theme, bool isThai) {
+    final positive = VaultTheme.positive(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.green.withValues(alpha: 0.08),
+        color: positive.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+        border: Border.all(color: positive.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_user_rounded, color: Colors.green, size: 20),
+          Icon(Icons.verified_user_rounded, color: positive, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -1665,7 +1672,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.grey.withValues(alpha: 0.3),
+                      color: VaultTheme.border(ctx),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1676,10 +1683,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.green.withValues(alpha: 0.12),
+                        color: VaultTheme.positive(ctx).withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(Icons.shield_outlined, color: Colors.green, size: 20),
+                      child: Icon(Icons.shield_outlined, color: VaultTheme.positive(ctx), size: 20),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1746,7 +1753,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                                 policy.insuranceType == 'savings' || policy.insuranceType == 'endowment'
                                     ? Icons.savings_outlined
                                     : Icons.verified_user_outlined,
-                                color: isSelected ? VaultTheme.accent(ctx) : Colors.green,
+                                color: isSelected ? VaultTheme.accent(ctx) : VaultTheme.positive(ctx),
                                 size: 24,
                               ),
                               const SizedBox(width: 12),
@@ -1891,13 +1898,16 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                               child: CategoryIconHelper.buildIconWidget(acc.icon, size: 36),
                             );
                           }
+                          final badgeColor = isCreditCard
+                              ? (VaultTheme.isDark(ctx) ? const Color(0xFFFB923C) : Colors.deepOrange)
+                              : VaultTheme.accent(ctx);
                           return CircleAvatar(
                             radius: 18,
-                            backgroundColor: (isCreditCard ? Colors.deepOrange : Colors.blue).withValues(alpha: 0.12),
+                            backgroundColor: badgeColor.withValues(alpha: 0.12),
                             child: CategoryIconHelper.buildIconWidget(
                               acc.icon ?? (isCreditCard ? 'credit_card' : 'account_balance_wallet'),
                               size: 20,
-                              color: isCreditCard ? Colors.deepOrange : Colors.blue,
+                              color: badgeColor,
                             ),
                           );
                         },
@@ -1943,7 +1953,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                       ),
                       subtitle: Text(
                         '${acc.currencyCode} • ${isCreditCard ? (isThai ? "บัตรเครดิต" : "Credit Card") : (isThai ? "บัญชีเงินฝาก" : "Bank Account")}',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(ctx)),
                       ),
                       trailing: isSelected
                           ? Icon(Icons.check_circle, color: VaultTheme.accent(context), size: 22)
@@ -2662,28 +2672,37 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         final isWithinPrincipal = remainingPrincipalSatang >= currentAmountThbSatang;
         final currentYear = DateTime.now().year;
         final yearList = List.generate(currentYear - 2020 + 1, (i) => currentYear - i);
-        final isDark = theme.brightness == Brightness.dark;
+        final isDark = VaultTheme.isDark(context);
+        final surface = VaultTheme.surface(context);
+        final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+        final border = VaultTheme.border(context);
+        final primaryText = VaultTheme.primaryText(context);
+        final secondaryText = VaultTheme.secondaryText(context);
+        final accent = VaultTheme.accent(context);
+        final positive = VaultTheme.positive(context);
+        final warnCol = isDark ? const Color(0xFFFB923C) : Colors.deepOrange.shade800;
 
         return Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEEF2FF),
+            color: accent.withValues(alpha: isDark ? 0.12 : 0.07),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: isDark ? const Color(0xFF334155) : Colors.blue.shade200),
+            border: Border.all(color: accent.withValues(alpha: isDark ? 0.35 : 0.28)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(Icons.flight_land, color: isDark ? const Color(0xFF818CF8) : Colors.blue.shade800, size: 20),
+                  Icon(Icons.flight_land, color: accent, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       isThai ? 'ตรวจพบ: นำเงินต่างประเทศเข้าไทย (Foreign Remittance)' : 'Detected: Foreign Remittance into Thailand',
                       style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
                         fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFFF8FAFC) : Colors.blue.shade900,
+                        color: primaryText,
                         fontSize: 13,
                       ),
                     ),
@@ -2695,9 +2714,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                  color: surface,
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: isDark ? const Color(0xFF334155) : Colors.blue.shade100),
+                  border: Border.all(color: border.withValues(alpha: 0.7)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2705,19 +2724,25 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          isThai ? 'เงินต้นลงทุนต่างประเทศคงเหลือ:' : 'Remaining Foreign Principal:',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? const Color(0xFF94A3B8) : Colors.black87,
+                        Expanded(
+                          child: Text(
+                            isThai ? 'เงินต้นลงทุนต่างประเทศคงเหลือ:' : 'Remaining Foreign Principal:',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 12,
+                              color: secondaryText,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         Text(
                           Money(remainingPrincipalSatang).format(),
-                          style: TextStyle(
+                          style: VaultTheme.tabular(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: isDark ? const Color(0xFF818CF8) : Colors.blue.shade900,
+                            color: accent,
                           ),
                         ),
                       ],
@@ -2732,11 +2757,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                               ? '⚠️ ยอดโอนเกินเงินต้นคงเหลือ — ส่วนเกินจะถือเป็นกำไรตามเกณฑ์ FIFO'
                               : '⚠️ Transfer exceeds remaining principal — excess is treated as assessable gain via FIFO'),
                       style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: isWithinPrincipal
-                            ? (isDark ? const Color(0xFF34D399) : Colors.green.shade800)
-                            : (isDark ? const Color(0xFFFB923C) : Colors.deepOrange.shade800),
+                        color: isWithinPrincipal ? positive : warnCol,
                       ),
                     ),
                   ],
@@ -2747,15 +2771,23 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<int>(
+                      isExpanded: true,
+                      dropdownColor: surface,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
                       decoration: InputDecoration(
                         labelText: isThai ? 'ปีที่เกิดเงินได้ (กรณีเป็นกำไร)' : 'Tax Year Earned (if gain)',
-                        border: const OutlineInputBorder(),
+                        filled: true,
+                        fillColor: surfaceSubtle.withValues(alpha: isDark ? 0.45 : 0.35),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         isDense: true,
                       ),
                       initialValue: _remittanceTaxYearEarned > currentYear ? currentYear : _remittanceTaxYearEarned,
                       items: yearList.map((yr) => DropdownMenuItem(
                         value: yr,
-                        child: Text(isThai ? 'ปี $yr (พ.ศ. ${yr + 543})' : 'Year $yr (B.E. ${yr + 543})'),
+                        child: Text(
+                          isThai ? 'ปี $yr (พ.ศ. ${yr + 543})' : 'Year $yr (B.E. ${yr + 543})',
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       )).toList(),
                       onChanged: (val) {
                         if (val != null) setState(() => _remittanceTaxYearEarned = val);
@@ -2765,18 +2797,23 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   const SizedBox(width: 8),
                   Expanded(
                     child: DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      dropdownColor: surface,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
                       decoration: InputDecoration(
                         labelText: isThai ? 'ประเภทเงินได้' : 'Income Type',
-                        border: const OutlineInputBorder(),
+                        filled: true,
+                        fillColor: surfaceSubtle.withValues(alpha: isDark ? 0.45 : 0.35),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         isDense: true,
                       ),
                       initialValue: _remittanceIncomeSourceType,
                       items: [
-                        DropdownMenuItem(value: 'capital_gain', child: Text(isThai ? 'กำไรลงทุน' : 'Capital Gain')),
-                        DropdownMenuItem(value: 'dividend', child: Text(isThai ? 'เงินปันผล' : 'Dividend')),
-                        DropdownMenuItem(value: 'salary', child: Text(isThai ? 'เงินเดือน' : 'Salary')),
-                        DropdownMenuItem(value: 'savings_principal', child: Text(isThai ? 'เงินเก็บ' : 'Savings Principal')),
-                        DropdownMenuItem(value: 'other', child: Text(isThai ? 'อื่นๆ' : 'Other')),
+                        DropdownMenuItem(value: 'capital_gain', child: Text(isThai ? 'กำไรลงทุน' : 'Capital Gain', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'dividend', child: Text(isThai ? 'เงินปันผล' : 'Dividend', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'salary', child: Text(isThai ? 'เงินเดือน' : 'Salary', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'savings_principal', child: Text(isThai ? 'เงินเก็บ' : 'Savings Principal', overflow: TextOverflow.ellipsis)),
+                        DropdownMenuItem(value: 'other', child: Text(isThai ? 'อื่นๆ' : 'Other', overflow: TextOverflow.ellipsis)),
                       ],
                       onChanged: (val) {
                         if (val != null) setState(() => _remittanceIncomeSourceType = val);
@@ -2792,7 +2829,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                     isThai
                         ? '✓ ได้รับยกเว้นภาษีตามคำสั่ง ป.162/2566 (เงินได้เกิดก่อน 1 ม.ค. 2024)'
                         : '✓ Tax exempt per Paw.162/2566 (earned before Jan 1, 2024)',
-                    style: TextStyle(fontSize: 11, color: Colors.green.shade800, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 11, color: positive, fontWeight: FontWeight.bold),
                   ),
                 ),
             ],

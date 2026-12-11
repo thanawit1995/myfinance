@@ -81,7 +81,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 ? 'บน Webapp เบราว์เซอร์ไม่อนุญาตให้เข้าถึงโฟลเดอร์ในเครื่อง กรุณาใช้ปุ่ม "ดาวน์โหลดไฟล์สำรอง" ด้านล่าง'
                 : 'Folder selection is not supported in web browsers. Please use "Download Backup" below.',
           ),
-          backgroundColor: Colors.orange,
+          backgroundColor: VaultTheme.isDark(context) ? const Color(0xFFE65100) : const Color(0xFFEF6C00),
         ),
       );
       return;
@@ -119,7 +119,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   ? 'อุปกรณ์นี้ไม่รองรับการเข้าถึงโฟลเดอร์โดยตรง กรุณาใช้ปุ่มเลือกไฟล์สำรองด้านล่างแทน'
                   : 'Folder selection is not supported on this platform. Please pick files directly.',
             ),
-            backgroundColor: Colors.orange,
+            backgroundColor: VaultTheme.isDark(context) ? const Color(0xFFE65100) : const Color(0xFFEF6C00),
           ),
         );
       }
@@ -178,7 +178,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         builder: (ctx, setDlgState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.lock, color: Colors.amber),
+              Icon(Icons.lock, color: VaultTheme.accent(context)),
               const SizedBox(width: 8),
               Text(isThai ? 'ไฟล์สำรองถูกเข้ารหัส' : 'Encrypted Backup'),
             ],
@@ -234,7 +234,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         builder: (ctx, setDlgState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.shield, color: Colors.teal),
+              Icon(Icons.shield, color: VaultTheme.positive(context)),
               const SizedBox(width: 8),
               Text(isThai ? 'ความปลอดภัยไฟล์สำรอง' : 'Backup Security'),
             ],
@@ -315,7 +315,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           builder: (ctx) => AlertDialog(
             title: Row(
               children: [
-                const Icon(Icons.error_outline, color: Colors.red),
+                Icon(Icons.error_outline, color: VaultTheme.negative(context)),
                 const SizedBox(width: 8),
                 Text(isThai ? 'ไฟล์ไม่ถูกต้อง' : 'Invalid File'),
               ],
@@ -363,7 +363,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             builder: (ctx) => AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.teal),
+                  Icon(Icons.check_circle, color: VaultTheme.positive(context)),
                   const SizedBox(width: 8),
                   Text(isThai ? 'กู้คืนข้อมูลสำเร็จ' : 'Restore Complete'),
                 ],
@@ -380,7 +380,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   child: Text(isThai ? 'กู้คืนเฉพาะในเครื่องนี้' : 'Local Only'),
                 ),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.deepOrange),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: VaultTheme.negative(context),
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
                   onPressed: () async {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -402,7 +405,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             builder: (ctx) => AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.teal),
+                  Icon(Icons.check_circle, color: VaultTheme.positive(context)),
                   const SizedBox(width: 8),
                   Text(isThai ? 'กู้คืนข้อมูลสำเร็จ' : 'Restore Complete'),
                 ],
@@ -592,7 +595,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           builder: (ctx) => AlertDialog(
             title: Row(
               children: [
-                const Icon(Icons.error_outline, color: Colors.red),
+                Icon(Icons.error_outline, color: VaultTheme.negative(context)),
                 const SizedBox(width: 8),
                 Text(isThai ? 'ไฟล์ไม่ถูกต้อง' : 'Invalid File'),
               ],
@@ -654,7 +657,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             builder: (ctx) => AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.teal),
+                  Icon(Icons.check_circle, color: VaultTheme.positive(context)),
                   const SizedBox(width: 8),
                   Text(isThai ? 'กู้คืนข้อมูลสำเร็จ' : 'Restore Complete'),
                 ],
@@ -676,7 +679,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   child: Text(isThai ? 'กู้คืนเฉพาะในเครื่องนี้' : 'Local Only'),
                 ),
                 FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.deepOrange),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: VaultTheme.negative(context),
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
                   onPressed: () async {
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -701,7 +707,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             builder: (ctx) => AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.check_circle, color: Colors.teal),
+                  Icon(Icons.check_circle, color: VaultTheme.positive(context)),
                   const SizedBox(width: 8),
                   Text(isThai ? 'กู้คืนข้อมูลสำเร็จ' : 'Restore Complete'),
                 ],
@@ -769,7 +775,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.preview_rounded, color: Colors.teal),
+            Icon(Icons.preview_rounded, color: VaultTheme.positive(context)),
             const SizedBox(width: 8),
             Text(isThai ? 'พรีวิวข้อมูลในไฟล์สำรอง' : 'Backup File Preview'),
           ],
@@ -783,7 +789,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 isThai
                     ? 'ตรวจพบข้อมูลในไฟล์สำรองที่คุณเลือก ดังนี้:'
                     : 'Found following data inside the selected backup:',
-                style: const TextStyle(fontSize: 13, color: Colors.grey),
+                style: TextStyle(fontSize: 13, color: VaultTheme.secondaryText(context)),
               ),
               const SizedBox(height: 12),
 
@@ -793,7 +799,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 decoration: BoxDecoration(
                   color: VaultTheme.surface(context),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
+                  border: Border.all(color: VaultTheme.positive(context).withValues(alpha: 0.3)),
                 ),
                 child: Column(
                   children: [
@@ -901,12 +907,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.12),
+                  color: VaultTheme.accent(context).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.shield_outlined, color: Colors.amber, size: 18),
+                    Icon(Icons.shield_outlined, color: VaultTheme.accent(context), size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -928,7 +934,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.teal),
+            style: FilledButton.styleFrom(
+            backgroundColor: VaultTheme.positive(context),
+            foregroundColor: Colors.white,
+          ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isThai ? 'ยืนยันกู้คืนข้อมูล' : 'Confirm Restore'),
           ),
@@ -941,7 +950,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: Colors.teal),
+        Icon(icon, size: 18, color: VaultTheme.positive(context)),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -950,7 +959,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text(label, style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context))),
                   Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                 ],
               ),
@@ -958,7 +967,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  style: TextStyle(fontSize: 11, color: VaultTheme.mutedText(context)),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -986,7 +995,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.orange),
+            style: FilledButton.styleFrom(
+            backgroundColor: VaultTheme.accent(context),
+            foregroundColor: Colors.white,
+          ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isThai ? 'ยืนยันกู้คืน' : 'Confirm'),
           ),
@@ -1125,13 +1137,13 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     } else {
       switch (syncState.status) {
         case SyncStatus.syncing:
-          statusColor = isDark ? Colors.lightBlueAccent : Colors.blue.shade700;
+          statusColor = VaultTheme.accent(context);
           statusLabel = isThai ? 'กำลังซิงค์ข้อมูลกับคลาวด์...' : 'Syncing with cloud...';
           badgeLabel = isThai ? 'กำลังซิงค์' : 'SYNCING';
           statusIcon = Icons.sync_rounded;
           break;
         case SyncStatus.offline:
-          statusColor = isDark ? Colors.orange.shade300 : Colors.orange.shade800;
+          statusColor = isDark ? const Color(0xFFFFB74D) : const Color(0xFFE65100);
           statusLabel = isThai ? 'ไม่มีอินเทอร์เน็ต (ซิงค์เมื่อต่อเน็ต)' : 'Offline (waiting for network)';
           badgeLabel = isThai ? 'ออฟไลน์' : 'OFFLINE';
           statusIcon = Icons.wifi_off_rounded;
@@ -1849,7 +1861,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               ),
               ListTile(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                leading: Icon(Icons.upload_rounded, color: isDark ? Colors.orange.shade300 : Colors.deepOrange.shade700),
+                leading: Icon(Icons.upload_rounded, color: isDark ? const Color(0xFFFFB74D) : const Color(0xFFD84315)),
                 title: Text(
                   isThai ? 'ส่งเครื่องนี้ไปทับคลาวด์ (Force Push)' : 'Force Push Local to Cloud',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
@@ -1863,7 +1875,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               ),
               ListTile(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                leading: Icon(Icons.cloud_download_rounded, color: isDark ? Colors.lightBlueAccent : Colors.blue.shade700),
+                leading: Icon(Icons.cloud_download_rounded, color: VaultTheme.accent(context)),
                 title: Text(
                   isThai ? 'ดึงจากคลาวด์มาทับเครื่องนี้ (Force Pull)' : 'Force Pull Cloud to Local',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
@@ -1899,7 +1911,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 final dateFormat = DateFormat('dd MMM yyyy, HH:mm', isThai ? 'th' : 'en_US');
                 return ListTile(
                   dense: true,
-                  leading: const Icon(Icons.shield_outlined, size: 19, color: Colors.orange),
+                  leading: Icon(Icons.shield_outlined, size: 19, color: VaultTheme.accent(context)),
                   title: Text(
                     dateFormat.format(b.createdAt),
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: VaultTheme.primaryText(context)),
@@ -1912,7 +1924,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   ),
                   trailing: TextButton(
                     onPressed: _isLoading ? null : () => _handleRollback(b),
-                    child: Text(isThai ? 'กู้คืน' : 'Rollback', style: const TextStyle(fontSize: 12, color: Colors.orange)),
+                    child: Text(isThai ? 'กู้คืน' : 'Rollback', style: TextStyle(fontSize: 12, color: VaultTheme.accent(context))),
                   ),
                 );
               }),
@@ -1943,7 +1955,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.deepOrange),
+            Icon(Icons.warning_amber_rounded, color: VaultTheme.negative(context)),
             const SizedBox(width: 8),
             Text(isThai ? 'ยืนยันเขียนทับคลาวด์ (Force Push)' : 'Confirm Force Push'),
           ],
@@ -1964,7 +1976,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.deepOrange),
+            style: FilledButton.styleFrom(
+                    backgroundColor: VaultTheme.negative(context),
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isThai ? 'ยืนยันเขียนทับคลาวด์' : 'Confirm Overwrite'),
           ),
@@ -2001,7 +2016,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                       : 'Cloud successfully overwritten with local data!'),
               style: const TextStyle(color: Colors.white),
             ),
-            backgroundColor: missing.isNotEmpty ? Colors.amber.shade900 : VaultTheme.positive(context),
+            backgroundColor: missing.isNotEmpty
+                ? (VaultTheme.isDark(context) ? const Color(0xFFE65100) : const Color(0xFFEF6C00))
+                : VaultTheme.positive(context),
           ),
         );
       } else {
@@ -2070,7 +2087,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         backgroundColor: VaultTheme.surface(ctx),
         title: Row(
           children: [
-            const Icon(Icons.cloud_download_rounded, color: Colors.blueAccent),
+            Icon(Icons.cloud_download_rounded, color: VaultTheme.accent(context)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -2094,7 +2111,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.blue.shade700, foregroundColor: Colors.white),
+            style: FilledButton.styleFrom(backgroundColor: VaultTheme.accent(context), foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isThai ? 'ยืนยันดึงทับเครื่องนี้' : 'Confirm Force Pull'),
           ),
@@ -2156,7 +2173,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.logout_rounded, color: Colors.redAccent),
+            Icon(Icons.logout_rounded, color: VaultTheme.negative(context)),
             const SizedBox(width: 8),
             Text(isThai ? 'ยืนยันออกจากระบบ' : 'Confirm Sign Out'),
           ],
@@ -2172,7 +2189,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: FilledButton.styleFrom(
+            backgroundColor: VaultTheme.negative(context),
+            foregroundColor: Colors.white,
+          ),
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(isThai ? 'ออกจากระบบ' : 'Sign Out'),
           ),

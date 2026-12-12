@@ -1,9 +1,8 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/features/import/domain/csv_import_parser.dart';
 
 void main() {
-  group('CsvImportParser - Notion & Medical Income Tests', () {
+  group('CsvImportParser Tests', () {
     test('Amount parsing handles various currency formats into satang', () {
       // "THB 22,830.00" -> 22,830.00 THB = 2,283,000 satang
       expect(CsvImportParser.parseAmountSatang('THB 22,830.00'), 2283000);
@@ -72,37 +71,6 @@ void main() {
       expect(d4!.year, 2024);
       expect(d4.month, 5);
       expect(d4.day, 10);
-    });
-
-    test('Notion relation cleaning strips URL parenthesis and month tags', () {
-      expect(
-        CsvImportParser.cleanNotionRelation('Eating_OCT23 (https://www.notion.so/myworkspace/Eating-123)'),
-        'Eating',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('Groceries_SEP23'),
-        'Groceries',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('Shopping (https://notion.so)'),
-        'Shopping',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('ค่ารักษาพยาบาล'),
-        'ค่ารักษาพยาบาล',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('🍴Eating_OCT23 (https://notion.so)'),
-        'Eating',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('❤️Lover_OCT23 (https://notion.so)'),
-        'Lover',
-      );
-      expect(
-        CsvImportParser.cleanNotionRelation('✈️Travel_MAY24 (https://notion.so)'),
-        'Travel',
-      );
     });
 
     test('Summary and total row detection', () {
@@ -188,38 +156,40 @@ void main() {
       expect(ttcm.withholdingTaxSatang, 24000);
     });
 
-    test('Full CSV rows parsing with Notion Expense template', () {
+    test('Full CSV rows parsing with custom template', () {
       const csvData = '''Date,Name,Category,Wallet,Amount,Note
-26-Sep-23,ร้านอาหารริมทาง,Eating_OCT23 (https://notion.so/eat),SCB,THB 250.00,มื้อเที่ยง
-5-Oct-23,เติมน้ำมัน,Transport_OCT23 (https://notion.so/trans),Cash,"THB 1,200.00",ปั๊ม ปตท.
-30-Sep-23,รวมทั้งเดือน ก.ย.,Eating,SCB,"THB 15,250.00",สรุปยอด
+26-Sep-23,ร้านอาหารริมทาง,อาหาร,SCB,-250.00,มื้อเที่ยง
+5-Oct-23,เติมน้ำมัน,เดินทาง,Cash,"-1,200.00",ปั๊ม ปตท.
+30-Sep-23,รวมทั้งเดือน ก.ย.,อาหาร,SCB,"15,250.00",สรุปยอด
 ''';
 
       final rawRows = CsvImportParser.parseRawCsv(csvData);
       expect(rawRows.length, 4);
 
       final headers = rawRows.first.map((e) => e.toString()).toList();
-      final mapping = CsvImportParser.detectMapping(headers, template: 'notion_expense');
+      final mapping = CsvImportParser.detectMapping(headers, template: 'custom');
       expect(mapping, isNotNull);
 
       final parsed = CsvImportParser.parseRows(
         rawRows: rawRows,
         mapping: mapping!,
-        templateType: 'notion_expense',
+        templateType: 'custom',
       );
 
       expect(parsed.length, 3);
       // Row 1
       expect(parsed[0].name, 'ร้านอาหารริมทาง');
-      expect(parsed[0].categoryName, 'Food & Dining');
+      expect(parsed[0].categoryName, 'อาหาร');
       expect(parsed[0].amountSatang, 25000);
+      expect(parsed[0].transactionType, 'expense');
       expect(parsed[0].isSummaryRow, isFalse);
       expect(parsed[0].isValid, isTrue);
 
       // Row 2
       expect(parsed[1].name, 'เติมน้ำมัน');
-      expect(parsed[1].categoryName, 'Transport');
+      expect(parsed[1].categoryName, 'เดินทาง');
       expect(parsed[1].amountSatang, 120000);
+      expect(parsed[1].transactionType, 'expense');
       expect(parsed[1].isSummaryRow, isFalse);
       expect(parsed[1].isValid, isTrue);
 
@@ -227,47 +197,6 @@ void main() {
       expect(parsed[2].name, 'รวมทั้งเดือน ก.ย.');
       expect(parsed[2].isSummaryRow, isTrue);
       expect(parsed[2].isValid, isFalse);
-    });
-
-    test('Diagnose user Expense logs CSV file', () async {
-      final file = File('Notion_expense/Expense logs 13d7fd0cca734827a24f17211dbf5909.csv');
-      if (!await file.exists()) {
-        // File not present — skip gracefully (CI safe)
-        return;
-      }
-      final content = await file.readAsString();
-      final rawRows = CsvImportParser.parseRawCsv(content);
-      final headers = rawRows.first.map((e) => e.toString()).toList();
-      final mapping = CsvImportParser.detectMapping(headers);
-
-      // Check if there are other header rows in the middle
-      for (int i = 1; i < rawRows.length; i++) {
-        final row = rawRows[i];
-        final rowStr = row.map((e) => e.toString().toLowerCase()).toList();
-        if (rowStr.contains('expense') && rowStr.contains('amount') && (rowStr.contains('date') || rowStr.contains('category'))) {
-          // Duplicate header detected — expected to be skipped by parser
-        }
-      }
-
-      final parsed = CsvImportParser.parseRows(
-        rawRows: rawRows,
-        mapping: mapping!,
-        templateType: 'notion_expense',
-      );
-
-      final errors = parsed.where((r) => r.validationError != null && !r.isSummaryRow).toList();
-      // Verify: should have at most 2 real errors (the empty-amount rows)
-      expect(errors.length, lessThanOrEqualTo(2));
-
-      // Check no obvious duplicates from parser itself
-      final seen = <String, List<int>>{};
-      for (final r in parsed) {
-        if (r.isSummaryRow) continue;
-        final key = '${r.date?.toIso8601String()}_${r.name}_${r.amountSatang}_${r.accountName}';
-        seen.putIfAbsent(key, () => []).add(r.rowIndex + 1);
-      }
-      // Duplicates in CSV = real life duplicate entries (2 meals, 7-eleven twice etc) — not parser bugs
-      // No assertion needed here, just ensure it ran without crash
     });
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/database_provider.dart';
+import '../security/app_lock_resume_policy.dart';
 import '../security/auth_provider.dart';
 import '../sync/sync_service.dart';
 import '../theme/app_theme_style.dart';
@@ -48,9 +49,8 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   int _moneyActiveSubTab = 0;
   final List<({int tabIndex, int moneySubTab})> _navHistory = [];
   double _edgeDragDx = 0.0;
-  DateTime? _pausedTime;
+  final AppLockResumePolicy _lockPolicy = AppLockResumePolicy();
   DateTime? _lastBackPressTime;
-  bool _isPromptingUnlock = false;
   Timer? _dailySyncTimer;
 
   @override
@@ -111,7 +111,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
-      _pausedTime = DateTime.now();
+      _lockPolicy.onPaused();
     } else if (state == AppLifecycleState.resumed) {
       _checkResumeLock();
       try {
@@ -129,16 +129,14 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   }
 
   Future<void> _checkResumeLock() async {
+    if (!_lockPolicy.shouldCheckLockOnResume()) return;
     final auth = ref.read(authServiceProvider);
     final isPinLockOn = await auth.isPinLockEnabled();
     if (!isPinLockOn) return;
 
-    if (_pausedTime != null) {
-      final timeoutMinutes = await auth.getSessionTimeoutMinutes();
-      final elapsed = DateTime.now().difference(_pausedTime!);
-      if (elapsed.inMinutes >= timeoutMinutes) {
-        auth.lockSession();
-      }
+    final timeoutMinutes = await auth.getSessionTimeoutMinutes();
+    if (_lockPolicy.shouldLockForElapsedTimeout(timeoutMinutes)) {
+      auth.lockSession();
     }
 
     if (!auth.isSessionUnlocked && mounted) {
@@ -147,8 +145,9 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   }
 
   Future<void> _promptAppUnlock({bool canCancel = true}) async {
-    if (_isPromptingUnlock) return;
-    _isPromptingUnlock = true;
+    if (_lockPolicy.isPromptingUnlock) return;
+    _lockPolicy.beginUnlockPrompt();
+    bool unlocked = false;
     try {
       final auth = ref.read(authServiceProvider);
       // 1. Try Biometrics first if enabled
@@ -156,17 +155,27 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       if (isBioEnabled) {
         final success = await auth.authenticateBiometric();
         if (success) {
+          unlocked = true;
           if (mounted) setState(() {});
           return;
         }
       }
 
-      // 2. Fall back to PIN dialog
+      // 2. Fall back to PIN dialog (do not auto-retrigger biometric immediately)
       if (!auth.isSessionUnlocked && mounted) {
-        await PinLockDialog.show(context, canCancel: canCancel);
+        final pinOk = await PinLockDialog.show(
+          context,
+          canCancel: canCancel,
+          autoTriggerBiometric: false,
+        );
+        if (pinOk || auth.isSessionUnlocked) {
+          unlocked = true;
+        }
+      } else if (auth.isSessionUnlocked) {
+        unlocked = true;
       }
     } finally {
-      _isPromptingUnlock = false;
+      _lockPolicy.endUnlockPrompt(unlocked: unlocked);
       if (mounted) setState(() {});
     }
   }

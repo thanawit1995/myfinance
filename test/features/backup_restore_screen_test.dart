@@ -41,7 +41,7 @@ void main() {
       );
 
   testWidgets(
-    'BackupRestoreScreen renders 3 clean sections on mobile (390x844, Lumi Dark) logged out without overflow',
+    'BackupRestoreScreen renders Auto Cloud Sync + Time Machine cleanly on mobile (390x844, Lumi Dark) logged out without overflow',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;
@@ -73,17 +73,13 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('ซิงค์คลาวด์อัตโนมัติ'), findsOneWidget);
-      expect(find.text('สำรองและกู้คืนไฟล์ออฟไลน์'), findsOneWidget);
-      expect(find.text('ส่งออกไฟล์สำรอง (.db)'), findsOneWidget);
-      expect(find.text('นำเข้าไฟล์สำรอง'), findsOneWidget);
+      expect(find.text('Time Machine (ย้อนเวลาข้อมูลฉุกเฉิน)'), findsOneWidget);
       expect(find.text('เข้าสู่ระบบด้วย Google เพื่อเริ่มซิงค์'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('เครื่องมือขั้นสูงและฉุกเฉิน'), 200);
-      await tester.pumpAndSettle();
-      expect(find.text('เครื่องมือขั้นสูงและฉุกเฉิน'), findsOneWidget);
-
-      // Advanced tools collapsed by default
-      expect(find.text('ส่งเครื่องนี้ไปทับคลาวด์ (Force Push)'), findsNothing);
+      // Removed legacy clutter & manual checkpoint button must NOT exist
+      expect(find.text('บันทึกจุดย้อนเวลาตอนนี้'), findsNothing);
+      expect(find.text('ส่งออกไฟล์สำรอง (.db)'), findsNothing);
+      expect(find.text('เครื่องมือขั้นสูงและฉุกเฉิน'), findsNothing);
 
       // Unmount ProviderScope & drain Drift stream cleanup timer before test exit
       await tester.pumpWidget(const SizedBox.shrink());
@@ -92,7 +88,7 @@ void main() {
   );
 
   testWidgets(
-    'BackupRestoreScreen renders logged-in tools on desktop (1280x900, Vault Light) and expands Advanced section cleanly',
+    'BackupRestoreScreen renders logged-in Cloud Sync & Time Machine on desktop (1280x900, Vault Light)',
     (tester) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -127,22 +123,9 @@ void main() {
       expect(find.text('tester@example.com'), findsOneWidget);
       expect(find.text('ซิงค์ตอนนี้'), findsOneWidget);
       expect(find.text('ซิงค์อัตโนมัติเมื่อเปิดแอป'), findsOneWidget);
-
-      // Collapsed initially
-      expect(find.text('ส่งเครื่องนี้ไปทับคลาวด์ (Force Push)'), findsNothing);
-      expect(find.text('ดึงจากคลาวด์มาทับเครื่องนี้ (Force Pull)'), findsNothing);
-
-      // Expand Advanced & Emergency Tools
-      await tester.ensureVisible(find.text('เครื่องมือขั้นสูงและฉุกเฉิน'));
-      await tester.tap(find.text('เครื่องมือขั้นสูงและฉุกเฉิน'));
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.text('ซิงค์ใหม่ทั้งหมดสองทาง (Full Re-sync)'), findsOneWidget);
-      expect(find.text('ล้างรายการประจำซ้ำซ้อน (Clean Duplicates)'), findsOneWidget);
-      expect(find.text('ส่งเครื่องนี้ไปทับคลาวด์ (Force Push)'), findsOneWidget);
-      expect(find.text('ดึงจากคลาวด์มาทับเครื่องนี้ (Force Pull)'), findsOneWidget);
       expect(find.text('ออกจากระบบคลาวด์'), findsOneWidget);
+      expect(find.text('Time Machine (ย้อนเวลาข้อมูลฉุกเฉิน)'), findsOneWidget);
+      expect(find.text('บันทึกจุดย้อนเวลาตอนนี้'), findsNothing);
 
       // Unmount ProviderScope & drain Drift stream cleanup timer before test exit
       await tester.pumpWidget(const SizedBox.shrink());

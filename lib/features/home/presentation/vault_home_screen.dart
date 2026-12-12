@@ -292,8 +292,8 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
           Expanded(
             child: Row(
               children: [
-                // Avatar badge with custom photo upload support
-                const LumiMascotAvatar(size: 44),
+                // Avatar badge
+                const LumiMascotAvatar(size: 52),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -1346,8 +1346,8 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                     borderRadius: BorderRadius.circular(18),
                     child: Image.asset(
                       lumiMascotAsset,
-                      width: 125,
-                      height: 135,
+                      width: 156,
+                      height: 168,
                       fit: BoxFit.contain,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
@@ -1631,7 +1631,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
           if (isLumi)
             const Padding(
               padding: EdgeInsets.only(right: 12),
-              child: LumiMascotAvatar(size: 32),
+              child: LumiMascotAvatar(size: 38),
             )
           else ...[
             Text(

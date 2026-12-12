@@ -241,11 +241,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudSyncTitle => 'Cloud & Data Import';
 
   @override
-  String get importWizard => 'Import Data (Notion CSV)';
+  String get importWizard => 'Import Data (CSV / Excel)';
 
   @override
   String get importWizardSubtitle =>
-      'Parse relations, detect duplicates, and rollback in 1 click';
+      'Import CSV or Excel files, detect duplicates, and rollback in 1 click';
 
   @override
   String get googleDriveSync => 'Google Drive Sync';
@@ -591,13 +591,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tagline => 'Our money, our journey.';
-
-  @override
-  String get importNotionInvestStocks => 'Notion US Stocks';
-
-  @override
-  String get importNotionInvestStocksSubtitle =>
-      'Invest-Stocks (O, JEPQ, NVDA…)';
 
   @override
   String get importInvestSuccessTitle => 'Import Stocks Completed!';

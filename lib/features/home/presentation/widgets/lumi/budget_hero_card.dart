@@ -81,13 +81,13 @@ class BudgetHeroCard extends StatelessWidget {
               children: [
                 // Layer 1: Mascot sitting on the right, layered cleanly above Fix Cost row when present
                 Positioned(
-                  right: -2,
-                  bottom: excludedExpenseSatang > 0 ? 34 : -4,
+                  right: -6,
+                  bottom: excludedExpenseSatang > 0 ? 30 : -8,
                   child: IgnorePointer(
                     child: Builder(
                       builder: (context) {
-                        final mascotW = excludedExpenseSatang > 0 ? 136.0 : 148.0;
-                        final mascotH = excludedExpenseSatang > 0 ? 140.0 : 154.0;
+                        final mascotW = excludedExpenseSatang > 0 ? 168.0 : 184.0;
+                        final mascotH = excludedExpenseSatang > 0 ? 174.0 : 190.0;
                         return Image.asset(
                           defaultMascotAsset,
                           width: mascotW,
@@ -107,6 +107,12 @@ class BudgetHeroCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Padding(
+                        padding: EdgeInsets.only(right: excludedExpenseSatang > 0 ? 142 : 156),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                       // Card Header badge
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
@@ -209,6 +215,9 @@ class BudgetHeroCard extends StatelessWidget {
                             color: isDark ? const Color(0xFFA594A1) : const Color(0xFF87767F),
                           ),
                         ],
+                          ],
+                        ),
+                      ),
 
                         if (hasBudget) ...[
                           const SizedBox(height: 10),

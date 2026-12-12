@@ -242,11 +242,11 @@ class AppLocalizationsTh extends AppLocalizations {
   String get cloudSyncTitle => 'คลาวด์และนำเข้าข้อมูล';
 
   @override
-  String get importWizard => 'นำเข้าข้อมูล (Notion CSV)';
+  String get importWizard => 'นำเข้าข้อมูล (CSV / Excel)';
 
   @override
   String get importWizardSubtitle =>
-      'ตัดลิงก์ relation, ตรวจจับรายการซ้ำ, กฎภาษี สธ. พร้อม Rollback 1 คลิก';
+      'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel พร้อมตรวจจับรายการซ้ำและ Rollback 1 คลิก';
 
   @override
   String get googleDriveSync => 'ซิงค์ข้อมูล Google Drive';
@@ -592,13 +592,6 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get tagline => 'Our money, our journey.';
-
-  @override
-  String get importNotionInvestStocks => 'Notion ซื้อหุ้น US';
-
-  @override
-  String get importNotionInvestStocksSubtitle =>
-      'Invest-Stocks (O, JEPQ, NVDA…)';
 
   @override
   String get importInvestSuccessTitle => 'นำเข้าหุ้นสำเร็จ!';

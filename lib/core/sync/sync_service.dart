@@ -10,6 +10,8 @@ import 'package:uuid/uuid.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
 import '../services/backup_restore_service.dart';
+import '../services/time_machine_diff_calculator.dart';
+import '../services/time_machine_service.dart';
 import '../../features/recurring/domain/recurring_engine.dart';
 import 'auth_service.dart';
 import 'cloud_vault_snapshot_helper.dart';
@@ -585,6 +587,14 @@ class SyncService extends StateNotifier<SyncState> {
         debugPrint('[Sync] repairOrphanedBuyLots note: $e');
       }
 
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
+
       final now = DateTime.now();
       _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
@@ -675,6 +685,14 @@ class SyncService extends StateNotifier<SyncState> {
         }
         debugPrint('[Sync] Cleaned ${deletedIds.length} duplicate rows from Supabase.');
       }
+
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
 
       final now = DateTime.now();
       _lastPushAt = now;
@@ -846,6 +864,14 @@ class SyncService extends StateNotifier<SyncState> {
           });
         } catch (_) {}
       }
+
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
 
       final now = DateTime.now();
       _lastPushAt = now;
@@ -1138,6 +1164,14 @@ class SyncService extends StateNotifier<SyncState> {
     try {
       final packResult = await CloudVaultSnapshotHelper.packDatabaseToCompressedBase64(_db);
       final devName = _getDeviceDisplayName();
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
+
       final now = DateTime.now();
 
       final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
@@ -1272,6 +1306,14 @@ class SyncService extends StateNotifier<SyncState> {
         await _db.transactionsDao.deduplicateTransactions();
       } catch (_) {}
 
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
+
       final now = DateTime.now();
       _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
@@ -1296,6 +1338,40 @@ class SyncService extends StateNotifier<SyncState> {
       _endSyncLock();
       onSyncCompleted?.call();
     }
+  }
+
+  // ─── Time Machine (Automatic Emergency Snapshots) ──────────────────────────
+
+  Future<List<TimeMachineCheckpoint>> listTimeMachineCheckpoints() {
+    return TimeMachineService.listCheckpoints(
+      supabase: _auth.isLoggedIn ? _supabase : null,
+      userId: _auth.currentUser?.id,
+    );
+  }
+
+  Future<TimeMachineDiffReport> inspectTimeMachineDiff(TimeMachineCheckpoint checkpoint) {
+    return TimeMachineService.inspectDiff(
+      db: _db,
+      checkpoint: checkpoint,
+      supabase: _auth.isLoggedIn ? _supabase : null,
+      userId: _auth.currentUser?.id,
+    );
+  }
+
+  Future<bool> restoreTimeMachineCheckpoint(TimeMachineCheckpoint checkpoint) async {
+    final isLoggedIn = _auth.isLoggedIn;
+    final ok = await TimeMachineService.restoreCheckpoint(
+      db: _db,
+      checkpoint: checkpoint,
+      supabase: isLoggedIn ? _supabase : null,
+      userId: _auth.currentUser?.id,
+      deviceName: _getDeviceDisplayName(),
+      pushRestoredToCloud: isLoggedIn ? () => forcePushLocalToCloud() : null,
+    );
+    if (ok) {
+      onSyncCompleted?.call();
+    }
+    return ok;
   }
 
   /// ดึงข้อมูลสรุปของ Master Snapshot บนคลาวด์
@@ -1381,6 +1457,14 @@ class SyncService extends StateNotifier<SyncState> {
       final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
           .map((row) => row.read(_db.transactions.id.count()))
           .getSingle();
+
+      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
 
       final now = DateTime.now();
       _lastPushAt = now;
@@ -1488,6 +1572,14 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       debugPrint('[Sync] Full sync repairOrphanedBuyLots note: $e');
     }
+
+    // 14. Auto Time Machine checkpoint in background
+    unawaited(TimeMachineService.maybeAutoCheckpoint(
+      db: _db,
+      supabase: _supabase,
+      userId: userId,
+      deviceName: _getDeviceDisplayName(),
+    ));
 
     // Update Device State on Supabase (Active Device Wins)
     if (!pullOnly) {
@@ -2844,7 +2936,7 @@ class SyncService extends StateNotifier<SyncState> {
         final localRows = await q.get();
 
         if (localRows.isNotEmpty) {
-          final payload = localRows.where((p) => p.id != '__cloud_vault_master_backup__').map((p) => {
+          final payload = localRows.where((p) => !p.id.startsWith('__')).map((p) => {
             'id': p.id,
             'user_id': userId,
             'name': p.name,
@@ -2870,7 +2962,8 @@ class SyncService extends StateNotifier<SyncState> {
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
-            if (row['id'] == '__cloud_vault_master_backup__') continue;
+            final rowId = row['id'] as String?;
+            if (rowId == null || rowId.startsWith('__')) continue;
             pulled++;
             batch.insert(
               _db.projects,

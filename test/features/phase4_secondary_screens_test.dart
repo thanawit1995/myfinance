@@ -341,7 +341,7 @@ void main() {
           await tester.pumpWidget(buildApp(db, cfg.theme, const ImportWizardScreen()));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.text('นำเข้าข้อมูลจาก Notion CSV'), findsOneWidget);
+          expect(find.text('นำเข้าข้อมูล (CSV / Excel)'), findsOneWidget);
 
           await tester.pumpWidget(buildApp(db, cfg.theme, const ImportHistoryScreen()));
           await tester.pumpAndSettle();

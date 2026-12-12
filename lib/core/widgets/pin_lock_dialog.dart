@@ -8,15 +8,22 @@ class PinLockDialog extends ConsumerStatefulWidget {
   final VoidCallback onUnlocked;
   final String title;
   final bool canCancel;
+  final bool autoTriggerBiometric;
 
   const PinLockDialog({
     super.key,
     required this.onUnlocked,
     this.title = 'กรุณาใส่รหัส PIN 6 หลัก',
     this.canCancel = true,
+    this.autoTriggerBiometric = true,
   });
 
-  static Future<bool> show(BuildContext context, {bool canCancel = true, String? title}) async {
+  static Future<bool> show(
+    BuildContext context, {
+    bool canCancel = true,
+    String? title,
+    bool autoTriggerBiometric = true,
+  }) async {
     final result = await showDialog<bool>(
       context: context,
       barrierDismissible: canCancel,
@@ -26,6 +33,7 @@ class PinLockDialog extends ConsumerStatefulWidget {
           onUnlocked: () => Navigator.of(ctx).pop(true),
           canCancel: canCancel,
           title: title ?? 'กรุณาใส่รหัส PIN 6 หลัก',
+          autoTriggerBiometric: autoTriggerBiometric,
         ),
       ),
     );
@@ -43,7 +51,9 @@ class _PinLockDialogState extends ConsumerState<PinLockDialog> {
   @override
   void initState() {
     super.initState();
-    _tryBiometric();
+    if (widget.autoTriggerBiometric) {
+      _tryBiometric();
+    }
   }
 
   Future<void> _tryBiometric() async {

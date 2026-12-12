@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 UX, Sync & Backup Polish: เปลี่ยนโลโก้คริสต์มาสใหม่ครบทุกแพลตฟอร์ม, ลบการปรับแต่งรูปมาสคอต/พื้นหลัง, แก้ซิงค์และเพิ่มตัวกู้คืน Lot หุ้น BDMS, สวิตช์พอร์ตแบบสไลด์, Dropdown แบบ Pop โค้งมนทั้งแอป, ปัดนิ้วย้อนกลับจากปุ่มลัด, สถานะ Login Google สำเร็จ, และแก้บั๊กเลือกโฟลเดอร์ Backup Google Drive บน Android)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Time Machine Backup, Fix Biometric Resume Loop, Mascot Resize & Remove Notion Import)
+
+- [x] **Time Machine Auto-Backup, Biometric Resume Fix, Mascot Resize & Remove Notion Import (`time_machine_diff_calculator.dart`, `time_machine_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_restore_screen.dart`, `app_lock_resume_policy.dart`, `main_shell.dart`, `pin_lock_dialog.dart`, `budget_hero_card.dart`, `vault_home_screen.dart`, `csv_import_parser.dart`, `import_wizard_screen.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`, `time_machine_diff_calculator_test.dart`, `app_lock_resume_policy_test.dart`) (12 ธ.ค. 2026)**:
+  - **ระบบซิงค์อัตโนมัติ + Time Machine (`time_machine_service.dart`, `time_machine_diff_calculator.dart`, `backup_restore_screen.dart`, `sync_service.dart`)**:
+    - ตัดหน้าสำรองไฟล์ `.db` แบบเดิม, โฟลเดอร์ 3 เวอร์ชัน, Repair Lots, Clean Duplicates, Force Push/Pull และ Safety Backups ออกจากหน้า `BackupRestoreScreen` (คงระบบซ่อม Lot และล้างรายการซ้ำทำงานอัตโนมัติเบื้องหลัง)
+    - สร้างระบบ **Time Machine** บันทึกจุดย้อนเวลาอัตโนมัติ 100% สูงสุด 10 จุดล่าสุดทั้งบน Cloud (Supabase `projects` รหัส `__time_machine__:*`) และในเครื่อง (ไม่มีปุ่มกดสร้างจุดเอง) พร้อมหน้าต่าง **Diff Preview** แสดงรายการที่จะนำกลับมา (+), จะหายไป (-), จะย้อนกลับค่าเดิม (~), หมวดข้อมูลที่เปลี่ยน และตัวอย่างรายการสูงสุด 10 รายการ ก่อนกดย้อนเวลา (พร้อมบันทึกจุด "ก่อนย้อนเวลา" ให้อัตโนมัติ)
+  - **แก้บัคสแกนนิ้วซ้ำๆ แล้วยังเข้าแอปไม่ได้เมื่อสลับกลับเข้าแอป (`app_lock_resume_policy.dart`, `main_shell.dart`, `pin_lock_dialog.dart`)**:
+    - ไม่บันทึก `_pausedTime` ระหว่างหน้าต่าง BiometricPrompt ของระบบเปิดอยู่, เพิ่ม Grace Window 3 วินาทีหลังปลดล็อกสำเร็จไม่ให้สัญญาณ `resumed` จากการปิด BiometricPrompt สั่งล็อกซ้ำ และตั้ง `autoTriggerBiometric: false` เมื่อเปิด `PinLockDialog` ต่อจาก BiometricPrompt
+  - **ขยายรูปมาสคอต Lumi ให้ตัวใหญ่ขึ้น (`budget_hero_card.dart`, `vault_home_screen.dart`)**:
+    - ขยายมาสคอต Lumi ในการ์ดงบจาก `136×140 / 148×154` เป็น `168×174 / 184×190` และใน `VaultHomeScreen` (`125×135` → `156×168`, Header `44` → `52`, Tip `32` → `38`) พร้อมจัด padding ไม่ให้บังตัวเลข
+  - **ลบระบบ Notion Import (`csv_import_parser.dart`, `import_wizard_screen.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`)**:
+    - ลบไฟล์โค้ด Notion Import 10 ไฟล์ใน `lib/features/import/` และชุดทดสอบ Notion 5 ไฟล์ใน `test/`, ถอดเทมเพลต Notion ทั้ง 6 แบบออก เหลือเฉพาะ Money BIG PLAN (Excel), เงินปันผล US (ปันผล.xlsx), และ CSV ทั่วไป โดยไม่ลบข้อมูลที่นำเข้าแล้วและโฟลเดอร์ `Notion data/` ในเครื่อง
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **425/425** tests
 
 - [x] **v2.0.0 UX, Investment Lot Sync/Recovery & Android Backup Folder Polish (`app_dropdown.dart`, `vault_theme.dart`, `lumi_theme.dart`, `main_shell.dart`, `portfolio_screen.dart`, `login_screen.dart`, `settings_screen.dart`, `budget_hero_card.dart`, `lumi_mascot_avatar.dart`, `investments_dao.dart`, `transactions_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `backup_restore_service.dart`, `backup_restore_screen.dart`, `v2_ux_improvements_test.dart`, `backup_folder_validation_test.dart`, `investments_dao_test.dart`) (12 ธ.ค. 2026)**:
   - **โลโก้ใหม่ & ลบการปรับแต่งรูป Lumi เอง**: แปลง `New logo.jpeg` เป็น PNG ครบ 12 ไฟล์ (แอป, Web/PWA, Android `mipmap-*`) และลบส่วนอัปโหลดรูปมาสคอต/พื้นหลังการ์ด Lumi ออกจาก `SettingsScreen`, `BudgetHeroCard`, `SyncService` และ `CloudVaultSnapshotHelper`

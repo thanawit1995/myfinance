@@ -539,13 +539,13 @@ abstract class AppLocalizations {
   /// No description provided for @importWizard.
   ///
   /// In th, this message translates to:
-  /// **'นำเข้าข้อมูล (Notion CSV)'**
+  /// **'นำเข้าข้อมูล (CSV / Excel)'**
   String get importWizard;
 
   /// No description provided for @importWizardSubtitle.
   ///
   /// In th, this message translates to:
-  /// **'ตัดลิงก์ relation, ตรวจจับรายการซ้ำ, กฎภาษี สธ. พร้อม Rollback 1 คลิก'**
+  /// **'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel พร้อมตรวจจับรายการซ้ำและ Rollback 1 คลิก'**
   String get importWizardSubtitle;
 
   /// No description provided for @googleDriveSync.
@@ -1195,18 +1195,6 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'Our money, our journey.'**
   String get tagline;
-
-  /// No description provided for @importNotionInvestStocks.
-  ///
-  /// In th, this message translates to:
-  /// **'Notion ซื้อหุ้น US'**
-  String get importNotionInvestStocks;
-
-  /// No description provided for @importNotionInvestStocksSubtitle.
-  ///
-  /// In th, this message translates to:
-  /// **'Invest-Stocks (O, JEPQ, NVDA…)'**
-  String get importNotionInvestStocksSubtitle;
 
   /// No description provided for @importInvestSuccessTitle.
   ///

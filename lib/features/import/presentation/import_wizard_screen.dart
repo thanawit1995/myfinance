@@ -7,23 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../domain/csv_import_models.dart';
 import '../domain/csv_import_parser.dart';
+import '../domain/dividend_excel_parser.dart';
 import '../domain/money_big_plan_import_executor.dart';
 import '../domain/money_big_plan_parser.dart';
-import '../domain/notion_funds_import_executor.dart';
-import '../domain/notion_funds_parser.dart';
-import '../domain/notion_gold_import_executor.dart';
-import '../domain/notion_gold_parser.dart';
-import '../domain/notion_invest_parser.dart';
-import '../domain/dividend_excel_parser.dart';
 import '../import_provider.dart';
 import 'column_mapping_dialog.dart';
 import 'dividend_excel_preview_dialog.dart';
 import 'import_history_screen.dart';
 import 'import_preview_dialog.dart';
 import 'money_big_plan_preview_dialog.dart';
-import 'notion_funds_preview_dialog.dart';
-import 'notion_gold_preview_dialog.dart';
-import 'notion_invest_preview_dialog.dart';
 
 
 class ImportWizardScreen extends ConsumerStatefulWidget {
@@ -34,17 +26,12 @@ class ImportWizardScreen extends ConsumerStatefulWidget {
 }
 
 class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
-  String _selectedTemplate = 'notion_expense'; // 'notion_expense', 'notion_income', 'notion_invest_stocks', 'money_big_plan', 'custom'
+  String _selectedTemplate = 'custom'; // 'money_big_plan', 'dividend_foreign_excel', 'custom'
   String? _pickedFileName;
   Uint8List? _excelBytes;
   List<List<dynamic>> _rawCsvRows = [];
   CsvColumnMapping? _currentMapping;
   bool _isProcessing = false;
-
-  bool get _isInvestTemplate =>
-      _selectedTemplate == 'notion_invest_stocks' ||
-      _selectedTemplate == 'notion_invest_funds' ||
-      _selectedTemplate == 'notion_invest_gold';
 
   Future<void> _pickCsvFile() async {
     try {
@@ -92,30 +79,10 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
           final rows = CsvImportParser.parseRawCsv(content);
           if (rows.isNotEmpty) {
             final headers = rows.first.map((e) => e.toString()).toList();
-            final headersLower = headers.map((h) => h.trim().toLowerCase()).toList();
-            var detectedTemplate = _selectedTemplate;
-            final fileNameLower = file.name.toLowerCase();
-            if (headersLower.any((h) => h == 'bill') || fileNameLower.contains('bill')) {
-              detectedTemplate = 'notion_bills';
-            } else if (fileNameLower.contains('gold') || headersLower.any((h) => h.contains('total gold') || h.contains('usdthb price'))) {
-              detectedTemplate = 'notion_invest_gold';
-            } else if (fileNameLower.contains('invest-funds') || headersLower.any((h) => h.contains('current nav') || h.contains('invest-funds'))) {
-              detectedTemplate = 'notion_invest_funds';
-            } else if (fileNameLower.contains('invest-stocks') ||
-                headersLower.any((h) =>
-                    h.contains('usdthb rate') ||
-                    h.contains('invested (usd)') ||
-                    h.contains('share price') ||
-                    h.contains('stock') ||
-                    (headersLower.contains('shares') && headersLower.contains('invested')))) {
-              detectedTemplate = 'notion_invest_stocks';
-            } else if (headersLower.any((h) => h.contains('duty') || h.contains('เงินเดือน') || h.contains('รายได้') || h.contains('เวร'))) {
-              detectedTemplate = 'notion_income';
-            }
-            final mapping = CsvImportParser.detectMapping(headers, template: detectedTemplate);
+            final mapping = CsvImportParser.detectMapping(headers, template: 'custom');
 
             setState(() {
-              _selectedTemplate = detectedTemplate;
+              _selectedTemplate = 'custom';
               _pickedFileName = file.name;
               _rawCsvRows = rows;
               _currentMapping = mapping;
@@ -153,24 +120,6 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
   }
 
   Future<void> _proceedToPreview() async {
-    // ─── Invest-Stocks path ─────────────────────────────────────────────────
-    if (_selectedTemplate == 'notion_invest_stocks') {
-      await _proceedToInvestPreview();
-      return;
-    }
-
-    // ─── Invest-Funds path ──────────────────────────────────────────────────
-    if (_selectedTemplate == 'notion_invest_funds') {
-      await _proceedToFundsPreview();
-      return;
-    }
-
-    // ─── Invest-Gold path ───────────────────────────────────────────────────
-    if (_selectedTemplate == 'notion_invest_gold') {
-      await _proceedToGoldPreview();
-      return;
-    }
-
     // ─── Money BIG PLAN (Excel) path ─────────────────────────────────────────
     if (_selectedTemplate == 'money_big_plan') {
       await _proceedToMoneyBigPlanPreview();
@@ -183,7 +132,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
       return;
     }
 
-    // ─── Standard expense / income / custom path ────────────────────────────
+    // ─── Standard custom CSV path ─────────────────────────────────────────────
     if (_rawCsvRows.isEmpty || _currentMapping == null) return;
 
     setState(() => _isProcessing = true);
@@ -206,7 +155,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
       // 3. Open Preview Dialog
       final result = await ImportPreviewDialog.show(
         context,
-        fileName: _pickedFileName ?? 'notion_export.csv',
+        fileName: _pickedFileName ?? 'import.csv',
         templateType: _selectedTemplate,
         rows: checkedRows,
       );
@@ -220,49 +169,6 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('เกิดข้อผิดพลาดในการประมวลผล: $e'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-      }
-    }
-  }
-
-  /// Handles the invest-stocks import preview flow.
-  Future<void> _proceedToInvestPreview() async {
-    if (_rawCsvRows.isEmpty) return;
-
-    setState(() => _isProcessing = true);
-    try {
-      final rows = NotionInvestParser.parseRows(_rawCsvRows);
-
-      if (!mounted) return;
-      setState(() => _isProcessing = false);
-
-      if (rows.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('ไม่พบข้อมูลหุ้นในไฟล์ CSV นี้'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-        return;
-      }
-
-      final result = await NotionInvestPreviewDialog.show(
-        context,
-        fileName: _pickedFileName ?? 'invest_stocks.csv',
-        rows: rows,
-      );
-
-      if (result != null && mounted) {
-        _showInvestSuccessDialog(result);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('เกิดข้อผิดพลาดในการอ่านไฟล์หุ้น: $e'),
             backgroundColor: VaultTheme.negative(context),
           ),
         );
@@ -365,125 +271,6 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
           ),
         ],
       ),
-    );
-  }
-
-  void _showInvestSuccessDialog(NotionInvestImportSummary result) {
-    _showImportSuccessSummaryDialog(
-      title: 'นำเข้าหุ้นสำเร็จ!',
-      importedLine: '• นำเข้าสำเร็จ: ${result.imported} lot',
-      skippedDuplicates: result.skippedDuplicates,
-      skippedDuplicatesLabel: '• ข้าม lot ซ้ำ: ${result.skippedDuplicates}',
-      errors: result.errors,
-      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-    );
-  }
-
-  /// Handles the mutual funds import preview flow.
-  Future<void> _proceedToFundsPreview() async {
-    if (_rawCsvRows.isEmpty) return;
-
-    setState(() => _isProcessing = true);
-    try {
-      final rows = NotionFundsParser.parseRows(_rawCsvRows);
-
-      if (!mounted) return;
-      setState(() => _isProcessing = false);
-
-      if (rows.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('ไม่พบข้อมูลกองทุนรวมในไฟล์ CSV นี้'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-        return;
-      }
-
-      final result = await NotionFundsPreviewDialog.show(
-        context,
-        fileName: _pickedFileName ?? 'mutual_funds.csv',
-        rows: rows,
-      );
-
-      if (result != null && mounted) {
-        _showFundsSuccessDialog(result);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('เกิดข้อผิดพลาดในการอ่านไฟล์กองทุน: $e'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-      }
-    }
-  }
-
-  void _showFundsSuccessDialog(NotionFundsImportResult result) {
-    _showImportSuccessSummaryDialog(
-      title: 'นำเข้ากองทุนรวมสำเร็จ!',
-      importedLine: '• นำเข้าสำเร็จ: ${result.imported} กองทุน',
-      skippedDuplicates: result.skippedDuplicates,
-      skippedDuplicatesLabel: '• ข้ามกองทุนซ้ำ: ${result.skippedDuplicates}',
-      errors: result.errors,
-      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
-    );
-  }
-
-  /// Handles the gold import preview flow.
-  Future<void> _proceedToGoldPreview() async {
-    if (_rawCsvRows.isEmpty) return;
-
-    setState(() => _isProcessing = true);
-    try {
-      final rows = NotionGoldParser.parseRows(_rawCsvRows);
-
-      if (!mounted) return;
-      setState(() => _isProcessing = false);
-
-      if (rows.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('ไม่พบข้อมูลทองคำในไฟล์ CSV นี้'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-        return;
-      }
-
-      final result = await NotionGoldPreviewDialog.show(
-        context,
-        fileName: _pickedFileName ?? 'gold.csv',
-        rows: rows,
-      );
-
-      if (result != null && mounted) {
-        _showGoldSuccessDialog(result);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isProcessing = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('เกิดข้อผิดพลาดในการอ่านไฟล์ทองคำ: $e'),
-            backgroundColor: VaultTheme.negative(context),
-          ),
-        );
-      }
-    }
-  }
-
-  void _showGoldSuccessDialog(NotionGoldImportResult result) {
-    _showImportSuccessSummaryDialog(
-      title: 'นำเข้าทองคำสำเร็จ!',
-      importedLine: '• นำเข้าสำเร็จ: ${result.imported} รายการ',
-      skippedDuplicates: result.skippedDuplicates,
-      skippedDuplicatesLabel: '• ข้ามรายการซ้ำ: ${result.skippedDuplicates}',
-      errors: result.errors,
-      noteText: 'หมายเหตุ: หากพบข้อผิดพลาด คุณสามารถกดปุ่ม "ยกเลิกการนำเข้า (Rollback)" ได้ทุกเมื่อในหน้าประวัติ',
     );
   }
 
@@ -638,7 +425,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
         backgroundColor: surface,
         foregroundColor: primaryText,
         title: Text(
-          'นำเข้าข้อมูลจาก Notion CSV',
+          'นำเข้าข้อมูล (CSV / Excel)',
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
             fontSize: 16.5,
@@ -690,7 +477,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Notion Personal Wealth Tracker Import Wizard',
+                                    'Import Data Wizard (CSV / Excel)',
                                     style: TextStyle(
                                       fontFamily: VaultTheme.fontFamily,
                                       fontWeight: FontWeight.bold,
@@ -700,7 +487,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'นำเข้าไฟล์ CSV ที่ Export มาจาก Notion โดยตรง ระบบจะตัดข้อความ Relation ลิงก์ให้อัตโนมัติ, ข้ามแถวสรุปยอดรวมประจำเดือน, ตรวจสอบรายการซ้ำ และจัดหมวดหมู่ภาษีการแพทย์ 40(1)/40(2) ให้อัตโนมัติ พร้อมระบบ Rollback 1 คลิก',
+                                    'นำเข้าไฟล์ CSV ทั่วไป หรือไฟล์ Excel (Money BIG PLAN, เงินปันผล US) พร้อมตรวจจับรายการซ้ำและระบบย้อนกลับ 1 คลิกในหน้าประวัติ',
                                     style: TextStyle(
                                       fontFamily: VaultTheme.fontFamily,
                                       fontSize: 12.5,
@@ -725,72 +512,6 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
                           fontSize: 15,
                           color: primaryText,
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_expense',
-                              title: 'Notion รายจ่าย',
-                              subtitle: 'ตัด _OCT23, ละเว้นยอดรวม',
-                              icon: Icons.shopping_bag_outlined,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_income',
-                              title: 'Notion รายรับการแพทย์',
-                              subtitle: 'สธ. 40(1)/40(2)/Top up/P4P',
-                              icon: Icons.local_hospital_outlined,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_bills',
-                              title: 'Notion บิลรายจ่ายประจำ',
-                              subtitle: 'บิลคงที่, กบข., ประกันออมทรัพย์',
-                              icon: Icons.receipt_long_outlined,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_invest_stocks',
-                              title: 'Notion ซื้อหุ้น US',
-                              subtitle: 'Invest-Stocks (O, JEPQ, NVDA…)',
-                              icon: Icons.show_chart,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_invest_funds',
-                              title: 'Notion กองทุนรวม',
-                              subtitle: 'K-SET50, SSF, กบข. ฯลฯ',
-                              icon: Icons.pie_chart_outline,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _buildTemplateOption(
-                              id: 'notion_invest_gold',
-                              title: 'Notion ทองคำ',
-                              subtitle: 'MST-GOLD 99.99%',
-                              icon: Icons.savings_outlined,
-                            ),
-                          ),
-                        ],
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -905,7 +626,7 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
                       const SizedBox(height: 24),
 
                       // Step 3: Column Mapping Status & Preview Button
-                      if (_pickedFileName != null && (_currentMapping != null || _isInvestTemplate || _selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel')) ...[
+                      if (_pickedFileName != null && (_currentMapping != null || _selectedTemplate == 'money_big_plan' || _selectedTemplate == 'dividend_foreign_excel')) ...[
                         Text(
                           'ขั้นตอนที่ 3: ตรวจสอบและนำเข้า',
                           style: TextStyle(
@@ -947,23 +668,6 @@ class _ImportWizardScreenState extends ConsumerState<ImportWizardScreen> {
                                     Expanded(
                                       child: Text(
                                         'รูปแบบ Money BIG PLAN (สรุปรายเดือน มิ.ย. 2020 – ส.ค. 2023, ข้ามการลงทุน, บันทึกเข้า SCB พร้อมประกันออมทรัพย์)',
-                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ] else if (_isInvestTemplate) ...[
-                                Row(
-                                  children: [
-                                    Icon(Icons.check, color: positive, size: 20),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _selectedTemplate == 'notion_invest_stocks'
-                                            ? 'รูปแบบ Invest-Stocks (ตรวจจับคอลัมน์ Stock, Date, Shares, Invested อัตโนมัติ)'
-                                            : _selectedTemplate == 'notion_invest_funds'
-                                                ? 'รูปแบบ Mutual Funds (ตรวจจับคอลัมน์ กองทุน, Shares, Current NAV, Invest อัตโนมัติ)'
-                                                : 'รูปแบบ Gold (ตรวจจับคอลัมน์ Total gold, Total invest, USDTHB price อัตโนมัติ)',
                                         style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w500, color: primaryText),
                                       ),
                                     ),

@@ -1,7 +1,6 @@
 import 'package:csv/csv.dart';
 import 'package:decimal/decimal.dart';
 import 'csv_import_models.dart';
-import 'notion_category_mapper.dart';
 
 class CsvImportParser {
   static const Map<String, int> monthNames = {
@@ -84,35 +83,6 @@ class CsvImportParser {
       }
     }
 
-    // Specific template override for Notion Income
-    if (template == 'notion_income') {
-      for (int i = 0; i < headers.length; i++) {
-        final h = headers[i].trim().toLowerCase();
-        if (h == 'date') dateCol = i;
-        if (h == 'income') nameCol = i;
-        if (h == 'category') categoryCol = i;
-        if (h == 'budget') budgetCol = i;
-        if (h == 'amount') amountCol = i;
-        if (h == 'property') propertyCol = i;
-        if (h.contains('monthly overview')) periodCol = i;
-        if (h == 'type') noteCol = i;
-      }
-    }
-
-    // Specific template override for Notion Bills
-    if (template == 'notion_bills' || headers.any((h) => h.trim().toLowerCase() == 'bill')) {
-      for (int i = 0; i < headers.length; i++) {
-        final h = headers[i].trim().toLowerCase();
-        if (h == 'date' || h == 'วันที่') dateCol = i;
-        if (h == 'bill' || h == 'รายการ' || h == 'name') nameCol = i;
-        if (h == 'category' || h == 'หมวดหมู่') categoryCol = i;
-        if (h == 'amount' || h == 'จำนวนเงิน') amountCol = i;
-        if (h == 'property' || h == 'paid' || h == 'สถานะ') propertyCol = i;
-        if (h == 'detail' || h == 'หมายเหตุ' || h == 'note') noteCol = i;
-        if (h.contains('monthly overview') || h.contains('overview')) periodCol = i;
-      }
-    }
-
     // Fallbacks if not cleanly matched
     if (dateCol == -1 && headers.isNotEmpty) dateCol = 0;
     if (nameCol == -1 && headers.length > 1) nameCol = 1;
@@ -151,65 +121,6 @@ class CsvImportParser {
         periodCol: periodCol,
       );
     }
-    return null;
-  }
-
-  /// Cleans Notion relations format: "Eating_OCT23 (https://...)" -> "Eating"
-  static String cleanNotionRelation(String raw) {
-    var s = raw.trim();
-    if (s.isEmpty) return s;
-
-    // Strip URL in parenthesis: "Eating_OCT23 (https://...)" -> "Eating_OCT23"
-    final parenIndex = s.indexOf('(');
-    if (parenIndex != -1) {
-      s = s.substring(0, parenIndex).trim();
-    }
-
-    // Strip month suffix like "_OCT23", "_SEP23", "_2023"
-    final underscoreIdx = s.indexOf('_');
-    if (underscoreIdx != -1) {
-      s = s.substring(0, underscoreIdx).trim();
-    }
-
-    // Strip leading emojis and symbols (e.g. "🍴Eating" -> "Eating", "❤️Lover" -> "Lover")
-    // Keep Thai, English letters, digits, spaces, &, -, /
-    final cleanRegex = RegExp(r'^[^a-zA-Z0-9\u0E00-\u0E7F]+');
-    s = s.replaceFirst(cleanRegex, '').trim();
-
-    return s;
-  }
-
-  /// Parses Notion work period like "December 25 (https://...)" or "July 26" into "2025-12" or "2026-07"
-  static String? parseNotionWorkPeriod(String? raw) {
-    if (raw == null || raw.trim().isEmpty) return null;
-    var s = raw.trim();
-    final parenIndex = s.indexOf('(');
-    if (parenIndex != -1) {
-      s = s.substring(0, parenIndex).trim();
-    }
-
-    // Pattern 1: ISO like '2026-07' or '2026/07'
-    final isoMatch = RegExp(r'^(\d{4})[-/](\d{1,2})$').firstMatch(s);
-    if (isoMatch != null) {
-      final y = isoMatch.group(1)!;
-      final m = int.parse(isoMatch.group(2)!).toString().padLeft(2, '0');
-      return '$y-$m';
-    }
-
-    // Pattern 2: Month Name + Year e.g. "December 25" or "July 26" or "ธันวาคม 25"
-    final match = RegExp(r'([A-Za-zก-๙\.]+)\s*(\d{2,4})').firstMatch(s);
-    if (match != null) {
-      final rawMonth = match.group(1)!;
-      var rawYear = int.tryParse(match.group(2)!) ?? 2026;
-      if (rawYear < 100) {
-        rawYear += 2000;
-      } else if (rawYear > 2500) {
-        rawYear -= 543; // พ.ศ. -> ค.ศ.
-      }
-      final month = _resolveMonth(rawMonth);
-      return '${rawYear.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
-    }
-
     return null;
   }
 
@@ -563,7 +474,7 @@ class CsvImportParser {
   static List<ParsedCsvRow> parseRows({
     required List<List<dynamic>> rawRows,
     required CsvColumnMapping mapping,
-    required String templateType, // 'notion_expense', 'notion_income', 'custom'
+    required String templateType, // 'custom'
     bool hasHeader = true,
   }) {
     final results = <ParsedCsvRow>[];
@@ -577,14 +488,11 @@ class CsvImportParser {
 
       final rawDate = mapping.dateCol < row.length ? row[mapping.dateCol] : null;
       final rawName = mapping.nameCol < row.length ? row[mapping.nameCol].toString().trim() : '';
-      var rawCategory = mapping.categoryCol < row.length ? row[mapping.categoryCol].toString() : '';
+      final rawCategory = mapping.categoryCol < row.length ? row[mapping.categoryCol].toString() : '';
       final rawAmount = mapping.amountCol < row.length ? row[mapping.amountCol] : null;
-      var rawAccount = mapping.accountCol != null && mapping.accountCol! < row.length
+      final rawAccount = mapping.accountCol != null && mapping.accountCol! < row.length
           ? row[mapping.accountCol!].toString().trim()
           : null;
-      if (templateType.startsWith('notion') && rawAccount != null && rawAccount.isNotEmpty) {
-        rawAccount = cleanNotionRelation(rawAccount);
-      }
       final rawNote = mapping.noteCol != null && mapping.noteCol! < row.length
           ? row[mapping.noteCol!].toString().trim()
           : null;
@@ -595,14 +503,11 @@ class CsvImportParser {
       final rawBudget = mapping.budgetCol != null && mapping.budgetCol! < row.length
           ? row[mapping.budgetCol!]
           : null;
-      final rawProperty = mapping.propertyCol != null && mapping.propertyCol! < row.length
-          ? row[mapping.propertyCol!]
-          : null;
       final rawPeriod = mapping.periodCol != null && mapping.periodCol! < row.length
           ? row[mapping.periodCol!]
           : null;
 
-      // 1. Skip completely blank rows (e.g. abandoned empty rows from Notion)
+      // 1. Skip completely blank rows
       final isDateEmpty = rawDate == null || rawDate.toString().trim().isEmpty;
       final isAmountEmpty = (rawAmount == null || rawAmount.toString().trim().isEmpty) &&
           (rawBudget == null || rawBudget.toString().trim().isEmpty);
@@ -610,7 +515,7 @@ class CsvImportParser {
         continue;
       }
 
-      // 2. Skip repeated header rows (e.g. if files were concatenated)
+      // 2. Skip repeated header rows
       final lowerName = rawName.toLowerCase();
       final lowerDate = (rawDate?.toString() ?? '').toLowerCase().trim();
       if ((lowerName == 'expense' || lowerName == 'name' || lowerName == 'รายการ' || lowerName == 'item' || lowerName == 'income') &&
@@ -622,143 +527,32 @@ class CsvImportParser {
         continue;
       }
 
-      // Clean Notion relations (e.g. "Eating_OCT23 (https://...)" -> "Eating")
-      // Then map Notion category names to app canonical nameEn
-      var cleanCategory = templateType.startsWith('notion')
-          ? cleanNotionRelation(rawCategory)
-          : rawCategory.trim();
-
-      if (templateType.startsWith('notion') && cleanCategory.isNotEmpty) {
-        final mapped = NotionCategoryMapper.toAppCategoryNameEn(cleanCategory);
-        if (mapped != null) cleanCategory = mapped;
-      }
-
-      // Parse work period if provided (e.g. "July 26" -> "2026-07")
-      final workPeriod = parseNotionWorkPeriod(rawPeriod?.toString());
-
-      // Parse clearance status (isCleared): Only notion_income can have arrears/unreceived status
+      final cleanCategory = rawCategory.trim();
+      final String? workPeriod = rawPeriod?.toString().trim().isNotEmpty == true
+          ? rawPeriod.toString().trim()
+          : null;
       bool isCleared = true;
-      if (templateType == 'notion_income' && rawProperty != null) {
-        final propStr = rawProperty.toString().trim().toLowerCase();
-        if (propStr == 'no' || propStr == 'false') {
-          isCleared = false;
-        } else if (propStr == 'yes' || propStr == 'true') {
-          isCleared = true;
-        }
-      }
 
       // Check for summary/total rows
       final isSummary = isSummaryRow(rawName, cleanCategory);
 
-      // Parse date and amount
+      // Parse date and signed amount for generic CSV
       final date = parseDate(rawDate);
-      final actualSatang = parseAmountSatang(rawAmount).abs();
+      final signedAmountSatang = parseAmountSatang(rawAmount);
+      final actualSatang = signedAmountSatang.abs();
       final budgetSatang = rawBudget != null ? parseAmountSatang(rawBudget).abs() : 0;
 
       int amountSatang = actualSatang;
-      // If Amount is 0 (or empty because Property was No), use Budget amount as expected amount
       if (amountSatang == 0 && budgetSatang > 0) {
         amountSatang = budgetSatang;
       }
-      if (templateType == 'notion_income' && rawProperty != null && rawProperty.toString().trim().toLowerCase() == 'no') {
-        isCleared = false;
-      }
-
       final expectedAmountSatang = budgetSatang > 0 ? budgetSatang : amountSatang;
 
-      // Determine transaction type, category, and tags
-      String txType = 'expense';
-      String canonicalCategory = (cleanCategory.isEmpty || cleanCategory == 'ทั่วไป')
-          ? 'Other Expense'
+      final txType = signedAmountSatang < 0 ? 'expense' : 'income';
+      final canonicalCategory = (cleanCategory.isEmpty || cleanCategory == 'ทั่วไป')
+          ? (txType == 'income' ? 'Other Income' : 'Other Expense')
           : cleanCategory;
-      String? rowTag;
 
-      if (templateType == 'notion_income') {
-        txType = 'income';
-      } else if (templateType == 'notion_bills') {
-        txType = 'expense';
-        final lowerName = rawName.toLowerCase();
-        final lowerNote = (rawNote ?? '').toLowerCase();
-        final lowerCat = cleanCategory.toLowerCase();
-
-        // 1. GPF (กบข.)
-        if (lowerName.contains('กบข') || lowerName.contains('gpf')) {
-          canonicalCategory = 'เงินสะสม กบข.';
-          rowTag = 'deduction:gpf';
-        }
-        // 2. Insurance / ประกันออมทรัพย์
-        else if (lowerName.contains('ประกัน') ||
-            lowerNote.contains('ประกัน') ||
-            lowerCat.contains('insurance')) {
-          canonicalCategory = 'Life & Savings Insurance';
-          rowTag = 'policy:policy-mtl-savings-15-20,deduction:life_insurance';
-        }
-        // 3. Housing / ที่พัก
-        else if (lowerName.contains('rental') ||
-            lowerName.contains('peony') ||
-            lowerName.contains('หอพัก') ||
-            lowerName.contains('condo') ||
-            lowerName.contains('คอนโด')) {
-          canonicalCategory = 'Housing';
-        }
-        // 4. Utilities
-        else if (lowerName.contains('electr') ||
-            lowerName.contains('ไฟ') ||
-            lowerName.contains('water') ||
-            lowerName.contains('น้ำ') ||
-            lowerName.contains('coway') ||
-            lowerName.contains('3bb') ||
-            lowerName.contains('wifi') ||
-            lowerName.contains('mobile') ||
-            lowerName.contains('ais') ||
-            lowerName.contains('true') ||
-            lowerName.contains('internet') ||
-            lowerName.contains('เน็ต')) {
-          canonicalCategory = 'Utilities';
-        }
-        // 5. Entertainment
-        else if (lowerName.contains('netflix') ||
-            lowerName.contains('spotify') ||
-            lowerName.contains('xbox') ||
-            lowerName.contains('google')) {
-          canonicalCategory = 'Entertainment';
-        }
-        // 6. Gifts
-        else if (lowerName.contains('พ่อแม่') ||
-            lowerName.contains('แม่') ||
-            lowerName.contains('พ่อ')) {
-          canonicalCategory = 'Gifts';
-        }
-        // 7. Transportation
-        else if (lowerName.contains('พรบ') ||
-            lowerName.contains('ตรอ') ||
-            lowerName.contains('เดินทาง')) {
-          canonicalCategory = 'Transportation';
-        }
-        // 8. Taxes / Financial fees
-        else if (lowerName.contains('tax') || lowerName.contains('ภาษี')) {
-          canonicalCategory = 'Financial Fees';
-        }
-        // 9. Laundry / other
-        else if (lowerName.contains('ซักผ้า')) {
-          canonicalCategory = 'Other Expense';
-        } else {
-          final mapped = NotionCategoryMapper.toAppCategoryNameEn(cleanCategory);
-          canonicalCategory = mapped ??
-              (cleanCategory.isNotEmpty &&
-                      cleanCategory != 'Monthly' &&
-                      cleanCategory != 'Yearly'
-                  ? cleanCategory
-                  : 'Other Expense');
-        }
-      } else if (templateType == 'notion_expense') {
-        txType = 'expense';
-      } else {
-        txType = amountSatang < 0 ? 'expense' : 'income';
-      }
-
-      // Expenses MUST NEVER have isCleared = false (or arrears/ตกเบิก).
-      // Only income can be accrued/in arrears.
       if (txType != 'income') {
         isCleared = true;
       }
@@ -772,21 +566,10 @@ class CsvImportParser {
       String? taxCategory;
       int withholdingTaxSatang = 0;
 
-      // Align transaction date with workPeriod for income transactions (e.g. P4P of Aug received in Sep)
       DateTime? effectiveDate = date;
-      String? finalNote = rawNote;
+      final String? finalNote = rawNote;
       if (date != null && effectiveWorkPeriod != null && txType == 'income') {
-        final aligned = alignDateToWorkPeriod(date, effectiveWorkPeriod);
-        if (aligned.year != date.year || aligned.month != date.month) {
-          final payDayStr = '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-          final payNote = 'รับเงินจริง: $payDayStr';
-          if (finalNote != null && finalNote.isNotEmpty) {
-            finalNote = '$finalNote ($payNote)';
-          } else {
-            finalNote = payNote;
-          }
-          effectiveDate = aligned;
-        }
+        effectiveDate = alignDateToWorkPeriod(date, effectiveWorkPeriod);
       }
 
       if (txType == 'income') {
@@ -819,7 +602,7 @@ class CsvImportParser {
         accountName: rawAccount != null && rawAccount.isNotEmpty ? rawAccount : null,
         amountSatang: amountSatang,
         transactionType: txType,
-        tag: rowTag,
+        tag: null,
         taxCategory: taxCategory,
         withholdingTaxSatang: withholdingTaxSatang,
         note: finalNote,

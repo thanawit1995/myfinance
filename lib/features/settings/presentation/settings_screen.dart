@@ -470,10 +470,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _buildTile(
                     icon: Icons.upload_file_rounded,
                     iconColor: VaultTheme.positive(context),
-                    title: isThai ? 'นำเข้าข้อมูลจาก Notion CSV' : 'Import from Notion CSV',
-                    subtitle: isThai
-                        ? 'นำเข้าไฟล์รายจ่าย, รายรับการแพทย์ และหุ้นสหรัฐฯ พร้อมตัด Relation ลิงก์'
-                        : 'Import expenses, healthcare incomes, and US stocks from Notion export',
+                    title: l10n?.importWizard ?? (isThai ? 'นำเข้าข้อมูล (CSV / Excel)' : 'Import Data (CSV / Excel)'),
+                    subtitle: l10n?.importWizardSubtitle ??
+                        (isThai
+                            ? 'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel (Money BIG PLAN, เงินปันผล US) พร้อม Rollback 1 คลิก'
+                            : 'Import CSV or Excel files (Money BIG PLAN, US Dividends) with 1-click rollback'),
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const ImportWizardScreen()),

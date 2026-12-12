@@ -90,9 +90,8 @@ class SnapshotPackResult {
 
 class CloudVaultSnapshotHelper {
   /// แพ็กฐานข้อมูล Drift SQLite ทั้งหมด (รวมตารางพอร์ตโฟลิโอ 25 ตาราง)
-  /// และรูปภาพที่ผู้ใช้อัปโหลด (Mascot & Card Background) บีบอัดเป็น GZip และแปลงเป็น Base64
-  static Future<SnapshotPackResult> packDatabaseToCompressedBase64(AppDatabase db) async {
-    // Checkpoint WAL first
+  /// บีบอัดเป็น GZip และแปลงเป็น Base64
+  static Future<Uint8List> readCurrentDatabaseSqliteBytes(AppDatabase db) async {
     try {
       await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
     } catch (_) {}
@@ -121,6 +120,13 @@ class CloudVaultSnapshotHelper {
     if (rawBytes == null || rawBytes.isEmpty) {
       throw Exception('ไม่สามารถดึงข้อมูลฐานข้อมูล SQLite ได้');
     }
+    return rawBytes;
+  }
+
+  /// แพ็กฐานข้อมูล Drift SQLite ทั้งหมด (รวมตารางพอร์ตโฟลิโอ 25 ตาราง)
+  /// บีบอัดเป็น GZip และแปลงเป็น Base64
+  static Future<SnapshotPackResult> packDatabaseToCompressedBase64(AppDatabase db) async {
+    final rawBytes = await readCurrentDatabaseSqliteBytes(db);
 
     final encoded = await compute(_encodeSnapshotPayloadInIsolate, {
       'rawBytes': rawBytes,
@@ -132,6 +138,12 @@ class CloudVaultSnapshotHelper {
       rawSizeBytes: rawBytes.length,
       compressedSizeBytes: encoded['compressedSizeBytes'] as int,
     );
+  }
+
+  /// แตก Base64 + GZip Snapshot ออกเป็นไบต์ SQLite ดิบสำหรับวิเคราะห์หรือเปรียบเทียบ
+  static Future<Uint8List> decodeCompressedBase64ToSqliteBytes(String base64Payload) async {
+    final extracted = await compute(_decodeSnapshotPayloadInIsolate, base64Payload);
+    return extracted['sqliteBytes'] as Uint8List;
   }
 
   /// ถอดรหัส Base64 แตกไฟล์ GZip และกู้คืนฐานข้อมูล SQLite เข้าสู่เครื่อง

@@ -58,8 +58,8 @@ void main() {
 
       // Execute import
       final result = await executor.executeImport(
-        fileName: 'notion_september.csv',
-        templateType: 'notion_expense',
+        fileName: 'import_september.csv',
+        templateType: 'custom',
         rows: rows,
         defaultAccountId: defaultAcc.id,
       );
@@ -204,7 +204,7 @@ void main() {
       expect(checked[1].isDuplicate, isFalse);
     });
 
-    test('Notion_expense maps Money and Online banking to SCB, and ทั่วไป to Other Expense', () async {
+    test('Custom import maps Money and Online banking to SCB, and ทั่วไป to Other Expense', () async {
       final rows = [
         ParsedCsvRow(
           rowIndex: 1,
@@ -232,7 +232,7 @@ void main() {
 
       final result = await executor.executeImport(
         fileName: 'expense_test.csv',
-        templateType: 'notion_expense',
+        templateType: 'custom',
         rows: rows,
         defaultAccountId: '',
       );

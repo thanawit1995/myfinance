@@ -7,6 +7,7 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class _InsuranceTypeOption {
   final String value;
@@ -762,7 +763,7 @@ class _InsurancePolicyFormDialogState extends ConsumerState<InsurancePolicyFormD
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 3,
-                        child: DropdownButtonFormField<int>(
+                        child: AppDropdownFormField<int>(
                           initialValue: _selectedDueMonth,
                           isExpanded: true,
                           dropdownColor: surface,

@@ -8,6 +8,7 @@ import '../../../../core/money/money.dart';
 import '../../../../features/investments/domain/fifo_engine.dart';
 import '../../../../core/theme/vault_theme.dart';
 import 'asset_form_dialog.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class BuySellTradeScreen extends ConsumerStatefulWidget {
   final Asset? initialAsset;
@@ -389,7 +390,7 @@ class _BuySellTradeScreenState extends ConsumerState<BuySellTradeScreen> {
                             return Row(
                               children: [
                                 Expanded(
-                                  child: DropdownButtonFormField<String>(
+                                  child: AppDropdownFormField<String>(
                                     decoration: InputDecoration(
                                       labelText: isThai ? 'สินทรัพย์ *' : 'Asset *',
                                       border: const OutlineInputBorder(),
@@ -442,7 +443,7 @@ class _BuySellTradeScreenState extends ConsumerState<BuySellTradeScreen> {
                           final effectiveAccountId = _accounts.any((a) => a.id == _selectedAccountId)
                               ? _selectedAccountId
                               : (_accounts.isNotEmpty ? _accounts.first.id : null);
-                          return DropdownButtonFormField<String>(
+                          return AppDropdownFormField<String>(
                             decoration: InputDecoration(
                               labelText: _isBuy
                                   ? (isThai ? 'หักเงินจากบัญชี *' : 'Deduct from Account *')

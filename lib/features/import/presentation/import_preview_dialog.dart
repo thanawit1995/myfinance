@@ -5,6 +5,7 @@ import '../../../core/database/database_provider.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../domain/csv_import_models.dart';
 import '../import_provider.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class ImportPreviewDialog extends ConsumerStatefulWidget {
   final String fileName;
@@ -161,7 +162,7 @@ class _ImportPreviewDialogState extends ConsumerState<ImportPreviewDialog> {
                                   future: ref.read(accountsDaoProvider).getActiveAccounts(),
                                   builder: (context, snapshot) {
                                     final accounts = snapshot.data ?? [];
-                                    return DropdownButton<String>(
+                                    return AppDropdownButton<String>(
                                       isExpanded: true,
                                       value: _selectedAccountId,
                                       underline: const SizedBox.shrink(),

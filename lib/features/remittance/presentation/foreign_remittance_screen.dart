@@ -11,6 +11,7 @@ import '../../../core/money/money.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../../../core/widgets/adaptive_form_modal.dart';
 import '../domain/remittance_assessment_engine.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class ForeignRemittanceScreen extends ConsumerStatefulWidget {
   const ForeignRemittanceScreen({super.key});
@@ -128,39 +129,37 @@ class _ForeignRemittanceScreenState
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<int>(
-                                        value: _selectedRemittedYear,
-                                        isExpanded: true,
-                                        dropdownColor:
-                                            VaultTheme.surface(context),
-                                        style: TextStyle(
-                                          color:
-                                              VaultTheme.primaryText(context),
-                                          fontFamily: VaultTheme.fontFamily,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13.5,
-                                        ),
-                                        items: _availableRemittedYears()
-                                            .map((y) {
-                                          final itemBeYear = y + 543;
-                                          return DropdownMenuItem(
-                                            value: y,
-                                            child: Text(
-                                              isThai
-                                                  ? 'ปีที่นำเข้า $y (พ.ศ. $itemBeYear)'
-                                                  : 'Year $y (BE $itemBeYear)',
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          );
-                                        }).toList(),
-                                        onChanged: (y) {
-                                          if (y != null) {
-                                            setState(() =>
-                                                _selectedRemittedYear = y);
-                                          }
-                                        },
+                                    child: AppDropdownButton<int>(
+                                      value: _selectedRemittedYear,
+                                      isExpanded: true,
+                                      dropdownColor:
+                                          VaultTheme.surface(context),
+                                      style: TextStyle(
+                                        color:
+                                            VaultTheme.primaryText(context),
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13.5,
                                       ),
+                                      items: _availableRemittedYears()
+                                          .map((y) {
+                                        final itemBeYear = y + 543;
+                                        return DropdownMenuItem(
+                                          value: y,
+                                          child: Text(
+                                            isThai
+                                                ? 'ปีที่นำเข้า $y (พ.ศ. $itemBeYear)'
+                                                : 'Year $y (BE $itemBeYear)',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: (y) {
+                                        if (y != null) {
+                                          setState(() =>
+                                              _selectedRemittedYear = y);
+                                        }
+                                      },
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -550,7 +549,7 @@ class _ForeignRemittanceScreenState
                   onChanged: (v) => setDialogState(() => isPrincipal = v),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
+                AppDropdownFormField<int>(
                   initialValue: taxYearEarned,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),
@@ -588,7 +587,7 @@ class _ForeignRemittanceScreenState
                   ),
                 ],
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: incomeType,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),
@@ -875,7 +874,7 @@ class _ForeignRemittanceScreenState
                     ),
                   ),
                 ],
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: srcAccId,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),
@@ -899,7 +898,7 @@ class _ForeignRemittanceScreenState
                   },
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: dstAccId,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),
@@ -1000,7 +999,7 @@ class _ForeignRemittanceScreenState
                   ),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: incomeType,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),

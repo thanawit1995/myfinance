@@ -9,6 +9,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import 'edit_credit_card_dialog.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class CreditCardSummaryScreen extends ConsumerStatefulWidget {
   final Account account;
@@ -641,7 +642,7 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  DropdownButtonFormField<String>(
+                  AppDropdownFormField<String>(
                     isExpanded: true,
                     dropdownColor: surface,
                     style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),

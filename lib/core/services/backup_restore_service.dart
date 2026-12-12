@@ -21,6 +21,16 @@ import 'sqlite_reader/sqlite_reader.dart';
 
 export 'backup_inspect/backup_inspector.dart';
 
+class BackupFolderAccessException implements Exception {
+  final String reasonCode; // 'cloud_or_readonly' | 'permission_denied'
+  final String message;
+
+  const BackupFolderAccessException(this.reasonCode, this.message);
+
+  @override
+  String toString() => message;
+}
+
 class SafetyBackupItem {
   final String path;
   final String fileName;
@@ -695,12 +705,66 @@ class BackupRestoreService {
     return restoreDatabase(filePath: backupFilePath);
   }
 
+  static bool isInvalidOrSystemPath(String rawPath) {
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty || trimmed == '/' || trimmed == r'\') return true;
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('content://') || lower.startsWith('file://')) return true;
+    if (lower == '/myfinance_backup' ||
+        lower == '/proc' ||
+        lower.startsWith('/proc/') ||
+        lower == '/sys' ||
+        lower.startsWith('/sys/') ||
+        lower == '/system' ||
+        lower.startsWith('/system/') ||
+        lower == '/vendor' ||
+        lower.startsWith('/vendor/')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// เส้นทางโฟลเดอร์สำรองข้อมูลอัตโนมัติในเครื่อง (ใช้งานได้บน Android และ Desktop โดยไม่ติดสิทธิ์)
+  Future<String> getDefaultAutoBackupDirectoryPath() async {
+    Directory? baseDir;
+    if (!kIsWeb && Platform.isAndroid) {
+      try {
+        baseDir = await getExternalStorageDirectory();
+      } catch (_) {}
+    }
+    baseDir ??= await getApplicationDocumentsDirectory();
+    return p.join(baseDir.path, 'MyFinance_Backup');
+  }
+
+  /// ตั้งค่าใช้โฟลเดอร์สำรองข้อมูลอัตโนมัติในเครื่องทันที
+  Future<String> setDefaultAutoBackupDirectory() async {
+    final defaultPath = await getDefaultAutoBackupDirectoryPath();
+    return setDesignatedBackupDirectory(defaultPath);
+  }
+
+  /// แชร์ไฟล์สำรองข้อมูล (.db) ไปยังแอปอื่น เช่น Google Drive
+  Future<void> shareBackupFile(String filePath, {bool isThai = true}) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw Exception(isThai ? 'ไม่พบไฟล์สำรองข้อมูล' : 'Backup file not found');
+    }
+    final xFile = XFile(
+      file.path,
+      mimeType: 'application/octet-stream',
+      name: p.basename(file.path),
+    );
+    await Share.shareXFiles(
+      [xFile],
+      text: isThai ? 'ไฟล์สำรองข้อมูล OURS (${p.basename(file.path)})' : 'OURS Backup (${p.basename(file.path)})',
+    );
+  }
+
   /// อ่านโฟลเดอร์สำหรับสำรองข้อมูลที่ผู้ใช้ตั้งค่าไว้
   Future<String?> getDesignatedBackupDirectory() async {
     if (kIsWeb) return null;
     final prefs = await SharedPreferences.getInstance();
     final path = prefs.getString(designatedFolderKey);
-    if (path == null || path.trim().isEmpty) return null;
+    if (path == null || path.trim().isEmpty || isInvalidOrSystemPath(path)) return null;
     final dir = Directory(path);
     if (!await dir.exists()) {
       try {
@@ -714,18 +778,68 @@ class BackupRestoreService {
 
   /// กำหนดและจดจำโฟลเดอร์สำหรับสำรองข้อมูลอัตโนมัติ
   Future<String> setDesignatedBackupDirectory(String folderPath) async {
+    final trimmed = folderPath.trim();
+    if (isInvalidOrSystemPath(trimmed)) {
+      throw const BackupFolderAccessException(
+        'cloud_or_readonly',
+        'ไม่สามารถเขียนไฟล์ลงโฟลเดอร์คลาวด์ (เช่น Google Drive) หรือโฟลเดอร์ระบบได้โดยตรง',
+      );
+    }
+
     final prefs = await SharedPreferences.getInstance();
-    var targetDir = Directory(folderPath);
+    var targetDir = Directory(trimmed);
     final baseName = p.basename(targetDir.path).toLowerCase();
     if (!baseName.contains('myfinance')) {
       targetDir = Directory(p.join(targetDir.path, 'MyFinance_Backup'));
     }
-    if (!await targetDir.exists()) {
-      await targetDir.create(recursive: true);
+    if (isInvalidOrSystemPath(targetDir.path)) {
+      throw const BackupFolderAccessException(
+        'cloud_or_readonly',
+        'ไม่สามารถเขียนไฟล์ลงโฟลเดอร์คลาวด์หรือโฟลเดอร์ระบบได้โดยตรง',
+      );
     }
+
+    try {
+      if (!await targetDir.exists()) {
+        await targetDir.create(recursive: true);
+      }
+      // Probe write permission before saving preference
+      final probeFile = File(p.join(targetDir.path, '.myfinance_write_test'));
+      await probeFile.writeAsString('ok', flush: true);
+      if (await probeFile.exists()) {
+        await probeFile.delete();
+      }
+    } on FileSystemException catch (e) {
+      final code = e.osError?.errorCode;
+      if (code == 30) {
+        throw const BackupFolderAccessException(
+          'cloud_or_readonly',
+          'ระบบไฟล์ไม่อนุญาตให้เขียนลงโฟลเดอร์นี้ (เช่น โฟลเดอร์เสมือนของ Google Drive)',
+        );
+      }
+      if (code == 13) {
+        throw const BackupFolderAccessException(
+          'permission_denied',
+          'ไม่มีสิทธิ์เข้าถึงโฟลเดอร์ที่เลือก กรุณาเลือกโฟลเดอร์ในเครื่องหรือใช้โฟลเดอร์สำรองอัตโนมัติ',
+        );
+      }
+      throw BackupFolderAccessException(
+        'permission_denied',
+        'ไม่สามารถเข้าถึงโฟลเดอร์นี้ได้: ${e.message}',
+      );
+    }
+
     await prefs.setString(designatedFolderKey, targetDir.path);
-    // ทำการสำรองข้อมูลลงโฟลเดอร์นี้ทันที 1 เวอร์ชั่น
-    await saveRollingBackup(customFolderPath: targetDir.path);
+    try {
+      // ทำการสำรองข้อมูลลงโฟลเดอร์นี้ทันที 1 เวอร์ชั่น
+      await saveRollingBackup(customFolderPath: targetDir.path);
+    } on FileSystemException catch (e) {
+      await prefs.remove(designatedFolderKey);
+      throw BackupFolderAccessException(
+        e.osError?.errorCode == 30 ? 'cloud_or_readonly' : 'permission_denied',
+        'ไม่สามารถเขียนไฟล์สำรองลงโฟลเดอร์นี้ได้: ${e.message}',
+      );
+    }
     return targetDir.path;
   }
 

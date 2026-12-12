@@ -7,6 +7,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class DividendIncomeDialog extends ConsumerStatefulWidget {
   final Asset? initialAsset;
@@ -235,7 +236,7 @@ class _DividendIncomeDialogState extends ConsumerState<DividendIncomeDialog> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           // 1. Asset
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -262,7 +263,7 @@ class _DividendIncomeDialogState extends ConsumerState<DividendIncomeDialog> {
                           const SizedBox(height: 12),
 
                           // 2. Account
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -282,7 +283,7 @@ class _DividendIncomeDialogState extends ConsumerState<DividendIncomeDialog> {
                           const SizedBox(height: 12),
 
                           // 3. Income Type
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),

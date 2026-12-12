@@ -12,6 +12,7 @@ import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../domain/market_price_config.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class AssetFormDialog extends ConsumerStatefulWidget {
   final Asset? assetToEdit;
@@ -367,7 +368,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           const SizedBox(height: 12),
 
                           // 2. Asset Type Dropdown
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -402,7 +403,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                             children: [
                               Expanded(
                                 flex: 2,
-                                child: DropdownButtonFormField<String>(
+                                child: AppDropdownFormField<String>(
                                   isExpanded: true,
                                   dropdownColor: surface,
                                   style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -438,7 +439,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           const SizedBox(height: 12),
 
                           // 4. Default Holding Account
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -461,7 +462,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           const SizedBox(height: 12),
 
                           // 4.5 Custom Portfolio Grouping
-                          DropdownButtonFormField<String?>(
+                          AppDropdownFormField<String?>(
                             isExpanded: true,
                             dropdownColor: surface,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -603,7 +604,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                     ),
                                   ),
                                   const SizedBox(height: 8),
-                                  DropdownButtonFormField<PriceSyncMode>(
+                                  AppDropdownFormField<PriceSyncMode>(
                                     isExpanded: true,
                                     dropdownColor: surface,
                                     style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),

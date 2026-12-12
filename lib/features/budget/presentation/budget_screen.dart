@@ -19,6 +19,7 @@ import '../../categories/presentation/categories_screen.dart';
 import '../../categories/presentation/category_form_dialog.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../data/special_project_mode_provider.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 /// Allows external screens (e.g. Special Project Hero Card on Home) to open
 /// [BudgetScreen] directly on a specific tab (0 = Monthly Budget, 1 = Special Projects).
@@ -1404,7 +1405,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: DropdownButtonFormField<String>(
+                        child: AppDropdownFormField<String>(
                           decoration: AdaptiveFormModalShell.inputDecoration(
                             dialogCtx,
                             labelText: isThai ? 'เลือกหมวดหมู่' : 'Select Category',

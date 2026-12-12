@@ -10,6 +10,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../domain/recurring_engine.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class RecurringRuleDialog extends ConsumerStatefulWidget {
   final RecurringRule? ruleToEdit;
@@ -632,7 +633,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
                     },
                   );
 
-                  final sourceAccDropdown = DropdownButtonFormField<String?>(
+                  final sourceAccDropdown = AppDropdownFormField<String?>(
                     initialValue: _sourceAccountId,
                     isExpanded: true,
                     style: TextStyle(
@@ -657,7 +658,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
                   );
 
                   final destOrCatField = _transactionType == 'transfer'
-                      ? DropdownButtonFormField<String?>(
+                      ? AppDropdownFormField<String?>(
                           initialValue: _destinationAccountId,
                           isExpanded: true,
                           style: TextStyle(
@@ -678,7 +679,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
                               .toList(),
                           onChanged: (val) => setState(() => _destinationAccountId = val),
                         )
-                      : DropdownButtonFormField<String?>(
+                      : AppDropdownFormField<String?>(
                           initialValue: _categoryId,
                           isExpanded: true,
                           style: TextStyle(
@@ -1276,7 +1277,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
             ],
           ),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
+          AppDropdownFormField<String>(
             initialValue: _workPeriodMode,
             isExpanded: true,
             style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
@@ -1300,7 +1301,7 @@ class _RecurringRuleDialogState extends ConsumerState<RecurringRuleDialog> {
             },
           ),
           const SizedBox(height: 10),
-          DropdownButtonFormField<String?>(
+          AppDropdownFormField<String?>(
             initialValue: _taxCategory,
             isExpanded: true,
             style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),

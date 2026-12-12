@@ -7,6 +7,7 @@ import '../../../core/services/export_pdf_service.dart';
 import '../../../core/services/financial_reports_service.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../../financial_health/domain/models/health_metric_result.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
@@ -338,7 +339,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             // Month & Year Filter
             Icon(Icons.calendar_today, size: 16, color: muted),
             const SizedBox(width: 8),
-            DropdownButton<int>(
+            AppDropdownButton<int>(
               value: _selectedMonth,
               dropdownColor: bg,
               style: TextStyle(color: textColor, fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w600),
@@ -356,7 +357,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               },
             ),
             const SizedBox(width: 8),
-            DropdownButton<int>(
+            AppDropdownButton<int>(
               value: _selectedYear,
               dropdownColor: bg,
               style: TextStyle(color: textColor, fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w600),
@@ -378,7 +379,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             // Year only filter (Tax report shows CE + BE)
             Icon(Icons.calendar_today, size: 16, color: muted),
             const SizedBox(width: 8),
-            DropdownButton<int>(
+            AppDropdownButton<int>(
               value: _selectedYear,
               dropdownColor: bg,
               style: TextStyle(color: textColor, fontFamily: VaultTheme.fontFamily, fontSize: 13, fontWeight: FontWeight.w600),

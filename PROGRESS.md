@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 11 ธันวาคม 2026 (Release v2.0.0+2: อัปเดตโลโก้แอป OURS ใหม่ครบทุกแพลตฟอร์ม, ปรับขนาดรูปมาสคอต Lumi ทั้ง 6 สถานะเป็น 512×512 โปร่งใส, อัปเดตเวอร์ชันแอปเป็น 2.0.0+2 และสร้าง Android Release APK)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 UX, Sync & Backup Polish: เปลี่ยนโลโก้คริสต์มาสใหม่ครบทุกแพลตฟอร์ม, ลบการปรับแต่งรูปมาสคอต/พื้นหลัง, แก้ซิงค์และเพิ่มตัวกู้คืน Lot หุ้น BDMS, สวิตช์พอร์ตแบบสไลด์, Dropdown แบบ Pop โค้งมนทั้งแอป, ปัดนิ้วย้อนกลับจากปุ่มลัด, สถานะ Login Google สำเร็จ, และแก้บั๊กเลือกโฟลเดอร์ Backup Google Drive บน Android)
+
+- [x] **v2.0.0 UX, Investment Lot Sync/Recovery & Android Backup Folder Polish (`app_dropdown.dart`, `vault_theme.dart`, `lumi_theme.dart`, `main_shell.dart`, `portfolio_screen.dart`, `login_screen.dart`, `settings_screen.dart`, `budget_hero_card.dart`, `lumi_mascot_avatar.dart`, `investments_dao.dart`, `transactions_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `backup_restore_service.dart`, `backup_restore_screen.dart`, `v2_ux_improvements_test.dart`, `backup_folder_validation_test.dart`, `investments_dao_test.dart`) (12 ธ.ค. 2026)**:
+  - **โลโก้ใหม่ & ลบการปรับแต่งรูป Lumi เอง**: แปลง `New logo.jpeg` เป็น PNG ครบ 12 ไฟล์ (แอป, Web/PWA, Android `mipmap-*`) และลบส่วนอัปโหลดรูปมาสคอต/พื้นหลังการ์ด Lumi ออกจาก `SettingsScreen`, `BudgetHeroCard`, `SyncService` และ `CloudVaultSnapshotHelper`
+  - **แก้ปัญหาข้อมูลการซื้อหุ้น (BDMS / `investment_lots`) หาย & ระบบกู้คืนอัตโนมัติ**: ห่อ `recordBuyTrade` ใน database transaction + ผูก `assetId`, อัปเดต `restoreTransaction` ให้กู้คืน `investment_lots` และคำนวณ FIFO ใหม่, แก้คิว auto-sync ไม่ให้ทิ้งการแก้ไขระหว่างซิงค์ (`_isWritingFromSync`), เพิ่ม `repairOrphanedBuyLotsFromTransactions` ใน `InvestmentsDao` พร้อมปุ่มตรวจสอบในหน้าสำรองข้อมูล
+  - **UI/UX Dropdown, Switch, Swipe-Back & Google Login**:
+    - เปลี่ยนปุ่มสลับโหมดหมวดหมู่/พอร์ตใน `PortfolioScreen` เป็น Sliding Pill Switch แบบเดียวกับ `BudgetScreen`
+    - สร้าง `AppDropdownButton` / `AppDropdownFormField` (`app_dropdown.dart`) แอนิเมชัน Pop โค้งมนแทนที่ Dropdown ทั้ง 56 จุดทั่ว 21 ไฟล์ และปรับ `popupMenuTheme` + `PopupMenuButton` ทั้ง 5 จุด
+    - เพิ่มประวัติสลับแท็บ + ตัวจับปัดขอบซ้ายใน `MainShell` และ `CupertinoPageTransitionsBuilder` บน Android ให้ปัดย้อนกลับได้ทุกปุ่มลัด/หน้าย่อย
+    - อัปเกรด `LoginScreen` และ `BackupRestoreScreen` ให้แสดงสถานะ `"เข้าสู่ระบบสำเร็จ"` พร้อมอีเมลทันทีหลังล็อกอิน Google
+  - **แก้บั๊กเลือกโฟลเดอร์ Backup Google Drive บน Android (`errno = 30`)**: เพิ่ม `BackupFolderAccessException` ดักจับ path ต้องห้าม (`/` หรือ `content://`) และสิทธิ์เขียน, เพิ่มปุ่มตั้งโฟลเดอร์สำรองในเครื่องอัตโนมัติ 1 คลิก และปุ่มแชร์ไฟล์สำรองส่งเข้า Google Drive
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **449/449** tests
 
 - [x] **OURS v2.0.0 Branding, Optimized Lumi Mascots & Release APK (`pubspec.yaml`, `app_th.arb`, `app_en.arb`, `settings_screen.dart`, `assets/images/*`, `web/icons/*`, `android/app/src/main/res/mipmap-*`) (11 ธ.ค. 2026)**:
   - **โลโก้แอป OURS โฉมใหม่ครบทุกแพลตฟอร์ม**: แปลงและปรับขนาดจาก `app_logo.jpeg` เป็น PNG คมชัดไปยัง `assets/images/app_logo.png`, `assets/images/lumi_cat_crisp.png`, ไอคอน Web App / PWA (`web/favicon.png`, `web/icons/Icon-*.png`), และไอคอนแอป Android ครบ 5 ความละเอียด (`mipmap-{mdpi..xxxhdpi}/ic_launcher.png`) พร้อมลบไฟล์ `.jpeg` ซ้ำออก

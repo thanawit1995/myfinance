@@ -1,13 +1,10 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../../core/money/money.dart';
 import '../../../../../core/theme/vault_theme.dart';
 import '../../../../../core/widgets/budget_progress_bar.dart';
 import '../../../../../l10n/app_localizations.dart';
-import 'lumi_mascot_avatar.dart';
 
-class BudgetHeroCard extends ConsumerWidget {
+class BudgetHeroCard extends StatelessWidget {
   final int remainingSatang;
   final int totalBudgetSatang;
   final int totalExpenseSatang;
@@ -24,7 +21,7 @@ class BudgetHeroCard extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final hasBudget = totalBudgetSatang > 0;
 
@@ -53,9 +50,6 @@ class BudgetHeroCard extends ConsumerWidget {
           : 'assets/images/lumi_mascot_smile.png';
     }
 
-    final customBgData = ref.watch(customCardBgProvider);
-    final hasCustomBg = customBgData != null && customBgData.isNotEmpty;
-
     return Semantics(
       button: true,
       label: isThai ? 'งบประมาณคงเหลือ' : 'Remaining Budget',
@@ -72,29 +66,13 @@ class BudgetHeroCard extends ConsumerWidget {
                 offset: const Offset(0, 2),
               ),
             ],
-            gradient: !hasCustomBg
-                ? LinearGradient(
-                    colors: isDark
-                        ? const [Color(0xFF261925), Color(0xFF1E1424)]
-                        : const [Color(0xFFFFF7F2), Color(0xFFFFECEF)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            image: hasCustomBg
-                ? DecorationImage(
-                    image: MemoryImage(
-                      base64Decode(customBgData.contains(',') ? customBgData.split(',').last : customBgData),
-                    ),
-                    fit: BoxFit.cover,
-                    colorFilter: ColorFilter.mode(
-                      isDark
-                          ? const Color(0xFF1A121E).withValues(alpha: 0.85)
-                          : const Color(0xFFFFF7F2).withValues(alpha: 0.82),
-                      BlendMode.srcOver,
-                    ),
-                  )
-                : null,
+            gradient: LinearGradient(
+              colors: isDark
+                  ? const [Color(0xFF261925), Color(0xFF1E1424)]
+                  : const [Color(0xFFFFF7F2), Color(0xFFFFECEF)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(22),
@@ -110,29 +88,6 @@ class BudgetHeroCard extends ConsumerWidget {
                       builder: (context) {
                         final mascotW = excludedExpenseSatang > 0 ? 136.0 : 148.0;
                         final mascotH = excludedExpenseSatang > 0 ? 140.0 : 154.0;
-                        final customData = ref.watch(customMascotProvider);
-                        if (customData != null && customData.isNotEmpty) {
-                          try {
-                            final commaIdx = customData.indexOf(',');
-                            final b64 = commaIdx != -1 ? customData.substring(commaIdx + 1) : customData;
-                            final bytes = base64Decode(b64);
-                            return ClipRRect(
-                              borderRadius: BorderRadius.circular(18),
-                              child: Image.memory(
-                                bytes,
-                                width: mascotW,
-                                height: mascotH,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => Image.asset(
-                                  defaultMascotAsset,
-                                  width: mascotW,
-                                  height: mascotH,
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-                            );
-                          } catch (_) {}
-                        }
                         return Image.asset(
                           defaultMascotAsset,
                           width: mascotW,

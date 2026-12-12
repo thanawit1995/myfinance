@@ -11,6 +11,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import 'liability_form_dialog.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 String _formatSatangForInput(int satang) {
   final sign = satang < 0 ? '-' : '';
@@ -699,7 +700,7 @@ class _LiabilitiesInsuranceScreenState
                     ),
                   ),
                 ],
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: selectedAccountId,
                   isExpanded: true,
                   dropdownColor: VaultTheme.surface(ctx),

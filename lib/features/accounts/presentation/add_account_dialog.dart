@@ -10,6 +10,7 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class AddAccountDialog extends ConsumerStatefulWidget {
   final bool isBottomSheet;
@@ -249,7 +250,7 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
             const SizedBox(height: 12),
 
             // Account Type Dropdown
-            DropdownButtonFormField<String>(
+            AppDropdownFormField<String>(
               isExpanded: true,
               dropdownColor: surface,
               style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
@@ -270,7 +271,7 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
             const SizedBox(height: 12),
 
             // Currency Dropdown
-            DropdownButtonFormField<String>(
+            AppDropdownFormField<String>(
               isExpanded: true,
               dropdownColor: surface,
               style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),

@@ -46,6 +46,8 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   int _currentIndex = 0;
   int _moneyInitialTabIndex = 0;
   int _moneyActiveSubTab = 0;
+  final List<({int tabIndex, int moneySubTab})> _navHistory = [];
+  double _edgeDragDx = 0.0;
   DateTime? _pausedTime;
   DateTime? _lastBackPressTime;
   bool _isPromptingUnlock = false;
@@ -169,7 +171,11 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     }
   }
 
-  Future<void> _onTabSelected(int index, {int moneyTabIndex = 0}) async {
+  Future<void> _onTabSelected(
+    int index, {
+    int moneyTabIndex = 0,
+    bool recordHistory = true,
+  }) async {
     final auth = ref.read(authServiceProvider);
     final isPinLockOn = await auth.isPinLockEnabled();
 
@@ -181,6 +187,17 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       }
     }
 
+    if (recordHistory) {
+      final currentSub = _currentIndex == 1 ? _moneyActiveSubTab : 0;
+      final targetSub = index == 1 ? moneyTabIndex : 0;
+      if (index != _currentIndex || targetSub != currentSub) {
+        _navHistory.add((tabIndex: _currentIndex, moneySubTab: currentSub));
+        if (_navHistory.length > 15) {
+          _navHistory.removeAt(0);
+        }
+      }
+    }
+
     setState(() {
       _currentIndex = index;
       if (index == 1) {
@@ -188,6 +205,27 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
         _moneyActiveSubTab = moneyTabIndex;
       }
     });
+  }
+
+  bool _popTabHistory() {
+    if (_navHistory.isNotEmpty) {
+      final prev = _navHistory.removeLast();
+      setState(() {
+        _currentIndex = prev.tabIndex;
+        if (prev.tabIndex == 1) {
+          _moneyInitialTabIndex = prev.moneySubTab;
+          _moneyActiveSubTab = prev.moneySubTab;
+        }
+      });
+      return true;
+    }
+    if (_currentIndex != 0) {
+      setState(() {
+        _currentIndex = 0;
+      });
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -430,6 +468,27 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
                   child: screens[_currentIndex],
                 ),
               ),
+              if (_navHistory.isNotEmpty || _currentIndex != 0)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 22,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragStart: (_) => _edgeDragDx = 0.0,
+                    onHorizontalDragUpdate: (details) {
+                      _edgeDragDx += details.delta.dx;
+                    },
+                    onHorizontalDragEnd: (details) {
+                      final vx = details.primaryVelocity ?? 0.0;
+                      if (vx > 250 || _edgeDragDx > 48) {
+                        _popTabHistory();
+                      }
+                      _edgeDragDx = 0.0;
+                    },
+                  ),
+                ),
             ],
           ),
           bottomNavigationBar: Container(
@@ -534,6 +593,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     canPop: false,
     onPopInvokedWithResult: (didPop, result) {
       if (didPop) return;
+      if (_popTabHistory()) return;
       final now = DateTime.now();
       if (_lastBackPressTime == null || now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
         _lastBackPressTime = now;

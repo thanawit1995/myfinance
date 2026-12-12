@@ -8,6 +8,7 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class CategoryFormDialog extends ConsumerStatefulWidget {
   final Category? categoryToEdit;
@@ -260,7 +261,7 @@ class _CategoryFormDialogState extends ConsumerState<CategoryFormDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<String>(
+            AppDropdownFormField<String>(
               initialValue: _categoryType,
               isExpanded: true,
               dropdownColor: surface,

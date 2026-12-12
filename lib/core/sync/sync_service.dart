@@ -10,7 +10,6 @@ import 'package:uuid/uuid.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
 import '../services/backup_restore_service.dart';
-import '../../features/home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import '../../features/recurring/domain/recurring_engine.dart';
 import 'auth_service.dart';
 import 'cloud_vault_snapshot_helper.dart';
@@ -69,7 +68,6 @@ class SyncService extends StateNotifier<SyncState> {
   static const _prefDeviceId = 'myfinance_device_id';
   static const _prefForcePushNext = 'pref_force_push_next_sync';
   static const _prefQuickStartupSyncEnabled = 'pref_quick_startup_sync_enabled';
-  static const prefUserPrefsUpdatedAt = userPrefsUpdatedAtKey;
   static const _prefLastAppliedForcePushAt = 'pref_last_applied_force_push_at';
 
   /// รายชื่อตาราง SQLite ทั้ง 21 ตารางที่ซิงค์อัตโนมัติ (ครบ 100% ของข้อมูลผู้ใช้)
@@ -117,11 +115,10 @@ class SyncService extends StateNotifier<SyncState> {
   final Set<String> _pendingPushTables = <String>{};
   DateTime? _lastPushAt;
   bool _isPerformingSync = false;
+  bool _isWritingFromSync = false;
   Completer<void>? _activeSyncCompleter;
-  DateTime? _lastSyncCompletedAt;
   DateTime? _lastResumeSyncTime;
   void Function()? onSyncCompleted;
-  void Function()? onPreferencesSynced;
 
   void _beginSyncLock() {
     _isPerformingSync = true;
@@ -319,13 +316,8 @@ class SyncService extends StateNotifier<SyncState> {
   }
 
   void _onDatabaseChanged(Set<TableUpdate> updates) {
-    if (_isPerformingSync) return;
+    if (_isWritingFromSync) return;
     if (!_auth.isLoggedIn) return;
-
-    final now = DateTime.now();
-    if (_lastSyncCompletedAt != null && now.difference(_lastSyncCompletedAt!) < const Duration(seconds: 2)) {
-      return;
-    }
 
     for (final u in updates) {
       if (syncedTableNames.contains(u.table)) {
@@ -334,13 +326,20 @@ class SyncService extends StateNotifier<SyncState> {
     }
     if (_pendingPushTables.isEmpty) return;
 
+    _scheduleAutoSyncPush();
+  }
+
+  void _scheduleAutoSyncPush({Duration delay = const Duration(seconds: 4)}) {
     _autoSyncDebounceTimer?.cancel();
-    _autoSyncDebounceTimer = Timer(const Duration(seconds: 4), () async {
-      final tablesToPush = Set<String>.from(_pendingPushTables);
-      _pendingPushTables.clear();
-      if (!_auth.isLoggedIn || _isPerformingSync || state.status == SyncStatus.syncing || tablesToPush.isEmpty) {
+    _autoSyncDebounceTimer = Timer(delay, () async {
+      if (!_auth.isLoggedIn || _pendingPushTables.isEmpty) return;
+      if (_isPerformingSync || state.status == SyncStatus.syncing) {
+        // Defer instead of dropping pending user edits while another sync is active
+        _scheduleAutoSyncPush(delay: const Duration(seconds: 3));
         return;
       }
+      final tablesToPush = Set<String>.from(_pendingPushTables);
+      _pendingPushTables.clear();
       debugPrint('[Sync] Silent push triggered for: ${tablesToPush.join(", ")}...');
       await pushLocalChangesSilently(tablesToPush);
     });
@@ -350,14 +349,20 @@ class SyncService extends StateNotifier<SyncState> {
   /// ไม่ดึงข้อมูลซ้ำ ไม่โชว์ตัวหมุน และไม่สั่งรีเฟรชหน้าจอเพราะ UI ในเครื่องอัปเดตแล้ว
   Future<void> pushLocalChangesSilently(Set<String> tablesToPush) async {
     if (!_auth.isLoggedIn || tablesToPush.isEmpty) return;
-    if (state.status == SyncStatus.syncing || _isPerformingSync) return;
+    if (state.status == SyncStatus.syncing || _isPerformingSync) {
+      _pendingPushTables.addAll(tablesToPush);
+      _scheduleAutoSyncPush(delay: const Duration(seconds: 3));
+      return;
+    }
 
     final userId = _auth.currentUser!.id;
-    // Use dedicated _lastPushAt so we never advance state.lastSyncAt (which tracks last full pull).
-    final pushSince = _lastPushAt ?? state.lastSyncAt ?? DateTime.now().subtract(const Duration(minutes: 5));
+    // Use dedicated _lastPushAt with a 10s safety overlap so fast consecutive writes are never missed.
+    final basePushSince = _lastPushAt ?? state.lastSyncAt ?? DateTime.now().subtract(const Duration(minutes: 5));
+    final pushSince = basePushSince.subtract(const Duration(seconds: 10));
 
     _beginSyncLock();
     state = state.copyWith(isBackgroundSyncing: true);
+    bool pushSucceeded = false;
 
     try {
       // Push parent tables before child tables
@@ -424,29 +429,14 @@ class SyncService extends StateNotifier<SyncState> {
       if (tablesToPush.contains('investment_sales')) {
         await _syncInvestmentSales(userId, pushSince, pushOnly: true);
       }
-      _lastPushAt = DateTime.now();
+      pushSucceeded = true;
     } catch (e) {
       debugPrint('[Sync] Silent push error: $e');
     } finally {
+      if (pushSucceeded) {
+        _lastPushAt = DateTime.now();
+      }
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
-      state = state.copyWith(isBackgroundSyncing: false);
-    }
-  }
-
-  /// ส่งรูปมาสคอตและพื้นหลังการ์ด Lumi ขึ้นคลาวด์ทันทีแบบเงียบๆ
-  Future<void> pushUserPreferencesSilently() async {
-    if (!_auth.isLoggedIn || _isPerformingSync || state.status == SyncStatus.syncing) return;
-    final userId = _auth.currentUser!.id;
-    _beginSyncLock();
-    state = state.copyWith(isBackgroundSyncing: true);
-    try {
-      await _syncUserPreferences(userId, pushOnly: true);
-    } catch (e) {
-      debugPrint('[Sync] Silent preferences push error: $e');
-    } finally {
-      _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       state = state.copyWith(isBackgroundSyncing: false);
     }
   }
@@ -529,8 +519,13 @@ class SyncService extends StateNotifier<SyncState> {
       // Purge any legacy historical settle transactions locally
       await _db.creditCardDao.purgeHistoricalSettlements();
 
-      // Delta sync across all 22 data sources in 5 dependency-ordered parallel tiers (lightweight, non-blocking)
-      pulledRows += await _runTieredSync(userId, lastSync);
+      // Delta sync across all 21 SQLite tables in 5 dependency-ordered parallel tiers (lightweight, non-blocking)
+      _isWritingFromSync = true;
+      try {
+        pulledRows += await _runTieredSync(userId, lastSync);
+      } finally {
+        _isWritingFromSync = false;
+      }
 
       // Repair erroneous recurring auto-posts and push soft-deletes to Supabase
       final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -583,6 +578,13 @@ class SyncService extends StateNotifier<SyncState> {
         postedRecurring = await _db.recurringTransactionsDao.processDueRules();
       } catch (_) {}
 
+      // Self-heal any buy transactions whose investment lot is missing or soft-deleted
+      try {
+        repairedRows += await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+      } catch (e) {
+        debugPrint('[Sync] repairOrphanedBuyLots note: $e');
+      }
+
       final now = DateTime.now();
       _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
@@ -605,7 +607,6 @@ class SyncService extends StateNotifier<SyncState> {
       state = state.copyWith(status: SyncStatus.idle, isBackgroundSyncing: false);
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       if (state.isBackgroundSyncing) {
         state = state.copyWith(isBackgroundSyncing: false);
       }
@@ -617,9 +618,6 @@ class SyncService extends StateNotifier<SyncState> {
         didAutoForcePull: didAutoForcePull,
       )) {
         onSyncCompleted?.call();
-      }
-      if (didAutoForcePull) {
-        onPreferencesSynced?.call();
       }
     }
   }
@@ -713,7 +711,6 @@ class SyncService extends StateNotifier<SyncState> {
       return 0;
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
   }
@@ -764,7 +761,6 @@ class SyncService extends StateNotifier<SyncState> {
         _syncProjects(userId, null, pushOnly: true),
         _syncTaxResidencyRecords(userId, null, pushOnly: true, missingCloudTables: missingTables),
         _syncFinancialHealthSettings(userId, null, pushOnly: true, missingCloudTables: missingTables),
-        _syncUserPreferences(userId, pushOnly: true, missingCloudTables: missingTables),
       ]);
       await Future.wait([
         _syncLiabilities(userId, null, pushOnly: true),
@@ -881,7 +877,6 @@ class SyncService extends StateNotifier<SyncState> {
       return false;
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
   }
@@ -911,12 +906,10 @@ class SyncService extends StateNotifier<SyncState> {
       return false;
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       if (state.isBackgroundSyncing) {
         state = state.copyWith(isBackgroundSyncing: false);
       }
       onSyncCompleted?.call();
-      onPreferencesSynced?.call();
     }
   }
 
@@ -968,66 +961,78 @@ class SyncService extends StateNotifier<SyncState> {
       await BackupRestoreService(db: _db).createSafetyBackupSnapshot();
     }
 
-    // Clear local tables in strict child-to-parent order
-    await _db.transaction(() async {
-      await _db.delete(_db.investmentSales).go();
-      await _db.delete(_db.investmentLots).go();
-      await _db.delete(_db.investmentIncomes).go();
-      await _db.delete(_db.foreignRemittances).go();
-      await _db.delete(_db.taxDeductions).go();
-      await _db.delete(_db.creditCardInstallments).go();
-      await _db.delete(_db.assetPrices).go();
-      await _db.delete(_db.balanceSnapshots).go();
-      await _db.delete(_db.transactions).go();
-      await _db.delete(_db.recurringRules).go();
-      await _db.delete(_db.budgets).go();
-      await _db.delete(_db.assets).go();
-      await _db.delete(_db.investmentPortfolios).go();
-      await _db.delete(_db.projects).go();
-      await _db.delete(_db.liabilities).go();
-      await _db.delete(_db.insurancePolicies).go();
-      await _db.delete(_db.fxRates).go();
-      await _db.delete(_db.taxResidencyRecords).go();
-      await _db.delete(_db.financialHealthSettings).go();
-      // Break self-referential category hierarchy before clearing categories
-      await _db.update(_db.categories).write(const CategoriesCompanion(parentId: Value(null)));
-      await _db.delete(_db.categories).go();
-      await _db.delete(_db.accounts).go();
-    });
-
-    // Pull 100% of cloud data across all 5 parallel tiers
+    // Clear local tables in strict child-to-parent order & pull 100% from cloud
     final missingTables = <String>{};
     final missingColumns = <String>{};
-    await _runTieredSync(
-      userId,
-      null,
-      pullOnly: true,
-      missingCloudTables: missingTables,
-      missingCloudColumns: missingColumns,
-    );
+    _isWritingFromSync = true;
+    try {
+      await _db.transaction(() async {
+        await _db.delete(_db.investmentSales).go();
+        await _db.delete(_db.investmentLots).go();
+        await _db.delete(_db.investmentIncomes).go();
+        await _db.delete(_db.foreignRemittances).go();
+        await _db.delete(_db.taxDeductions).go();
+        await _db.delete(_db.creditCardInstallments).go();
+        await _db.delete(_db.assetPrices).go();
+        await _db.delete(_db.balanceSnapshots).go();
+        await _db.delete(_db.transactions).go();
+        await _db.delete(_db.recurringRules).go();
+        await _db.delete(_db.budgets).go();
+        await _db.delete(_db.assets).go();
+        await _db.delete(_db.investmentPortfolios).go();
+        await _db.delete(_db.projects).go();
+        await _db.delete(_db.liabilities).go();
+        await _db.delete(_db.insurancePolicies).go();
+        await _db.delete(_db.fxRates).go();
+        await _db.delete(_db.taxResidencyRecords).go();
+        await _db.delete(_db.financialHealthSettings).go();
+        // Break self-referential category hierarchy before clearing categories
+        await _db.update(_db.categories).write(const CategoriesCompanion(parentId: Value(null)));
+        await _db.delete(_db.categories).go();
+        await _db.delete(_db.accounts).go();
+      });
 
-    // Fallback: if any Supabase Phase 2 / optional tables or columns (accounts.icon, assets.portfolio_id, etc.)
-    // do not exist yet on Supabase, or if metadata was omitted by cloud pull, restore & merge from the
-    // compressed Cloud Master Snapshot so icons & investment portfolios are never lost.
-    final needsSnapshotMetadataCheck = missingTables.isNotEmpty ||
-        missingColumns.isNotEmpty ||
-        await _hasUnpopulatedSyncMetadata();
-    if (needsSnapshotMetadataCheck) {
-      debugPrint(
-        '[Sync] Checking Cloud Master Snapshot on Force Pull '
-        '(missingTables=${missingTables.join(',')}, missingColumns=${missingColumns.join(',')})...',
-      );
-      await _repairMissingMetadataFromMasterSnapshot(
+      // Pull 100% of cloud data across all 5 parallel tiers
+      await _runTieredSync(
         userId,
-        missingTables: missingTables,
-        missingColumns: missingColumns,
-        mergeMetadataFields: true,
+        null,
+        pullOnly: true,
+        missingCloudTables: missingTables,
+        missingCloudColumns: missingColumns,
       );
+
+      // Fallback: if any Supabase Phase 2 / optional tables or columns (accounts.icon, assets.portfolio_id, etc.)
+      // do not exist yet on Supabase, or if metadata was omitted by cloud pull, restore & merge from the
+      // compressed Cloud Master Snapshot so icons, investment portfolios & lots are never lost.
+      final needsSnapshotMetadataCheck = missingTables.isNotEmpty ||
+          missingColumns.isNotEmpty ||
+          await _hasUnpopulatedSyncMetadata();
+      if (needsSnapshotMetadataCheck) {
+        debugPrint(
+          '[Sync] Checking Cloud Master Snapshot on Force Pull '
+          '(missingTables=${missingTables.join(',')}, missingColumns=${missingColumns.join(',')})...',
+        );
+        await _repairMissingMetadataFromMasterSnapshot(
+          userId,
+          missingTables: missingTables,
+          missingColumns: missingColumns,
+          mergeMetadataFields: true,
+        );
+      }
+
+      try {
+        await _db.transactionsDao.deduplicateTransactions();
+      } catch (_) {}
+    } finally {
+      _isWritingFromSync = false;
     }
 
+    // Reconstruct/restore any buy lots whose investment_buy: transaction exists
     try {
-      await _db.transactionsDao.deduplicateTransactions();
-    } catch (_) {}
+      await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+    } catch (e) {
+      debugPrint('[Sync] Force Pull repairOrphanedBuyLots note: $e');
+    }
 
     final now = DateTime.now();
     _lastPushAt = now;
@@ -1080,6 +1085,18 @@ class SyncService extends StateNotifier<SyncState> {
       )) {
         return true;
       }
+
+      // Check whether any active investment_buy: transaction is missing an active investment_lots row
+      final activeBuyTxs = await (_db.select(_db.transactions)
+            ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
+          .get();
+      if (activeBuyTxs.isNotEmpty) {
+        final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
+        final lotTxIds = activeLots.map((l) => l.buyTransactionId).toSet();
+        if (activeBuyTxs.any((tx) => !lotTxIds.contains(tx.id))) {
+          return true;
+        }
+      }
     } catch (_) {}
     return false;
   }
@@ -1095,17 +1112,12 @@ class SyncService extends StateNotifier<SyncState> {
       final snapshotB64 = await _fetchMasterSnapshotBase64(userId);
       if (snapshotB64 != null && snapshotB64.isNotEmpty) {
         if (missingTables.isNotEmpty) {
-          final sqlTables = missingTables.where((t) => t != 'user_preferences').toSet();
-          final restoreMedia = missingTables.contains('user_preferences');
+          final sqlTables = missingTables.toSet();
           restored += await CloudVaultSnapshotHelper.unpackSelectedTablesFromCompressedBase64(
             snapshotB64,
             _db,
             sqlTables,
-            restoreMedia: restoreMedia,
           );
-          if (restoreMedia) {
-            onPreferencesSynced?.call();
-          }
         }
         if (mergeMetadataFields || missingColumns.isNotEmpty) {
           restored += await CloudVaultSnapshotHelper.mergeMissingMetadataFromCompressedBase64(
@@ -1282,7 +1294,6 @@ class SyncService extends StateNotifier<SyncState> {
       return false;
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
   }
@@ -1390,7 +1401,6 @@ class SyncService extends StateNotifier<SyncState> {
       );
     } finally {
       _endSyncLock();
-      _lastSyncCompletedAt = DateTime.now();
       onSyncCompleted?.call();
     }
   }
@@ -1416,8 +1426,13 @@ class SyncService extends StateNotifier<SyncState> {
 
     final lastSync = forceFullSync ? null : state.lastSyncAt;
 
-    // Sync all 22 data sources across 5 dependency-ordered parallel tiers
-    await _runTieredSync(userId, lastSync, pullOnly: pullOnly);
+    // Sync all 21 data sources across 5 dependency-ordered parallel tiers
+    _isWritingFromSync = true;
+    try {
+      await _runTieredSync(userId, lastSync, pullOnly: pullOnly);
+    } finally {
+      _isWritingFromSync = false;
+    }
 
     // 11. Repair erroneous recurring auto-posts and push soft-deletes to Supabase
     final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1465,6 +1480,13 @@ class SyncService extends StateNotifier<SyncState> {
           debugPrint('[Sync] Error deleting duplicates from Supabase: $e');
         }
       }
+    }
+
+    // 13. Self-heal any orphaned buy transactions missing investment lots
+    try {
+      await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+    } catch (e) {
+      debugPrint('[Sync] Full sync repairOrphanedBuyLots note: $e');
     }
 
     // Update Device State on Supabase (Active Device Wins)
@@ -1525,7 +1547,6 @@ class SyncService extends StateNotifier<SyncState> {
       _syncProjects(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
       _syncTaxResidencyRecords(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
       _syncFinancialHealthSettings(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncUserPreferences(userId, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
     ]);
     for (final c in tier1Counts) {
       totalPulled += c;
@@ -3128,44 +3149,62 @@ class SyncService extends StateNotifier<SyncState> {
         final localRows = await q.get();
 
         if (localRows.isNotEmpty) {
-          const chunkSize = 150;
-          for (var i = 0; i < localRows.length; i += chunkSize) {
-            final chunk = localRows.sublist(i, math.min(i + chunkSize, localRows.length));
-            final payload = chunk.map((l) => {
-              'id': l.id,
-              'user_id': userId,
-              'asset_id': l.assetId,
-              'buy_transaction_id': l.buyTransactionId,
-              'buy_date': l.buyDate.toUtc().toIso8601String(),
-              'quantity': l.quantity,
-              'remaining_quantity': l.remainingQuantity,
-              'cost_per_unit_original_satang': l.costPerUnitOriginalSatang,
-              'fx_rate': l.fxRate,
-              'cost_per_unit_thb_satang': l.costPerUnitThbSatang,
-              'price_per_unit_original': l.pricePerUnitOriginal,
-              'price_per_unit_thb': l.pricePerUnitThb,
-              'fee_thb_satang': l.feeThbSatang,
-              'total_cost_thb_satang': l.totalCostThbSatang,
-              'remaining_cost_thb_satang': l.remainingCostThbSatang,
-              'status': l.status,
-              'created_at': l.createdAt.toUtc().toIso8601String(),
-              'updated_at': l.updatedAt.toUtc().toIso8601String(),
-              'deleted_at': l.deletedAt?.toUtc().toIso8601String(),
-            }).toList();
-            try {
-              await _supabase.from('investment_lots').upsert(payload, onConflict: 'id');
-            } catch (e) {
-              _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
-              debugPrint('[Sync] investment_lots push note: $e');
-            }
+          final payload = localRows.map((l) => {
+            'id': l.id,
+            'user_id': userId,
+            'asset_id': l.assetId,
+            'buy_transaction_id': l.buyTransactionId,
+            'buy_date': l.buyDate.toUtc().toIso8601String(),
+            'quantity': l.quantity,
+            'remaining_quantity': l.remainingQuantity,
+            'cost_per_unit_original_satang': l.costPerUnitOriginalSatang,
+            'fx_rate': l.fxRate,
+            'cost_per_unit_thb_satang': l.costPerUnitThbSatang,
+            'price_per_unit_original': l.pricePerUnitOriginal,
+            'price_per_unit_thb': l.pricePerUnitThb,
+            'fee_thb_satang': l.feeThbSatang,
+            'total_cost_thb_satang': l.totalCostThbSatang,
+            'remaining_cost_thb_satang': l.remainingCostThbSatang,
+            'status': l.status,
+            'created_at': l.createdAt.toUtc().toIso8601String(),
+            'updated_at': l.updatedAt.toUtc().toIso8601String(),
+            'deleted_at': l.deletedAt?.toUtc().toIso8601String(),
+          }).toList();
+          try {
+            await _upsertWithOptionalColumnFallback(
+              tableName: 'investment_lots',
+              payload: payload,
+              optionalColumns: const ['price_per_unit_original', 'price_per_unit_thb'],
+              chunkSize: 25,
+            );
+          } catch (e) {
+            _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
+            debugPrint('[Sync] investment_lots push note: $e');
           }
         }
       }
 
       if (pushOnly) return 0;
 
+      DateTime? effectiveLastSync = lastSync;
+      if (effectiveLastSync != null) {
+        final activeBuyTxs = await (_db.select(_db.transactions)
+              ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
+            .get();
+        if (activeBuyTxs.isNotEmpty) {
+          final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
+          final lotTxIds = activeLots.map((l) => l.buyTransactionId).toSet();
+          if (activeBuyTxs.any((tx) => !lotTxIds.contains(tx.id))) {
+            // Force full lot pull when local has investment_buy transactions without lots
+            effectiveLastSync = null;
+          }
+        }
+      }
+
       var query = _supabase.from('investment_lots').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (effectiveLastSync != null) {
+        query = query.gt('updated_at', effectiveLastSync.toUtc().toIso8601String());
+      }
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -3917,101 +3956,6 @@ class SyncService extends StateNotifier<SyncState> {
     return pulled;
   }
 
-  // ─── 19. User Preferences (Custom Lumi Mascot & Card Background) ─────────────
-
-  Future<int> _syncUserPreferences(
-    String userId, {
-    bool pushOnly = false,
-    bool pullOnly = false,
-    Set<String>? missingCloudTables,
-  }) async {
-    int pulled = 0;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final localMascot = prefs.getString('custom_lumi_mascot_base64');
-      final localBg = prefs.getString('custom_lumi_card_bg_base64');
-      final localUpdatedIso = prefs.getString(prefUserPrefsUpdatedAt);
-      final localUpdatedAt = localUpdatedIso != null ? DateTime.tryParse(localUpdatedIso)?.toUtc() : null;
-
-      Map<String, dynamic>? cloudRow;
-      if (!pushOnly) {
-        try {
-          cloudRow = await _supabase
-              .from('user_preferences')
-              .select('custom_lumi_mascot_base64, custom_lumi_card_bg_base64, updated_at')
-              .eq('user_id', userId)
-              .maybeSingle();
-        } catch (e) {
-          _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
-          debugPrint('[Sync] user_preferences select info: $e');
-        }
-      }
-
-      if (cloudRow != null) {
-        final cloudUpdatedAt = cloudRow['updated_at'] != null
-            ? DateTime.tryParse(cloudRow['updated_at'] as String)?.toUtc()
-            : null;
-        final cloudIsNewer = pullOnly ||
-            (cloudUpdatedAt != null && (localUpdatedAt == null || cloudUpdatedAt.isAfter(localUpdatedAt)));
-
-        if (cloudIsNewer) {
-          final cloudMascot = cloudRow['custom_lumi_mascot_base64'] as String?;
-          final cloudBg = cloudRow['custom_lumi_card_bg_base64'] as String?;
-          await prefs.remove('custom_lumi_mascot_path');
-          if (cloudMascot != null && cloudMascot.isNotEmpty) {
-            await prefs.setString('custom_lumi_mascot_base64', cloudMascot);
-          } else {
-            await prefs.remove('custom_lumi_mascot_base64');
-          }
-          if (cloudBg != null && cloudBg.isNotEmpty) {
-            await prefs.setString('custom_lumi_card_bg_base64', cloudBg);
-          } else {
-            await prefs.remove('custom_lumi_card_bg_base64');
-          }
-          await prefs.setString(
-            prefUserPrefsUpdatedAt,
-            (cloudUpdatedAt ?? DateTime.now().toUtc()).toIso8601String(),
-          );
-          pulled = 1;
-          onPreferencesSynced?.call();
-          return pulled;
-        }
-      }
-
-      if (!pullOnly) {
-        final hasLocalMedia = (localMascot != null && localMascot.isNotEmpty) || (localBg != null && localBg.isNotEmpty);
-        final cloudUpdatedAt = cloudRow?['updated_at'] != null
-            ? DateTime.tryParse(cloudRow!['updated_at'] as String)?.toUtc()
-            : null;
-        final shouldPush = pushOnly ||
-            (localUpdatedAt != null && (cloudUpdatedAt == null || localUpdatedAt.isAfter(cloudUpdatedAt))) ||
-            (cloudRow == null && hasLocalMedia);
-
-        if (shouldPush) {
-          final stamp = localUpdatedAt ?? DateTime.now().toUtc();
-          try {
-            await _supabase.from('user_preferences').upsert({
-              'user_id': userId,
-              'custom_lumi_mascot_base64': localMascot,
-              'custom_lumi_card_bg_base64': localBg,
-              'updated_at': stamp.toIso8601String(),
-            }, onConflict: 'user_id');
-            if (localUpdatedAt == null) {
-              await prefs.setString(prefUserPrefsUpdatedAt, stamp.toIso8601String());
-            }
-          } catch (e) {
-            _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
-            debugPrint('[Sync] user_preferences push info: $e');
-          }
-        }
-      }
-    } catch (e) {
-      _recordIfMissingTable(e, 'user_preferences', missingCloudTables);
-      debugPrint('[Sync] _syncUserPreferences info: $e');
-    }
-    return pulled;
-  }
-
   @override
   void dispose() {
     _connectivitySub?.cancel();
@@ -4032,12 +3976,6 @@ final syncServiceProvider = StateNotifierProvider<SyncService, SyncState>((ref) 
   service.onSyncCompleted = () {
     try {
       ref.read(transactionsVersionProvider.notifier).state++;
-    } catch (_) {}
-  };
-  service.onPreferencesSynced = () {
-    try {
-      ref.invalidate(customMascotProvider);
-      ref.invalidate(customCardBgProvider);
     } catch (_) {}
   };
   return service;

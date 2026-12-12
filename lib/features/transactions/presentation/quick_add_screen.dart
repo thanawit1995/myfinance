@@ -23,6 +23,7 @@ import '../../recurring/domain/recurring_engine.dart';
 import '../../import/domain/csv_import_parser.dart';
 import '../../../../core/widgets/transaction_success_overlay.dart';
 import 'package:intl/intl.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class QuickAddScreen extends ConsumerStatefulWidget {
   final String? initialType;
@@ -2109,7 +2110,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
       children: [
         Expanded(
           flex: 3,
-          child: DropdownButtonFormField<String>(
+          child: AppDropdownFormField<String>(
             key: ValueKey('tax_cat_$_selectedTaxCategory'),
             initialValue: _selectedTaxCategory,
             isExpanded: true,
@@ -2306,7 +2307,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 6),
-              DropdownButtonFormField<String?>(
+              AppDropdownFormField<String?>(
                 isExpanded: true,
                 menuMaxHeight: 220,
                 decoration: InputDecoration(
@@ -2355,7 +2356,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                       children: [
                         const Divider(height: 1),
                         const SizedBox(height: 10),
-                        DropdownButtonFormField<String>(
+                        AppDropdownFormField<String>(
                           isExpanded: true,
                           menuMaxHeight: 200,
                           decoration: InputDecoration(
@@ -2374,7 +2375,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                         ),
                         const SizedBox(height: 8),
                         if (_recurringFrequency == 'monthly')
-                          DropdownButtonFormField<int>(
+                          AppDropdownFormField<int>(
                             isExpanded: true,
                             menuMaxHeight: 200,
                             decoration: InputDecoration(
@@ -2390,7 +2391,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                             onChanged: (val) => setState(() => _recurringDayOfMonth = val ?? 1),
                           ),
                         if (_recurringFrequency == 'weekly')
-                          DropdownButtonFormField<int>(
+                          AppDropdownFormField<int>(
                             isExpanded: true,
                             menuMaxHeight: 200,
                             decoration: InputDecoration(
@@ -2413,7 +2414,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                           ),
                         if (_transactionType == 'income') ...[
                           const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
+                          AppDropdownFormField<String>(
                             isExpanded: true,
                             menuMaxHeight: 200,
                             decoration: InputDecoration(
@@ -2783,7 +2784,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<int>(
+                    child: AppDropdownFormField<int>(
                       isExpanded: true,
                       dropdownColor: surface,
                       style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),
@@ -2809,7 +2810,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: AppDropdownFormField<String>(
                       isExpanded: true,
                       dropdownColor: surface,
                       style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),

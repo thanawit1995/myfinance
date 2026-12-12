@@ -11,7 +11,6 @@ import '../../../core/sync/auth_service.dart';
 import '../../../core/sync/sync_service.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../../../l10n/app_localizations.dart';
-import '../../home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class BackupRestoreScreen extends ConsumerStatefulWidget {
@@ -123,11 +122,150 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           ),
         );
       }
+    } on BackupFolderAccessException catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        await _showFolderAccessFallbackDialog(e, isThai);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${isThai ? "เกิดข้อผิดพลาด: " : "Error: "}$e'),
+            backgroundColor: VaultTheme.negative(context),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _showFolderAccessFallbackDialog(BackupFolderAccessException err, bool isThai) async {
+    final useDefault = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: VaultTheme.surface(ctx),
+        title: Text(
+          isThai ? 'ไม่สามารถบันทึกในโฟลเดอร์นี้ได้' : 'Cannot Write to Selected Folder',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontWeight: FontWeight.w700,
+            color: VaultTheme.primaryText(ctx),
+          ),
+        ),
+        content: Text(
+          isThai
+              ? '${err.message}\n\nบนมือถือ Android ระบบไม่อนุญาตให้แอปเขียนไฟล์ลงโฟลเดอร์ Google Drive โดยตรง (แต่บน PC Windows สามารถเลือกโฟลเดอร์ Google Drive ได้)\n\nคุณต้องการใช้โฟลเดอร์สำรองในเครื่องอัตโนมัติแทนไหม? (สามารถกดปุ่มแชร์เพื่อส่งไฟล์เข้า Google Drive ได้ตลอดเวลา)'
+              : '${err.message}\n\nAndroid does not allow writing directly into virtual Google Drive folders.\n\nWould you like to use the automatic in-device backup folder instead? You can share any backup file to Google Drive anytime.',
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 13.5,
+            color: VaultTheme.secondaryText(ctx),
+            height: 1.45,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(isThai ? 'ปิด' : 'Close'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: VaultTheme.accent(ctx),
+              foregroundColor: ThemeData.estimateBrightnessForColor(VaultTheme.accent(ctx)) == Brightness.dark
+                  ? Colors.white
+                  : Colors.black87,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(isThai ? 'ใช้โฟลเดอร์สำรองในเครื่องอัตโนมัติ' : 'Use Auto App Folder'),
+          ),
+        ],
+      ),
+    );
+    if (useDefault == true && mounted) {
+      await _handleUseDefaultAutoBackupFolder();
+    }
+  }
+
+  Future<void> _handleUseDefaultAutoBackupFolder() async {
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    setState(() => _isLoading = true);
+    try {
+      final service = ref.read(backupRestoreServiceProvider);
+      final targetPath = await service.setDefaultAutoBackupDirectory();
+      await _loadStats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isThai
+                ? 'ตั้งค่าโฟลเดอร์สำรองในเครื่องอัตโนมัติเรียบร้อยแล้ว: $targetPath'
+                : 'Auto-backup folder configured: $targetPath',
+          ),
+          backgroundColor: VaultTheme.positive(context),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${isThai ? "เกิดข้อผิดพลาด: " : "Error: "}$e'),
+            backgroundColor: VaultTheme.negative(context),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleShareRollingBackup(RollingBackupItem item) async {
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    try {
+      await ref.read(backupRestoreServiceProvider).shareBackupFile(item.path, isThai: isThai);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${isThai ? "แชร์ไม่สำเร็จ: " : "Share failed: "}$e'),
+            backgroundColor: VaultTheme.negative(context),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleRepairInvestmentLots() async {
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    setState(() => _isLoading = true);
+    try {
+      final db = ref.read(databaseProvider);
+      final repaired = await db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+      if (repaired > 0) {
+        ref.read(transactionsVersionProvider.notifier).state++;
+      }
+      await _loadStats();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            repaired > 0
+                ? (isThai
+                    ? 'กู้คืนรายการซื้อหุ้น (Lot) สำเร็จ $repaired รายการ'
+                    : 'Recovered $repaired investment buy lot(s)')
+                : (isThai
+                    ? 'ข้อมูลรายการซื้อหุ้นครบถ้วนปกติ ไม่พบรายการตกหล่น'
+                    : 'All investment buy lots are intact'),
+          ),
+          backgroundColor: VaultTheme.positive(context),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${isThai ? "ตรวจสอบไม่สำเร็จ: " : "Repair failed: "}$e'),
             backgroundColor: VaultTheme.negative(context),
           ),
         );
@@ -1033,7 +1171,23 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       if (prev != next && mounted) _loadStats();
     });
     ref.listen(currentUserProvider, (prev, next) {
-      if (prev?.id != next?.id && mounted) _loadStats();
+      if (prev?.id != next?.id && mounted) {
+        _loadStats();
+        if (prev == null && next != null) {
+          final isThaiNow = Localizations.localeOf(context).languageCode == 'th';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: VaultTheme.positive(context),
+              content: Text(
+                isThaiNow
+                    ? 'เข้าสู่ระบบด้วย Google สำเร็จ (${next.email ?? "Google Account"})'
+                    : 'Signed in with Google successfully (${next.email ?? "Google Account"})',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+            ),
+          );
+        }
+      }
     });
 
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -1322,8 +1476,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                     Flexible(
                       child: Text(
                         isThai
-                            ? 'ครบ 22 ส่วน (ข้อมูลการเงิน + รูป Lumi)'
-                            : 'All 22 sources (data + custom media)',
+                            ? 'ครบ 21 ตาราง (ข้อมูลการเงินทั้งหมด)'
+                            : 'All 21 tables (complete financial data)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
@@ -1647,12 +1801,38 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             const SizedBox(height: 8),
             if (_designatedFolder == null) ...[
               Text(
-                isThai
-                    ? 'เลือกโฟลเดอร์ (เช่น Google Drive / OneDrive) เพื่อให้ระบบสำรองไฟล์ .db ให้อัตโนมัติทุกครั้งที่มีการเปลี่ยนแปลง'
-                    : 'Choose a folder (e.g. Google Drive / OneDrive) to auto-save rolling .db snapshots',
+                !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                    ? (isThai
+                        ? 'ตั้งโฟลเดอร์สำรองในเครื่องอัตโนมัติ (3 เวอร์ชันล่าสุด) แล้วแชร์ส่งเข้า Google Drive ได้ทันที'
+                        : 'Set up automatic local backup folder (3 rolling versions) and share to Google Drive anytime')
+                    : (isThai
+                        ? 'เลือกโฟลเดอร์ (เช่น Google Drive / OneDrive) เพื่อให้ระบบสำรองไฟล์ .db ให้อัตโนมัติทุกครั้งที่มีการเปลี่ยนแปลง'
+                        : 'Choose a folder (e.g. Google Drive / OneDrive) to auto-save rolling .db snapshots'),
                 style: TextStyle(fontSize: 12, color: VaultTheme.secondaryText(context)),
               ),
               const SizedBox(height: 10),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: ThemeData.estimateBrightnessForColor(accent) == Brightness.dark
+                          ? Colors.white
+                          : Colors.black87,
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.folder_special_outlined, size: 18),
+                    label: Text(
+                      isThai ? 'ตั้งโฟลเดอร์สำรองในเครื่องอัตโนมัติ (แนะนำ)' : 'Use Auto In-Device Folder (Recommended)',
+                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                    ),
+                    onPressed: _isLoading ? null : _handleUseDefaultAutoBackupFolder,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -1772,6 +1952,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                             ],
                           ),
                         ),
+                        IconButton(
+                          tooltip: isThai ? 'แชร์ / ส่งเข้า Google Drive' : 'Share / Save to Google Drive',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(Icons.share_outlined, size: 18, color: VaultTheme.secondaryText(context)),
+                          onPressed: _isLoading ? null : () => _handleShareRollingBackup(item),
+                        ),
                         TextButton(
                           onPressed: _isLoading ? null : () => _handleRestoreRollingVersion(item),
                           child: Text(
@@ -1830,6 +2016,22 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
             style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
           ),
           children: [
+            ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.medical_services_outlined, color: VaultTheme.accent(context)),
+              title: Text(
+                isThai ? 'ตรวจสอบและกู้คืนรายการซื้อหุ้น (Repair Lots)' : 'Check & Repair Investment Buy Lots',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+              ),
+              subtitle: Text(
+                isThai
+                    ? 'กู้คืนรายการซื้อหุ้น (เช่น BDMS) ที่หายไปจากหน้ารายการ/ประวัติให้อัตโนมัติ'
+                    : 'Recover missing stock buy lots from active transactions and audit history',
+                style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+              onTap: busy ? null : _handleRepairInvestmentLots,
+            ),
             if (isLoggedIn) ...[
               ListTile(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -1929,6 +2131,22 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 );
               }),
             ],
+            ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              leading: Icon(Icons.medical_services_outlined, color: VaultTheme.accent(context)),
+              title: Text(
+                isThai ? 'ตรวจสอบและกู้คืนรายการซื้อหุ้น (Repair Lots)' : 'Check & Repair Investment Buy Lots',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: VaultTheme.primaryText(context)),
+              ),
+              subtitle: Text(
+                isThai
+                    ? 'กู้คืนรายการซื้อหุ้น (เช่น BDMS) ที่หายไปจากหน้ารายการ/ประวัติให้อัตโนมัติ'
+                    : 'Recover missing stock buy lots from active transactions and audit history',
+                style: TextStyle(fontSize: 11.5, color: VaultTheme.secondaryText(context)),
+              ),
+              trailing: Icon(Icons.chevron_right_rounded, color: VaultTheme.mutedText(context)),
+              onTap: busy ? null : _handleRepairInvestmentLots,
+            ),
             if (isLoggedIn) ...[
               Divider(height: 16, color: VaultTheme.border(context)),
               ListTile(
@@ -2133,8 +2351,6 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       setState(() => _isLoading = false);
 
       if (ok) {
-        ref.invalidate(customMascotProvider);
-        ref.invalidate(customCardBgProvider);
         ref.read(transactionsVersionProvider.notifier).state++;
         await _loadStats();
         if (!mounted) return;

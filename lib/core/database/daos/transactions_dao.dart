@@ -822,6 +822,12 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
         updatedAt: Value(now),
       ),
     );
+    if (count > 0) {
+      final restored = await getTransactionById(id);
+      if (restored != null) {
+        await db.investmentsDao.handleInvestmentTransactionRestored(id, restored.tag);
+      }
+    }
     return count > 0;
   }
 

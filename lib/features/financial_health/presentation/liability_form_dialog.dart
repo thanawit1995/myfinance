@@ -9,6 +9,7 @@ import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 String _formatSatangForInput(int satang) {
   final sign = satang < 0 ? '-' : '';
@@ -301,7 +302,7 @@ class _LiabilityFormDialogState extends ConsumerState<LiabilityFormDialog> {
                         : null,
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
+                  AppDropdownFormField<String>(
                     initialValue: _liabilityType,
                     isExpanded: true,
                     dropdownColor: VaultTheme.surface(context),
@@ -327,7 +328,7 @@ class _LiabilityFormDialogState extends ConsumerState<LiabilityFormDialog> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
+                  AppDropdownFormField<String?>(
                     initialValue: _linkedAccountId,
                     isExpanded: true,
                     dropdownColor: VaultTheme.surface(context),
@@ -483,7 +484,7 @@ class _LiabilityFormDialogState extends ConsumerState<LiabilityFormDialog> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<int>(
+                  AppDropdownFormField<int>(
                     initialValue: _dueDay,
                     isExpanded: true,
                     dropdownColor: VaultTheme.surface(context),
@@ -530,7 +531,7 @@ class _LiabilityFormDialogState extends ConsumerState<LiabilityFormDialog> {
                   ),
                   if (_autoPay) ...[
                     const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
+                    AppDropdownFormField<String>(
                       initialValue: _autoPayAccountId,
                       isExpanded: true,
                       dropdownColor: VaultTheme.surface(context),

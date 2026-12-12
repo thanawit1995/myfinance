@@ -11,6 +11,7 @@ import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../import/domain/csv_import_parser.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class AccruedIncomeScreen extends ConsumerStatefulWidget {
   const AccruedIncomeScreen({super.key});
@@ -532,6 +533,12 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
 
           PopupMenuButton<String>(
             padding: EdgeInsets.zero,
+            popUpAnimationStyle: const AnimationStyle(
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+              duration: Duration(milliseconds: 200),
+              reverseDuration: Duration(milliseconds: 150),
+            ),
             child: SizedBox(
               width: 24,
               height: 24,
@@ -685,7 +692,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                     ),
                   ),
                 const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   isExpanded: true,
                   dropdownColor: surface,
                   style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -839,7 +846,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   style: VaultTheme.tabular(fontSize: 13.5, color: VaultTheme.positive(ctx), fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   isExpanded: true,
                   dropdownColor: surface,
                   style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -1065,7 +1072,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   key: ValueKey('tax_$selectedTaxType'),
                   isExpanded: true,
                   dropdownColor: surface,
@@ -1088,7 +1095,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 const SizedBox(height: 12),
 
                 if (categories.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
+                  AppDropdownFormField<String>(
                     isExpanded: true,
                     dropdownColor: surface,
                     style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
@@ -1138,7 +1145,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                           style: TextStyle(fontSize: 12, color: secondaryText),
                         ),
                         const SizedBox(width: 8),
-                        DropdownButton<int>(
+                        AppDropdownButton<int>(
                           value: recurringDayOfMonth,
                           dropdownColor: surface,
                           style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13),

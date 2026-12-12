@@ -947,6 +947,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           ),
           PopupMenuButton<String>(
             tooltip: isThai ? 'เมนูเพิ่มเติม' : 'More Options',
+            popUpAnimationStyle: const AnimationStyle(
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+              duration: Duration(milliseconds: 200),
+              reverseDuration: Duration(milliseconds: 150),
+            ),
             onSelected: (val) async {
               if (val == 'sync_prices') {
                 await _syncMarketPrices();
@@ -1346,107 +1352,110 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           // 5. Compact 2-Button Control Bar: Portfolio / Category Mode & Sorting
           Row(
             children: [
-              // Segmented Icon Switch: Toggle Categories vs Portfolios (Icon Only)
-              Container(
-                height: 40,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
-                ),
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Tooltip(
-                      message: isThai ? 'โหมดหมวดหมู่สินทรัพย์' : 'Categories Mode',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(9),
-                        onTap: () {
-                          if (_isPortfolioFilterMode) {
-                            setState(() {
-                              _isPortfolioFilterMode = false;
-                              _selectedCategoryFilter = 'all';
-                              _selectedPortfolioFilter = null;
-                            });
-                          }
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: !_isPortfolioFilterMode
-                                ? theme.colorScheme.surface
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: !_isPortfolioFilterMode
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.08),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.category_outlined,
-                            size: 19,
-                            color: !_isPortfolioFilterMode
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+              // Sliding Pill Switch: Toggle Categories vs Portfolios (matches BudgetScreen switch animation)
+              Builder(
+                builder: (ctx) {
+                  final accentColor = VaultTheme.accent(ctx);
+                  final isDark = VaultTheme.isDark(ctx);
+                  final secondary = VaultTheme.secondaryText(ctx);
+                  return Container(
+                    key: const Key('portfolio_mode_switcher'),
+                    width: 108,
+                    height: 40,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: VaultTheme.surface(ctx),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: VaultTheme.border(ctx).withValues(alpha: isDark ? 0.65 : 0.8),
+                        width: 0.75,
                       ),
                     ),
-                    const SizedBox(width: 2),
-                    Tooltip(
-                      message: isThai ? 'โหมดพอร์ตการลงทุน' : 'Portfolios Mode',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(9),
-                        onTap: () {
-                          if (!_isPortfolioFilterMode) {
-                            setState(() {
-                              _isPortfolioFilterMode = true;
-                              _selectedCategoryFilter = 'all';
-                              _selectedPortfolioFilter = null;
-                            });
-                          }
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          curve: Curves.easeOutCubic,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: _isPortfolioFilterMode
-                                ? theme.colorScheme.surface
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: _isPortfolioFilterMode
-                                ? [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.08),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 1),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: _isPortfolioFilterMode ? 1.0 : 0.0),
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, animValue, _) {
+                        return LayoutBuilder(
+                          builder: (_, constraints) {
+                            final pillWidth = constraints.maxWidth / 2;
+                            return Stack(
+                              children: [
+                                Align(
+                                  alignment: Alignment(-1.0 + 2.0 * animValue, 0.0),
+                                  child: Container(
+                                    width: pillWidth,
+                                    height: double.infinity,
+                                    decoration: BoxDecoration(
+                                      color: accentColor.withValues(alpha: isDark ? 0.24 : 0.15),
+                                      borderRadius: BorderRadius.circular(17),
                                     ),
-                                  ]
-                                : null,
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.folder_special_rounded,
-                            size: 19,
-                            color: _isPortfolioFilterMode
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Tooltip(
+                                        message: isThai ? 'โหมดหมวดหมู่สินทรัพย์' : 'Categories Mode',
+                                        child: InkWell(
+                                          key: const Key('portfolio_mode_category_btn'),
+                                          borderRadius: BorderRadius.circular(17),
+                                          onTap: () {
+                                            if (_isPortfolioFilterMode) {
+                                              setState(() {
+                                                _isPortfolioFilterMode = false;
+                                                _selectedCategoryFilter = 'all';
+                                                _selectedPortfolioFilter = null;
+                                              });
+                                            }
+                                          },
+                                          child: Container(
+                                            alignment: Alignment.center,
+                                            child: Icon(
+                                              Icons.category_outlined,
+                                              size: 19,
+                                              color: Color.lerp(secondary, accentColor, 1.0 - animValue),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Tooltip(
+                                        message: isThai ? 'โหมดพอร์ตการลงทุน' : 'Portfolios Mode',
+                                        child: InkWell(
+                                          key: const Key('portfolio_mode_portfolio_btn'),
+                                          borderRadius: BorderRadius.circular(17),
+                                          onTap: () {
+                                            if (!_isPortfolioFilterMode) {
+                                              setState(() {
+                                                _isPortfolioFilterMode = true;
+                                                _selectedCategoryFilter = 'all';
+                                                _selectedPortfolioFilter = null;
+                                              });
+                                            }
+                                          },
+                                          child: Container(
+                                            alignment: Alignment.center,
+                                            child: Icon(
+                                              Icons.folder_special_rounded,
+                                              size: 19,
+                                              color: Color.lerp(secondary, accentColor, animValue),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          },
+                        );
+                      },
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
               const SizedBox(width: 10),
               // Button 2: Sort
@@ -1674,6 +1683,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                     PopupMenuButton<String>(
                                       tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
                                       padding: EdgeInsets.zero,
+                                      popUpAnimationStyle: const AnimationStyle(
+                                        curve: Curves.easeOutCubic,
+                                        reverseCurve: Curves.easeInCubic,
+                                        duration: Duration(milliseconds: 200),
+                                        reverseDuration: Duration(milliseconds: 150),
+                                      ),
                                       child: SizedBox(
                                         width: 22,
                                         height: 20,
@@ -1964,6 +1979,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                   PopupMenuButton<String>(
                                     tooltip: l10n?.portfolioRowMoreTooltip ?? (isThai ? 'ตัวเลือกสินทรัพย์' : 'Asset options'),
                                     padding: EdgeInsets.zero,
+                                    popUpAnimationStyle: const AnimationStyle(
+                                      curve: Curves.easeOutCubic,
+                                      reverseCurve: Curves.easeInCubic,
+                                      duration: Duration(milliseconds: 200),
+                                      reverseDuration: Duration(milliseconds: 150),
+                                    ),
                                     child: SizedBox(
                                       width: 22,
                                       height: 20,

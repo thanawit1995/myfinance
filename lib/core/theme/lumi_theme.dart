@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'app_theme_colors.dart';
 
@@ -179,6 +180,25 @@ class LumiTheme {
         labelStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700),
         unselectedLabelStyle: const TextStyle(fontFamily: fontFamily),
       ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: lightSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        menuPadding: const EdgeInsets.all(6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: lightBorder, width: 0.9),
+        ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       extensions: const [
         AppThemeColors(
           isLumi: true,
@@ -333,6 +353,25 @@ class LumiTheme {
         indicatorSize: TabBarIndicatorSize.tab,
         labelStyle: const TextStyle(fontFamily: fontFamily, fontWeight: FontWeight.w700),
         unselectedLabelStyle: const TextStyle(fontFamily: fontFamily),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: darkSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        menuPadding: const EdgeInsets.all(6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: darkBorder, width: 0.9),
+        ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
       extensions: const [
         AppThemeColors(

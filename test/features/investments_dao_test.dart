@@ -1122,6 +1122,122 @@ void main() {
       final unassignedBdms = await db.investmentsDao.getAssetById(bdmsId);
       expect(unassignedBdms!.portfolioId, isNull);
     });
+
+    test('repairOrphanedBuyLotsFromTransactions restores soft-deleted BDMS lot and reconstructs missing BDMS lot from active buy transaction', () async {
+      final now = DateTime(2026, 12, 10, 9, 0);
+      const bdmsId = 'asset-bdms-repair';
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: bdmsId,
+          symbol: 'BDMS',
+          name: 'Bangkok Dusit Medical Services',
+          assetType: 'thai_stock',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      // Buy 1: Recorded normally, then its lot gets accidentally soft-deleted while transaction stays active
+      final lotId1 = await db.investmentsDao.recordBuyTrade(
+        assetId: bdmsId,
+        accountId: defaultAccountId,
+        tradeDate: now,
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 2550,
+        pricePerUnitOriginal: Decimal.parse('25.50'),
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await (db.update(db.investmentLots)..where((l) => l.id.equals(lotId1))).write(
+        InvestmentLotsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+
+      // Buy 2: Active investment_buy transaction exists in ledger, but lot row is completely missing
+      await db.into(db.transactions).insert(
+        TransactionsCompanion.insert(
+          id: 'tx-bdms-orphan-2',
+          transactionType: 'expense',
+          assetId: const Value(bdmsId),
+          amountOriginalSatang: 500000,
+          currencyCode: 'THB',
+          fxRate: const Value('1.000000'),
+          amountThbSatang: 500000,
+          feeThbSatang: const Value(500),
+          sourceAccountId: Value(defaultAccountId),
+          transactionDate: now.add(const Duration(days: 1)),
+          note: const Value('ซื้อ BDMS 200 หน่วย @ 25 THB'),
+          tag: const Value('investment_buy:$bdmsId'),
+          createdAt: now.add(const Duration(days: 1)),
+          updatedAt: now.add(const Duration(days: 1)),
+        ),
+      );
+
+      // Before repair: 0 lots visible in portfolio summary
+      var summary = await db.investmentsDao.getPortfolioSummary();
+      expect(summary.holdings.where((h) => h.asset.id == bdmsId), isEmpty);
+
+      // Run self-healing repair
+      final repaired = await db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+      expect(repaired, 2);
+
+      summary = await db.investmentsDao.getPortfolioSummary();
+      final bdmsHolding = summary.holdings.firstWhere((h) => h.asset.id == bdmsId);
+      expect(bdmsHolding.totalQuantity, Decimal.parse('300'));
+      // Buy 1: 100 * 25.50 = 2550 THB (255000 satang) + Buy 2: 200 * 25 + 5 fee = 5005 THB (500500 satang)
+      expect(bdmsHolding.totalCostThbSatang, 255000 + 500500);
+    });
+
+    test('restoreTransaction automatically restores linked investment_lots and recalculates FIFO', () async {
+      final now = DateTime(2026, 12, 11, 10, 0);
+      const bdmsId = 'asset-bdms-restore';
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: bdmsId,
+          symbol: 'BDMS',
+          name: 'Bangkok Dusit Medical Services',
+          assetType: 'thai_stock',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final lotId = await db.investmentsDao.recordBuyTrade(
+        assetId: bdmsId,
+        accountId: defaultAccountId,
+        tradeDate: now,
+        quantity: Decimal.parse('50'),
+        priceOriginalSatang: 2400,
+        pricePerUnitOriginal: Decimal.parse('24.00'),
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+
+      final lot = await (db.select(db.investmentLots)..where((l) => l.id.equals(lotId))).getSingle();
+      final txId = lot.buyTransactionId;
+
+      // Soft-delete the buy transaction (simulates deleting from Transactions list -> moves to trash)
+      await db.transactionsDao.softDeleteTransaction(txId);
+      var summary = await db.investmentsDao.getPortfolioSummary();
+      expect(summary.holdings.where((h) => h.asset.id == bdmsId), isEmpty);
+
+      // Restore the buy transaction from Trash Bin
+      final restored = await db.transactionsDao.restoreTransaction(txId);
+      expect(restored, isTrue);
+
+      summary = await db.investmentsDao.getPortfolioSummary();
+      final holding = summary.holdings.firstWhere((h) => h.asset.id == bdmsId);
+      expect(holding.totalQuantity, Decimal.parse('50'));
+      expect(holding.totalCostThbSatang, 120000);
+    });
   });
 }
 

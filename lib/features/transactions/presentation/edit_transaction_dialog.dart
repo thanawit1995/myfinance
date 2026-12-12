@@ -13,6 +13,7 @@ import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class EditTransactionDialog extends ConsumerStatefulWidget {
   final Transaction transaction;
@@ -1185,7 +1186,7 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
               ),
               const SizedBox(height: 10),
 
-              DropdownButtonFormField<String>(
+              AppDropdownFormField<String>(
                 isExpanded: true,
                 dropdownColor: surface,
                 style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13, color: primaryText),

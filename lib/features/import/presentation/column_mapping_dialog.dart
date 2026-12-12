@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/vault_theme.dart';
 import '../domain/csv_import_models.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class ColumnMappingDialog extends StatefulWidget {
   final List<String> headers;
@@ -162,7 +163,7 @@ class _ColumnMappingDialogState extends State<ColumnMappingDialog> {
     required bool required,
     required ValueChanged<int?> onChanged,
   }) {
-    return DropdownButtonFormField<int?>(
+    return AppDropdownFormField<int?>(
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),

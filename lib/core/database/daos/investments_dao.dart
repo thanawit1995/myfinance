@@ -436,89 +436,93 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     final amountOriginalSatang = (quantity * unitPriceOriginal * Decimal.fromInt(100)).round().toBigInt().toInt();
     final amountThbSatang = (Decimal.fromInt(amountOriginalSatang) * fxRate).round().toBigInt().toInt();
 
-    // 1. Record FX Rate if not THB
-    if (currencyCode != 'THB' && fxRate != Decimal.one) {
-      await into(fxRates).insert(
-        FxRatesCompanion.insert(
-          id: _uuid.v4(),
-          baseCurrency: currencyCode,
-          targetCurrency: 'THB',
-          rate: fxRate.toString(),
-          effectiveDate: tradeDate,
-          note: Value('Auto-recorded from BUY $symbol trade'),
+    // 1-4. Insert FX Rate, Transaction, Investment Lot, and Audit Log atomically
+    await transaction(() async {
+      // 1. Record FX Rate if not THB
+      if (currencyCode != 'THB' && fxRate != Decimal.one) {
+        await into(fxRates).insert(
+          FxRatesCompanion.insert(
+            id: _uuid.v4(),
+            baseCurrency: currencyCode,
+            targetCurrency: 'THB',
+            rate: fxRate.toString(),
+            effectiveDate: tradeDate,
+            note: Value('Auto-recorded from BUY $symbol trade'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+      }
+
+      // 2. Record Transaction in ledger (expense from sourceAccountId)
+      final investmentCategory = await attachedDatabase.categoriesDao.getOrCreateInvestmentExpenseCategory();
+
+      await into(transactions).insert(
+        TransactionsCompanion.insert(
+          id: txId,
+          importBatchId: Value(importBatchId),
+          transactionType: 'expense',
+          categoryId: Value(investmentCategory.id),
+          assetId: Value(assetId),
+          amountOriginalSatang: amountOriginalSatang,
+          currencyCode: currencyCode,
+          fxRate: Value(fxRate.toString()),
+          amountThbSatang: amountThbSatang,
+          feeThbSatang: Value(feeThbSatang),
+          sourceAccountId: Value(accountId),
+          transactionDate: tradeDate,
+          note: Value(note ?? 'ซื้อ $symbol $quantity หน่วย @ $unitPriceOriginal $currencyCode'),
+          tag: Value('investment_buy:$assetId'),
           createdAt: now,
           updatedAt: now,
         ),
-        mode: InsertMode.insertOrIgnore,
       );
-    }
 
-    // 2. Record Transaction in ledger (expense from sourceAccountId)
-    final investmentCategory = await attachedDatabase.categoriesDao.getOrCreateInvestmentExpenseCategory();
+      // 3. Record Investment Lot
+      await into(investmentLots).insert(
+        InvestmentLotsCompanion.insert(
+          id: lotId,
+          assetId: assetId,
+          buyTransactionId: txId,
+          buyDate: tradeDate,
+          quantity: quantity.toString(),
+          remainingQuantity: quantity.toString(),
+          costPerUnitOriginalSatang: effectivePriceOriginalSatang,
+          fxRate: fxRate.toString(),
+          costPerUnitThbSatang: costPerUnitThbSatang,
+          pricePerUnitOriginal: Value(unitPriceOriginal.toString()),
+          pricePerUnitThb: Value(unitPriceThb.toString()),
+          feeThbSatang: feeThbSatang,
+          totalCostThbSatang: Value(totalCostThbSatang),
+          remainingCostThbSatang: Value(totalCostThbSatang),
+          status: 'open',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
 
-    await into(transactions).insert(
-      TransactionsCompanion.insert(
-        id: txId,
-        importBatchId: Value(importBatchId),
-        transactionType: 'expense',
-        categoryId: Value(investmentCategory.id),
-        amountOriginalSatang: amountOriginalSatang,
-        currencyCode: currencyCode,
-        fxRate: Value(fxRate.toString()),
-        amountThbSatang: amountThbSatang,
-        feeThbSatang: Value(feeThbSatang),
-        sourceAccountId: Value(accountId),
-        transactionDate: tradeDate,
-        note: Value(note ?? 'ซื้อ $symbol $quantity หน่วย @ $unitPriceOriginal $currencyCode'),
-        tag: Value('investment_buy:$assetId'),
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
-
-    // 3. Record Investment Lot
-    await into(investmentLots).insert(
-      InvestmentLotsCompanion.insert(
-        id: lotId,
-        assetId: assetId,
-        buyTransactionId: txId,
-        buyDate: tradeDate,
-        quantity: quantity.toString(),
-        remainingQuantity: quantity.toString(),
-        costPerUnitOriginalSatang: effectivePriceOriginalSatang,
-        fxRate: fxRate.toString(),
-        costPerUnitThbSatang: costPerUnitThbSatang,
-        pricePerUnitOriginal: Value(unitPriceOriginal.toString()),
-        pricePerUnitThb: Value(unitPriceThb.toString()),
-        feeThbSatang: feeThbSatang,
-        totalCostThbSatang: Value(totalCostThbSatang),
-        remainingCostThbSatang: Value(totalCostThbSatang),
-        status: 'open',
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
-
-    // 4. Audit Log
-    await into(auditLogs).insert(
-      AuditLogsCompanion.insert(
-        id: _uuid.v4(),
-        entityTable: 'investment_lots',
-        entityId: lotId,
-        action: 'CREATE_BUY_LOT',
-        afterDataJson: Value(jsonEncode({
-          'lotId': lotId,
-          'assetId': assetId,
-          'quantity': quantity.toString(),
-          'priceOriginal': priceOriginalSatang,
-          'fxRate': fxRate.toString(),
-          'totalCostThb': totalCostThbSatang,
-        })),
-        changeTimestamp: now,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+      // 4. Audit Log
+      await into(auditLogs).insert(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          entityTable: 'investment_lots',
+          entityId: lotId,
+          action: 'CREATE_BUY_LOT',
+          afterDataJson: Value(jsonEncode({
+            'lotId': lotId,
+            'assetId': assetId,
+            'quantity': quantity.toString(),
+            'priceOriginal': priceOriginalSatang,
+            'fxRate': fxRate.toString(),
+            'totalCostThb': totalCostThbSatang,
+          })),
+          changeTimestamp: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
 
     return lotId;
   }
@@ -922,6 +926,210 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         ),
       );
     }
+  }
+
+  /// Restores linked investment records when a soft-deleted investment transaction
+  /// is restored from the trash bin, then recalculates FIFO for the asset.
+  Future<void> handleInvestmentTransactionRestored(String transactionId, String? tag) async {
+    if (tag == null) return;
+    final now = DateTime.now();
+    if (tag.startsWith('investment_buy:')) {
+      final assetId = tag.substring('investment_buy:'.length);
+      await (update(investmentLots)..where((l) => l.buyTransactionId.equals(transactionId))).write(
+        InvestmentLotsCompanion(
+          deletedAt: const Value(null),
+          updatedAt: Value(now),
+        ),
+      );
+      await recalculateFifoForAsset(assetId);
+    } else if (tag.startsWith('investment_sell:')) {
+      final assetId = tag.substring('investment_sell:'.length);
+      await (update(investmentSales)..where((s) => s.sellTransactionId.equals(transactionId))).write(
+        InvestmentSalesCompanion(
+          deletedAt: const Value(null),
+          updatedAt: Value(now),
+        ),
+      );
+      await recalculateFifoForAsset(assetId);
+    } else if (tag.startsWith('investment_income:')) {
+      await (update(investmentIncomes)..where((i) => i.transactionId.equals(transactionId))).write(
+        InvestmentIncomesCompanion(
+          deletedAt: const Value(null),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+  }
+
+  /// Repairs or reconstructs missing [InvestmentLots] when active `investment_buy:`
+  /// transactions exist without a matching active lot (e.g. after partial sync or
+  /// interrupted restore), using exact [Decimal] and integer satang math.
+  Future<int> repairOrphanedBuyLotsFromTransactions() async {
+    final now = DateTime.now();
+    final affectedAssetIds = <String>{};
+    int repairedCount = 0;
+
+    final activeBuyTxs = await (select(transactions)
+          ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
+        .get();
+    if (activeBuyTxs.isEmpty) return 0;
+
+    final activeBuyTxMap = {for (final tx in activeBuyTxs) tx.id: tx};
+    final allLots = await select(investmentLots).get();
+    final lotsByBuyTxId = {for (final l in allLots) l.buyTransactionId: l};
+    final existingLotIds = {for (final l in allLots) l.id};
+
+    // Case A: Soft-deleted lot whose buy transaction is still active
+    for (final lot in allLots) {
+      if (lot.deletedAt != null && activeBuyTxMap.containsKey(lot.buyTransactionId)) {
+        await (update(investmentLots)..where((l) => l.id.equals(lot.id))).write(
+          InvestmentLotsCompanion(
+            deletedAt: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+        affectedAssetIds.add(lot.assetId);
+        repairedCount++;
+      }
+    }
+
+    // Load active assets and CREATE_BUY_LOT audit logs once for Case B
+    final activeAssets = await (select(assets)..where((a) => a.deletedAt.isNull())).get();
+    final activeAssetMap = {for (final a in activeAssets) a.id: a};
+
+    final createBuyAudits = await (select(auditLogs)
+          ..where((a) => a.entityTable.equals('investment_lots') & a.action.equals('CREATE_BUY_LOT')))
+        .get();
+
+    final noteQtyPriceRegex = RegExp(
+      r'ซื้อ\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s+หน่วย\s*@\s*([0-9]+(?:\.[0-9]+)?)',
+    );
+
+    // Case B: Active investment_buy:<assetId> transaction with no investment_lots row
+    for (final tx in activeBuyTxs) {
+      if (lotsByBuyTxId.containsKey(tx.id)) continue;
+
+      final tagAssetId = tx.tag!.substring('investment_buy:'.length).trim();
+      final assetId = tagAssetId.isNotEmpty ? tagAssetId : (tx.assetId ?? '');
+      if (assetId.isEmpty || !activeAssetMap.containsKey(assetId)) continue;
+
+      Decimal? recoveredQty;
+      Decimal? recoveredUnitPriceOriginal;
+      Decimal recoveredFx = Decimal.tryParse(tx.fxRate) ?? Decimal.one;
+      final int recoveredFeeSatang = tx.feeThbSatang;
+      String? auditLotId;
+
+      // 1. Check CREATE_BUY_LOT audit logs for exact quantity/price/fx
+      final expectedTotalCost = tx.amountThbSatang + tx.feeThbSatang;
+      int bestTimeDiffMs = 5 * 60 * 1000;
+      for (final log in createBuyAudits) {
+        if (log.afterDataJson == null) continue;
+        try {
+          final data = jsonDecode(log.afterDataJson!) as Map<String, dynamic>;
+          if (data['assetId'] != assetId) continue;
+          final candidateLotId = data['lotId'] as String?;
+          if (candidateLotId != null && existingLotIds.contains(candidateLotId)) continue;
+
+          final totalCostMatch = (data['totalCostThb'] as num?)?.toInt() == expectedTotalCost;
+          final diffMs = tx.createdAt.difference(log.changeTimestamp).inMilliseconds.abs();
+          if (totalCostMatch && diffMs <= bestTimeDiffMs) {
+            bestTimeDiffMs = diffMs;
+            recoveredQty = Decimal.tryParse('${data['quantity']}');
+            final priceOrigSatang = (data['priceOriginal'] as num?)?.toInt();
+            if (priceOrigSatang != null && priceOrigSatang > 0) {
+              recoveredUnitPriceOriginal = Decimal.fromInt(priceOrigSatang) * Decimal.parse('0.01');
+            }
+            recoveredFx = Decimal.tryParse('${data['fxRate'] ?? tx.fxRate}') ?? recoveredFx;
+            auditLotId = candidateLotId;
+          }
+        } catch (_) {}
+      }
+
+      // 2. Fallback: parse standard buy note ("ซื้อ SYM QTY หน่วย @ PRICE CUR")
+      if (recoveredQty == null && tx.note != null) {
+        final match = noteQtyPriceRegex.firstMatch(tx.note!);
+        if (match != null) {
+          recoveredQty = Decimal.tryParse(match.group(1)!);
+          recoveredUnitPriceOriginal = Decimal.tryParse(match.group(2)!);
+        }
+      }
+
+      if (recoveredQty == null || recoveredQty <= Decimal.zero) continue;
+
+      if (recoveredUnitPriceOriginal == null || recoveredUnitPriceOriginal <= Decimal.zero) {
+        if (tx.amountOriginalSatang > 0) {
+          final totalOrig = Decimal.fromInt(tx.amountOriginalSatang) * Decimal.parse('0.01');
+          recoveredUnitPriceOriginal = (totalOrig / recoveredQty).toDecimal(scaleOnInfinitePrecision: 8);
+        }
+      }
+
+      if (recoveredUnitPriceOriginal == null || recoveredUnitPriceOriginal <= Decimal.zero) continue;
+
+      final effectivePriceOriginalSatang =
+          (recoveredUnitPriceOriginal * Decimal.fromInt(100)).round().toBigInt().toInt();
+      final unitPriceThb = recoveredUnitPriceOriginal * recoveredFx;
+      final costPerUnitThbSatang = (unitPriceThb * Decimal.fromInt(100)).round().toBigInt().toInt();
+      final totalCostThbSatang = FifoEngine.calculateBuyTotalCostThbSatang(
+        quantity: recoveredQty,
+        costPerUnitOriginalSatang: effectivePriceOriginalSatang,
+        pricePerUnitOriginal: recoveredUnitPriceOriginal,
+        fxRate: recoveredFx,
+        feeThbSatang: recoveredFeeSatang,
+      );
+
+      final newLotId = (auditLotId != null && !existingLotIds.contains(auditLotId)) ? auditLotId : _uuid.v4();
+      existingLotIds.add(newLotId);
+
+      await into(investmentLots).insert(
+        InvestmentLotsCompanion.insert(
+          id: newLotId,
+          assetId: assetId,
+          buyTransactionId: tx.id,
+          buyDate: tx.transactionDate,
+          quantity: recoveredQty.toString(),
+          remainingQuantity: recoveredQty.toString(),
+          costPerUnitOriginalSatang: effectivePriceOriginalSatang,
+          fxRate: recoveredFx.toString(),
+          costPerUnitThbSatang: costPerUnitThbSatang,
+          pricePerUnitOriginal: Value(recoveredUnitPriceOriginal.toString()),
+          pricePerUnitThb: Value(unitPriceThb.toString()),
+          feeThbSatang: recoveredFeeSatang,
+          totalCostThbSatang: Value(totalCostThbSatang),
+          remainingCostThbSatang: Value(totalCostThbSatang),
+          status: 'open',
+          createdAt: tx.createdAt,
+          updatedAt: now,
+        ),
+      );
+
+      await into(auditLogs).insert(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          entityTable: 'investment_lots',
+          entityId: newLotId,
+          action: 'REPAIR_BUY_LOT',
+          afterDataJson: Value(jsonEncode({
+            'lotId': newLotId,
+            'assetId': assetId,
+            'buyTransactionId': tx.id,
+            'quantity': recoveredQty.toString(),
+            'totalCostThb': totalCostThbSatang,
+          })),
+          changeTimestamp: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      affectedAssetIds.add(assetId);
+      repairedCount++;
+    }
+
+    for (final assetId in affectedAssetIds) {
+      await recalculateFifoForAsset(assetId);
+    }
+
+    return repairedCount;
   }
 
   // -------------------------------------------------------------

@@ -811,6 +811,12 @@ class _RulesListTabState extends ConsumerState<_RulesListTab> {
                           PopupMenuButton<String>(
                             padding: EdgeInsets.zero,
                             tooltip: l10n.recurringOptions,
+                            popUpAnimationStyle: const AnimationStyle(
+                              curve: Curves.easeOutCubic,
+                              reverseCurve: Curves.easeInCubic,
+                              duration: Duration(milliseconds: 200),
+                              reverseDuration: Duration(milliseconds: 150),
+                            ),
                             child: SizedBox(
                               width: 22,
                               height: 20,

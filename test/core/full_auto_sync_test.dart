@@ -4,7 +4,6 @@ import 'package:myfinance/core/database/app_database.dart';
 import 'package:myfinance/core/database/connection/connection.dart';
 import 'package:myfinance/core/sync/cloud_vault_snapshot_helper.dart';
 import 'package:myfinance/core/sync/sync_service.dart';
-import 'package:myfinance/features/home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -96,30 +95,6 @@ void main() {
         ),
         isTrue,
       );
-    });
-
-    test('CustomMascotNotifier & CustomCardBgNotifier resetToDefault stamp prefUserPrefsUpdatedAt', () async {
-      SharedPreferences.setMockInitialValues({
-        'custom_lumi_mascot_base64': 'abc',
-        'custom_lumi_card_bg_base64': 'def',
-      });
-
-      final mascotNotifier = CustomMascotNotifier();
-      await mascotNotifier.resetToDefault();
-      var prefs = await SharedPreferences.getInstance();
-      final firstStamp = prefs.getString(SyncService.prefUserPrefsUpdatedAt);
-      expect(firstStamp, isNotNull);
-      expect(DateTime.tryParse(firstStamp!), isNotNull);
-      expect(prefs.getString('custom_lumi_mascot_base64'), isNull);
-
-      await prefs.remove(SyncService.prefUserPrefsUpdatedAt);
-      final bgNotifier = CustomCardBgNotifier();
-      await bgNotifier.resetToDefault();
-      prefs = await SharedPreferences.getInstance();
-      final secondStamp = prefs.getString(SyncService.prefUserPrefsUpdatedAt);
-      expect(secondStamp, isNotNull);
-      expect(DateTime.tryParse(secondStamp!), isNotNull);
-      expect(prefs.getString('custom_lumi_card_bg_base64'), isNull);
     });
 
     test('forcePushResetTables wipes transactions safely and does not pre-wipe recurring_rules before upsert', () {
@@ -325,12 +300,10 @@ void main() {
     });
 
     test(
-      'Master Snapshot selective restore recovers missing investment_lots, investment_sales, asset_prices, and media without overwriting existing tables',
+      'Master Snapshot selective restore recovers missing investment_lots, investment_sales, and asset_prices without overwriting existing tables',
       () async {
         final now = DateTime(2026, 12, 4, 19, 0);
-        SharedPreferences.setMockInitialValues({
-          'custom_lumi_mascot_base64': 'bW9jay1tYXNjb3Q=',
-        });
+        SharedPreferences.setMockInitialValues({});
 
         final sourceDb = AppDatabase.forTesting(inMemoryConnection());
 
@@ -501,10 +474,9 @@ void main() {
           pack.base64Payload,
           targetDb,
           {'investment_lots', 'investment_sales', 'asset_prices'},
-          restoreMedia: true,
         );
 
-        expect(restoredCount, 4); // 1 lot + 1 sale + 1 price + 1 media
+        expect(restoredCount, 3); // 1 lot + 1 sale + 1 price
         final targetLots = await targetDb.select(targetDb.investmentLots).get();
         expect(targetLots.length, 1);
         expect(targetLots.first.assetId, 'asset-bdms');
@@ -522,10 +494,6 @@ void main() {
         // Existing accounts pulled directly from Supabase should stay untouched
         final targetAcc = await (targetDb.select(targetDb.accounts)..where((a) => a.id.equals('acc-port-1'))).getSingle();
         expect(targetAcc.name, 'Dime! Save (Cloud Latest)');
-
-        // Media preference restored
-        final prefs = await SharedPreferences.getInstance();
-        expect(prefs.getString('custom_lumi_mascot_base64'), 'bW9jay1tYXNjb3Q=');
       },
     );
 

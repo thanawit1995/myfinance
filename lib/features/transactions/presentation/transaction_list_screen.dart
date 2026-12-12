@@ -12,6 +12,7 @@ import '../../../../core/widgets/category_name_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../investments/presentation/portfolio_screen.dart';
 import 'edit_transaction_dialog.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class TransactionListScreen extends ConsumerStatefulWidget {
   final String? initialTransactionType; // 'income', 'expense', 'transfer'
@@ -1040,7 +1041,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                 // Select Account
                 Text(isThai ? 'บัญชีที่เงินเข้า *' : 'Target Account *', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 6),
-                DropdownButtonFormField<String>(
+                AppDropdownFormField<String>(
                   initialValue: selectedAccountId,
                   decoration: InputDecoration(
                     isDense: true,
@@ -1459,7 +1460,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                       ),
                     )
                   else
-                    DropdownButtonFormField<String>(
+                    AppDropdownFormField<String>(
                       decoration: InputDecoration(
                         labelText: isThai
                             ? (activeType == 'expense'
@@ -1484,7 +1485,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                   const SizedBox(height: 12),
 
                   // 3. Account dropdown
-                  DropdownButtonFormField<String>(
+                  AppDropdownFormField<String>(
                     decoration: InputDecoration(
                       labelText: isThai ? '3. กรองตามบัญชี' : '3. Filter by Account',
                       border: const OutlineInputBorder(),

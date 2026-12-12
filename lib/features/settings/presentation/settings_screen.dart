@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../home/presentation/widgets/lumi/lumi_mascot_avatar.dart';
 import '../../../../core/security/auth_provider.dart';
 import '../../../../core/sync/auth_service.dart' show currentUserProvider;
 import '../../../../core/sync/sync_service.dart' show syncServiceProvider, SyncStatus, SyncState;
@@ -21,6 +19,7 @@ import '../../reports/presentation/reports_screen.dart';
 import '../../backup/presentation/backup_restore_screen.dart';
 import '../../import/presentation/import_wizard_screen.dart';
 import 'trash_bin_screen.dart';
+import '../../../core/widgets/app_dropdown.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   final Locale currentLocale;
@@ -89,7 +88,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDark = VaultTheme.isDark(context);
 
     final lumiRose = _adaptiveColor(context, const Color(0xFFD9387A), const Color(0xFFFF7EB3));
-    final lumiRoseBorder = _adaptiveColor(context, const Color(0xFFFFC2DA), const Color(0xFF5A3754));
     final warningColor = _adaptiveColor(context, const Color(0xFFC77700), const Color(0xFFFFB74D));
     final blueBadge = _adaptiveColor(context, const Color(0xFF1E6BB8), const Color(0xFF64B5F6));
     final purpleBadge = _adaptiveColor(context, const Color(0xFF7B3FA0), const Color(0xFFCE93D8));
@@ -188,328 +186,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                 ]),
-
-                // 1.5 Custom Mascot & Background Settings (แสดงเมื่อเปิดธีม Lumi เท่านั้น)
-                if (widget.currentThemeStyle == AppThemeStyle.lumi) ...[
-                  const SizedBox(height: 18),
-                  _buildSectionHeader(isThai ? 'ปรับแต่งธีม LUMI (รูปภาพ)' : 'Lumi Theme Customization'),
-                  _buildSectionCard([
-                    // 1.5.1 รูปมาสคอตใหญ่
-                    Consumer(
-                      builder: (ctx, ref, _) {
-                        final customData = ref.watch(customMascotProvider);
-                        final hasCustom = customData != null && customData.isNotEmpty;
-                        final defaultMascot = isDark
-                            ? 'assets/images/lumi_mascot_smile_dark.png'
-                            : 'assets/images/lumi_mascot_smile.png';
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 60,
-                                height: 66,
-                                decoration: BoxDecoration(
-                                  color: VaultTheme.surfaceSubtle(ctx),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: lumiRoseBorder,
-                                    width: 1.2,
-                                  ),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: hasCustom
-                                      ? Image.memory(
-                                          base64Decode(customData.contains(',')
-                                              ? customData.split(',').last
-                                              : customData),
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) =>
-                                              Image.asset(defaultMascot, fit: BoxFit.contain),
-                                        )
-                                      : Image.asset(defaultMascot, fit: BoxFit.contain),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isThai ? 'รูปมาสคอตใหญ่ (งบประมาณ)' : 'Budget Hero Mascot',
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: VaultTheme.primaryText(ctx),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      hasCustom
-                                          ? (isThai ? 'ใช้รูปที่ผู้ใช้อัปโหลดเอง' : 'Using custom image')
-                                          : (isThai
-                                              ? 'รูปน้อง Lumi & น้องแมว (เปลี่ยนตามสถานะงบประมาณ)'
-                                              : 'Lumi & Cat (Dynamic emotion by budget status)'),
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontSize: 12,
-                                        color: VaultTheme.secondaryText(ctx),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                            visualDensity: VisualDensity.compact,
-                                            side: BorderSide(color: lumiRose),
-                                            foregroundColor: lumiRose,
-                                          ),
-                                          icon: Icon(Icons.upload_rounded, size: 16, color: lumiRose),
-                                          label: Text(
-                                            isThai ? 'อัปโหลดรูป' : 'Upload',
-                                            style: TextStyle(
-                                              fontFamily: VaultTheme.fontFamily,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: lumiRose,
-                                            ),
-                                          ),
-                                          onPressed: () async {
-                                            final ok = await ref
-                                                .read(customMascotProvider.notifier)
-                                                .pickAndSaveMascot(context);
-                                            if (ok) {
-                                              ref
-                                                  .read(syncServiceProvider.notifier)
-                                                  .pushUserPreferencesSilently();
-                                            }
-                                            if (ok && context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(isThai
-                                                      ? 'เปลี่ยนรูปมาสคอต Lumi สำเร็จ ✨'
-                                                      : 'Lumi mascot updated ✨'),
-                                                ),
-                                              );
-                                            }
-                                          },
-                                        ),
-                                        if (hasCustom)
-                                          TextButton.icon(
-                                            style: TextButton.styleFrom(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                              visualDensity: VisualDensity.compact,
-                                              foregroundColor: warningColor,
-                                            ),
-                                            icon: Icon(Icons.restore_rounded, size: 16, color: warningColor),
-                                            label: Text(
-                                              isThai ? 'รีเซ็ต' : 'Reset',
-                                              style: TextStyle(
-                                                fontFamily: VaultTheme.fontFamily,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: warningColor,
-                                              ),
-                                            ),
-                                            onPressed: () async {
-                                              await ref
-                                                  .read(customMascotProvider.notifier)
-                                                  .resetToDefault();
-                                              ref
-                                                  .read(syncServiceProvider.notifier)
-                                                  .pushUserPreferencesSilently();
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(isThai
-                                                        ? 'รีเซ็ตเป็นรูปมาสคอตดั้งเดิมแล้ว'
-                                                        : 'Reset to default mascot'),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    _buildDivider(),
-                    // 1.5.2 รูปพื้นหลังการ์ดงบประมาณ (Budget Hero Card Background)
-                    Consumer(
-                      builder: (ctx, ref, _) {
-                        final bgData = ref.watch(customCardBgProvider);
-                        final hasCustomBg = bgData != null && bgData.isNotEmpty;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 60,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: VaultTheme.surfaceSubtle(ctx),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: lumiRoseBorder, width: 1.2),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: hasCustomBg
-                                      ? Image.memory(
-                                          base64Decode(bgData.contains(',')
-                                              ? bgData.split(',').last
-                                              : bgData),
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) => Icon(
-                                            Icons.image,
-                                            color: VaultTheme.mutedText(ctx),
-                                          ),
-                                        )
-                                      : Container(
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: isDark
-                                                  ? const [Color(0xFF342230), Color(0xFF281C26)]
-                                                  : const [Color(0xFFFFF4EE), Color(0xFFFFE4EC)],
-                                            ),
-                                          ),
-                                          child: Center(
-                                            child: Icon(
-                                              Icons.wallpaper_rounded,
-                                              size: 20,
-                                              color: lumiRose,
-                                            ),
-                                          ),
-                                        ),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      isThai ? 'พื้นหลังการ์ดงบประมาณ' : 'Budget Card Background',
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: VaultTheme.primaryText(ctx),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      hasCustomBg
-                                          ? (isThai ? 'ใช้รูปพื้นหลังที่ตั้งค่าเอง' : 'Using custom background')
-                                          : (isThai
-                                              ? 'สี Gradient ดั้งเดิม (ชมพู-ส้มพาสเทล)'
-                                              : 'Default pastel gradient'),
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontSize: 12,
-                                        color: VaultTheme.secondaryText(ctx),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      children: [
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                            visualDensity: VisualDensity.compact,
-                                            side: BorderSide(color: lumiRose),
-                                            foregroundColor: lumiRose,
-                                          ),
-                                          icon: Icon(Icons.upload_rounded, size: 16, color: lumiRose),
-                                          label: Text(
-                                            isThai ? 'อัปโหลดรูป' : 'Upload',
-                                            style: TextStyle(
-                                              fontFamily: VaultTheme.fontFamily,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: lumiRose,
-                                            ),
-                                          ),
-                                          onPressed: () async {
-                                            final ok = await ref
-                                                .read(customCardBgProvider.notifier)
-                                                .pickAndSaveBackground(context);
-                                            if (ok) {
-                                              ref
-                                                  .read(syncServiceProvider.notifier)
-                                                  .pushUserPreferencesSilently();
-                                            }
-                                            if (ok && context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(isThai
-                                                      ? 'เปลี่ยนพื้นหลังการ์ดสำเร็จ ✨'
-                                                      : 'Card background updated ✨'),
-                                                ),
-                                              );
-                                            }
-                                          },
-                                        ),
-                                        if (hasCustomBg)
-                                          TextButton.icon(
-                                            style: TextButton.styleFrom(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                              visualDensity: VisualDensity.compact,
-                                              foregroundColor: warningColor,
-                                            ),
-                                            icon: Icon(Icons.restore_rounded, size: 16, color: warningColor),
-                                            label: Text(
-                                              isThai ? 'รีเซ็ต' : 'Reset',
-                                              style: TextStyle(
-                                                fontFamily: VaultTheme.fontFamily,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                                color: warningColor,
-                                              ),
-                                            ),
-                                            onPressed: () async {
-                                              await ref
-                                                  .read(customCardBgProvider.notifier)
-                                                  .resetToDefault();
-                                              ref
-                                                  .read(syncServiceProvider.notifier)
-                                                  .pushUserPreferencesSilently();
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(isThai
-                                                        ? 'รีเซ็ตเป็นพื้นหลังดั้งเดิมแล้ว'
-                                                        : 'Reset to default background'),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                          ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ]),
-                ],
 
                 const SizedBox(height: 18),
 
@@ -937,20 +613,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: VaultTheme.border(context), width: 0.6),
             ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                isDense: true,
-                dropdownColor: VaultTheme.surface(context),
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: VaultTheme.primaryText(context),
-                ),
-                items: items,
-                onChanged: onChanged,
+            child: AppDropdownButton<T>(
+              value: value,
+              isDense: true,
+              dropdownColor: VaultTheme.surface(context),
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: VaultTheme.primaryText(context),
               ),
+              items: items,
+              onChanged: onChanged,
             ),
           ),
         ],

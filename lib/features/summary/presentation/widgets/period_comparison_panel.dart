@@ -515,9 +515,8 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
       }
     }
     final maxY = maxVal <= 0 ? 1000.0 : maxVal * 1.18;
-    final barWidth = chartRows.length <= 4
-        ? 14.0
-        : (chartRows.length <= 7 ? 10.0 : 6.5);
+    final barWidth = widget.budgetedOnly ? 18.0 : 12.0;
+    final perGroupWidth = widget.budgetedOnly ? 50.0 : 62.0;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
@@ -552,127 +551,135 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 190,
-            child: BarChart(
-              BarChartData(
-                alignment: BarChartAlignment.spaceAround,
-                maxY: maxY,
-                minY: 0,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: math.max(1.0, maxY / 4),
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: border.withValues(alpha: 0.45),
-                    strokeWidth: 0.6,
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                barTouchData: BarTouchData(
-                  enabled: true,
-                  touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) => isDark ? const Color(0xFF2B2430) : const Color(0xFF1F1B24),
-                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                      final r = chartRows[group.x];
-                      final label = widget.budgetedOnly
-                          ? l10n.summaryExpense
-                          : (rodIndex == 0 ? l10n.summaryIncome : l10n.summaryExpense);
-                      final satang = (rod.toY * 100).round();
-                      return BarTooltipItem(
-                        '${r.fullLabel}\n$label: ${SummaryReportEngine.formatWholeBaht(satang)}',
-                        const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+          LayoutBuilder(
+            builder: (context, chartConstraints) {
+              final chartWidth = math.max(
+                chartConstraints.maxWidth,
+                chartRows.length * perGroupWidth + 54.0,
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  width: chartWidth,
+                  height: 210,
+                  child: BarChart(
+                    BarChartData(
+                      alignment: BarChartAlignment.spaceAround,
+                      maxY: maxY,
+                      minY: 0,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: math.max(1.0, maxY / 4),
+                        getDrawingHorizontalLine: (_) => FlLine(
+                          color: border.withValues(alpha: 0.45),
+                          strokeWidth: 0.6,
                         ),
-                      );
-                    },
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      interval: math.max(1.0, maxY / 4),
-                      getTitlesWidget: (val, meta) {
-                        if (val == meta.max) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: Text(
-                            SummaryReportEngine.formatCompactBaht((val * 100).round()).replaceFirst('฿', ''),
-                            textAlign: TextAlign.end,
-                            style: TextStyle(fontSize: 10, color: mutedText),
+                      ),
+                      borderData: FlBorderData(show: false),
+                      barTouchData: BarTouchData(
+                        enabled: true,
+                        touchTooltipData: BarTouchTooltipData(
+                          getTooltipColor: (_) => isDark ? const Color(0xFF2B2430) : const Color(0xFF1F1B24),
+                          getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                            final r = chartRows[group.x];
+                            final label = widget.budgetedOnly
+                                ? l10n.summaryExpense
+                                : (rodIndex == 0 ? l10n.summaryIncome : l10n.summaryExpense);
+                            final satang = (rod.toY * 100).round();
+                            return BarTooltipItem(
+                              '${r.fullLabel}\n$label: ${SummaryReportEngine.formatWholeBaht(satang)}',
+                              const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      titlesData: FlTitlesData(
+                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 44,
+                            interval: math.max(1.0, maxY / 4),
+                            getTitlesWidget: (val, meta) {
+                              if (val == meta.max) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Text(
+                                  SummaryReportEngine.formatCompactBaht((val * 100).round()).replaceFirst('฿', ''),
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(fontSize: 10, color: mutedText),
+                                ),
+                              );
+                            },
                           ),
+                        ),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 28,
+                            getTitlesWidget: (val, _) {
+                              final idx = val.toInt();
+                              if (idx < 0 || idx >= chartRows.length) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  chartRows[idx].shortLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 10,
+                                    fontWeight: chartRows[idx].isCurrent ? FontWeight.w700 : FontWeight.w500,
+                                    color: chartRows[idx].isCurrent ? accent : secondaryText,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      barGroups: List.generate(chartRows.length, (i) {
+                        final r = chartRows[i];
+                        final radius = BorderRadius.vertical(top: Radius.circular(barWidth / 2));
+                        return BarChartGroupData(
+                          x: i,
+                          barsSpace: 4,
+                          barRods: widget.budgetedOnly
+                              ? [
+                                  BarChartRodData(
+                                    toY: r.expenseSatang / 100.0,
+                                    width: barWidth,
+                                    color: accent,
+                                    borderRadius: radius,
+                                  ),
+                                ]
+                              : [
+                                  BarChartRodData(
+                                    toY: r.incomeSatang / 100.0,
+                                    width: barWidth,
+                                    color: positive,
+                                    borderRadius: radius,
+                                  ),
+                                  BarChartRodData(
+                                    toY: r.expenseSatang / 100.0,
+                                    width: barWidth,
+                                    color: negative,
+                                    borderRadius: radius,
+                                  ),
+                                ],
                         );
-                      },
+                      }),
                     ),
                   ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 28,
-                      getTitlesWidget: (val, _) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= chartRows.length) return const SizedBox.shrink();
-                        // Skip alternating labels when many periods to avoid overlap
-                        if (chartRows.length > 8 && idx.isOdd && idx != chartRows.length - 1) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            chartRows[idx].shortLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VaultTheme.fontFamily,
-                              fontSize: 10,
-                              fontWeight: chartRows[idx].isCurrent ? FontWeight.w700 : FontWeight.w500,
-                              color: chartRows[idx].isCurrent ? accent : secondaryText,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
                 ),
-                barGroups: List.generate(chartRows.length, (i) {
-                  final r = chartRows[i];
-                  final radius = BorderRadius.vertical(top: Radius.circular(barWidth / 2));
-                  return BarChartGroupData(
-                    x: i,
-                    barsSpace: 3,
-                    barRods: widget.budgetedOnly
-                        ? [
-                            BarChartRodData(
-                              toY: r.expenseSatang / 100.0,
-                              width: barWidth + 4,
-                              color: accent,
-                              borderRadius: radius,
-                            ),
-                          ]
-                        : [
-                            BarChartRodData(
-                              toY: r.incomeSatang / 100.0,
-                              width: barWidth,
-                              color: positive,
-                              borderRadius: radius,
-                            ),
-                            BarChartRodData(
-                              toY: r.expenseSatang / 100.0,
-                              width: barWidth,
-                              color: negative,
-                              borderRadius: radius,
-                            ),
-                          ],
-                  );
-                }),
-              ),
-            ),
+              );
+            },
           ),
         ],
       ),

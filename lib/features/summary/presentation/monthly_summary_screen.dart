@@ -10,7 +10,7 @@ import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../domain/summary_report_engine.dart';
-import 'widgets/period_comparison_panel.dart';
+import 'period_comparison_screen.dart';
 
 export '../domain/summary_report_engine.dart' show ReportGranularity;
 
@@ -31,13 +31,7 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
   bool _showIncomeCategories = false;
   bool _isCashBasis = false; // เกณฑ์รอบงาน (false) vs เกณฑ์เงินเข้าจริง (true)
 
-  // Period Comparison Modal State (opened from AppBar bar chart button)
-  bool _budgetedOnly = false;
   ComparisonPreset _comparisonPreset = ComparisonPreset.last6;
-  PeriodComparisonTableData? _comparisonData;
-  String? _comparisonLoadedKey;
-  bool _isLoadingComparison = false;
-  VoidCallback? _modalSetState;
 
   static const int _basePageIndex = 1000;
   late final PageController _pageController;
@@ -97,8 +91,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
       }
       _cursorDate = targetDate;
       _initialAnchorDate = targetDate;
-      _comparisonLoadedKey = null;
-      _comparisonData = null;
     });
     if (_pageController.hasClients) {
       _pageController.jumpToPage(_basePageIndex);
@@ -117,8 +109,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
 
   void _invalidateCaches() {
     _reportFutureCache.clear();
-    _comparisonLoadedKey = null;
-    _comparisonData = null;
   }
 
   String _reportCacheKey(DateTime pageDate, int txVersion, bool isThai) {
@@ -152,207 +142,24 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     });
   }
 
-  String _comparisonCacheKey(bool isThai) {
-    final txVersion = ref.read(transactionsVersionProvider);
-    final customPart = _granularity == ReportGranularity.custom
-        ? '${_customRange?.start.millisecondsSinceEpoch}-${_customRange?.end.millisecondsSinceEpoch}'
-        : '';
-    return '${_granularity.name}|${_comparisonPreset.name}|${_cursorDate.year}-${_cursorDate.month}-${_cursorDate.day}|$_isCashBasis|$_budgetedOnly|$customPart|$txVersion|$isThai';
-  }
-
-  Future<void> _loadComparisonData({bool force = false}) async {
-    if (!mounted) return;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final key = _comparisonCacheKey(isThai);
-    if (!force && _comparisonLoadedKey == key && _comparisonData != null) {
-      return;
-    }
-
-    setState(() => _isLoadingComparison = true);
-    _modalSetState?.call();
-    try {
-      Set<String>? allowedCategoryIds;
-      if (_budgetedOnly) {
-        final budgets = await ref.read(budgetsDaoProvider).getActiveBudgets();
-        final expenseCats = await ref.read(categoriesDaoProvider).getActiveCategories('expense');
-        final excludedIds = {
-          for (final c in expenseCats)
-            if (c.excludeFromBudget) c.id,
-        };
-        allowedCategoryIds = {
-          for (final b in budgets)
-            if (b.limitSatang > 0 && !excludedIds.contains(b.categoryId)) b.categoryId,
-        };
-      }
-
-      final result = await SummaryReportEngine.loadComparisonTable(
-        transactionsDao: ref.read(transactionsDaoProvider),
-        granularity: _granularity,
-        preset: _comparisonPreset,
-        anchorDate: _cursorDate,
-        isCashBasis: _isCashBasis,
-        isThai: isThai,
-        customRange: _customRange,
-        allowedExpenseCategoryIds: allowedCategoryIds,
-      );
-      if (!mounted) return;
-      if (_comparisonCacheKey(isThai) == key) {
-        setState(() {
-          _comparisonData = result;
-          _comparisonLoadedKey = key;
-          _isLoadingComparison = false;
-        });
-        _modalSetState?.call();
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoadingComparison = false);
-        _modalSetState?.call();
-      }
-    }
-  }
-
-  Future<void> _openComparisonModal() async {
-    final l10n = AppLocalizations.of(context)!;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final txVersion = ref.read(transactionsVersionProvider);
-    final currentReport =
-        _lastLoadedReportCache[_reportCacheKey(_cursorDate, txVersion, isThai)] ??
-            PeriodReportData.empty(_cursorDate);
-
-    _loadComparisonData(force: _comparisonData == null);
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetCtx) {
-        final maxHeight = MediaQuery.of(sheetCtx).size.height * 0.88;
-        return StatefulBuilder(
-          builder: (modalCtx, setModalState) {
-            _modalSetState = () {
-              if (modalCtx.mounted) {
-                setModalState(() {});
-              }
-            };
-            final isDark = VaultTheme.isDark(modalCtx);
-            final accent = VaultTheme.accent(modalCtx);
-            final surface = VaultTheme.surface(modalCtx);
-            final border = VaultTheme.border(modalCtx);
-            final primaryText = VaultTheme.primaryText(modalCtx);
-
-            return SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: 860, maxHeight: maxHeight),
-                  child: Container(
-                    margin: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: surface,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: border.withValues(alpha: isDark ? 0.7 : 0.85),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 10, 10, 8),
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 4,
-                                margin: const EdgeInsets.only(bottom: 10),
-                                decoration: BoxDecoration(
-                                  color: border,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  Icon(Icons.bar_chart_rounded, color: accent, size: 22),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      l10n.summaryCompareTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: VaultTheme.fontFamily,
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: primaryText,
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(Icons.close_rounded),
-                                    onPressed: () => Navigator.of(sheetCtx).pop(),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        Divider(height: 1, color: border.withValues(alpha: 0.7)),
-                        Flexible(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-                            child: PeriodComparisonPanel(
-                              isExpanded: true,
-                              showHeaderBar: false,
-                              onToggleExpanded: () => Navigator.of(sheetCtx).pop(),
-                              granularity: _granularity,
-                              isThai: isThai,
-                              currentReport: currentReport,
-                              selectedPreset: _comparisonPreset,
-                              onSelectPreset: (preset) {
-                                _onSelectPreset(preset);
-                                setModalState(() {});
-                              },
-                              budgetedOnly: _budgetedOnly,
-                              onToggleBudgetedOnly: (val) {
-                                setState(() {
-                                  _budgetedOnly = val;
-                                  _comparisonLoadedKey = null;
-                                });
-                                setModalState(() {});
-                                _loadComparisonData(force: true);
-                              },
-                              tableData: _comparisonData,
-                              isLoading: _isLoadingComparison,
-                              onSelectPeriod: (date) {
-                                Navigator.of(sheetCtx).pop();
-                                if (_granularity == ReportGranularity.all) {
-                                  _jumpToDate(date, newGranularity: ReportGranularity.yearly);
-                                } else {
-                                  _jumpToDate(date);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+  Future<void> _openComparisonScreen() async {
+    final selectedDate = await Navigator.of(context).push<DateTime>(
+      MaterialPageRoute<DateTime>(
+        builder: (_) => PeriodComparisonScreen(
+          granularity: _granularity,
+          anchorDate: _cursorDate,
+          isCashBasis: _isCashBasis,
+          initialPreset: _comparisonPreset,
+          customRange: _customRange,
+        ),
+      ),
     );
-    _modalSetState = null;
-  }
-
-  void _onSelectPreset(ComparisonPreset preset) {
-    setState(() {
-      _comparisonPreset = preset;
-      _comparisonLoadedKey = null;
-    });
-    _loadComparisonData(force: true);
+    if (!mounted || selectedDate == null) return;
+    if (_granularity == ReportGranularity.all) {
+      _jumpToDate(selectedDate, newGranularity: ReportGranularity.yearly);
+    } else {
+      _jumpToDate(selectedDate);
+    }
   }
 
   void _onChangeGranularity(ReportGranularity next, {DateTimeRange? customRange}) {
@@ -363,8 +170,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
       }
       _initialAnchorDate = _cursorDate;
       _comparisonPreset = SummaryReportEngine.defaultPresetForGranularity(next);
-      _comparisonLoadedKey = null;
-      _comparisonData = null;
     });
     if (_pageController.hasClients) {
       _pageController.jumpToPage(_basePageIndex);
@@ -410,7 +215,7 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
               color: VaultTheme.primaryText(context),
             ),
             tooltip: l10n.summaryToggleComparison,
-            onPressed: _openComparisonModal,
+            onPressed: _openComparisonScreen,
           ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, size: 21),
@@ -448,8 +253,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                   final newDate = _calculateDateForPageIndex(index);
                   setState(() {
                     _cursorDate = newDate;
-                    _comparisonLoadedKey = null;
-                    _comparisonData = null;
                   });
                 },
                 itemBuilder: (context, index) {
@@ -784,8 +587,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                   if (_isCashBasis) {
                     setState(() {
                       _isCashBasis = false;
-                      _comparisonLoadedKey = null;
-                      _comparisonData = null;
                     });
                   }
                 },
@@ -800,8 +601,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                 if (_isCashBasis) {
                   setState(() {
                     _isCashBasis = false;
-                    _comparisonLoadedKey = null;
-                    _comparisonData = null;
                   });
                 }
               },
@@ -817,8 +616,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                   if (!_isCashBasis) {
                     setState(() {
                       _isCashBasis = true;
-                      _comparisonLoadedKey = null;
-                      _comparisonData = null;
                     });
                   }
                 },
@@ -833,8 +630,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                 if (!_isCashBasis) {
                   setState(() {
                     _isCashBasis = true;
-                    _comparisonLoadedKey = null;
-                    _comparisonData = null;
                   });
                 }
               },
@@ -1497,11 +1292,12 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Yield & Realized Gain (2-column hairline strip, no boxes)
+          // Yield & Realized Gain (62/38 split so Dividends + Interest fits without clipping)
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
+                flex: 62,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1531,7 +1327,8 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                       const SizedBox(height: 2),
                       Text(
                         '${l10n.summaryDividendShort} ฿${Money(data.dividendSatang).format(symbol: "")} • ${l10n.summaryInterestShort} ฿${Money(data.interestSatang).format(symbol: "")}',
-                        maxLines: 1,
+                        maxLines: 2,
+                        softWrap: true,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 10,
@@ -1546,10 +1343,11 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
               Container(
                 width: 0.75,
                 height: 38,
-                margin: const EdgeInsets.symmetric(horizontal: 12),
+                margin: const EdgeInsets.symmetric(horizontal: 10),
                 color: border.withValues(alpha: 0.6),
               ),
               Expanded(
+                flex: 38,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

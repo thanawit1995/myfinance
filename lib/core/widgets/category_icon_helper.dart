@@ -192,14 +192,18 @@ class CategoryIconHelper {
           );
           final logoUrl = preset.logoUrl;
           if (logoUrl != null && logoUrl.startsWith('http')) {
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(size * 0.28),
+            return Container(
+              width: size,
+              height: size,
+              padding: EdgeInsets.all(size * 0.06),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(size * 0.28),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: Image.network(
                 logoUrl,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                cacheWidth: (size * 2).round(),
+                fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => badgeFallback,
               ),
             );
@@ -218,14 +222,18 @@ class CategoryIconHelper {
             ? _buildTickerBadge(symbol, size)
             : Icon(Icons.pie_chart_rounded, size: size, color: color);
         if (url.startsWith('http://') || url.startsWith('https://')) {
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(size * 0.28),
+          return Container(
+            width: size,
+            height: size,
+            padding: EdgeInsets.all(size * 0.08),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(size * 0.28),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: Image.network(
               url,
-              width: size,
-              height: size,
               fit: BoxFit.contain,
-              cacheWidth: (size * 2).round(),
               errorBuilder: (_, _, _) => fallback,
             ),
           );

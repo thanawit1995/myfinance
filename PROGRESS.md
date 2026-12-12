@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Asset Form Emoji Chips & Summary Card, Portfolio Custom Icons, Overview Vertical Bar Chart Modal & Budgeted-Only Filter)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Adaptive Bottom Sheet Asset Form, Crisp Stock Logos, Dedicated Comparison Screen + Landscape Toggle & Wider Dividend/Interest Column)
+
+- [x] **Adaptive Asset Form Sheet, Crisp Logo Framing, Dedicated Comparison Screen & Wider Yield Strip (`asset_form_dialog.dart`, `category_icon_helper.dart`, `asset_search_service.dart`, `period_comparison_screen.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`, `asset_search_service_test.dart`, `monthly_summary_screen_test.dart`) (12 ธ.ค. 2026)**:
+  - **หน้าเพิ่ม/แก้ไขสินทรัพย์แบบ Adaptive (`asset_form_dialog.dart`)**:
+    - เปลี่ยนจากหน้าเต็มจอมาใช้ `showAdaptiveFormModal` + `AdaptiveFormModalShell` แบบเดียวกับหน้าสร้างบัญชี (บนมือถือเลื่อนขึ้นมาจากด้านล่างพอดีเนื้อหา ไม่มีพื้นที่โล่ง / บน PC เปิดเป็น Dialog)
+  - **แก้โลโก้หุ้นเบี้ยว & จัดกรอบโลโก้ให้สม่ำเสมอ (`category_icon_helper.dart`, `asset_search_service.dart`)**:
+    - เพิ่มกรอบพื้นหลังสีขาวมุมโค้งมนพร้อมระยะขอบด้านใน (`BoxFit.contain` ไม่ใช้ `cacheWidth` ที่ทำให้ภาพเพี้ยน) สำหรับโลโก้ `bank:` และ `logo:`
+    - แก้ URL โลโก้หุ้นไทยที่ต้นฉบับ Parqet สัดส่วนเบี้ยว (เช่น `BDMS.BK`, `ADVANC.BK`) และหุ้นธนาคารไทยให้ใช้โลโก้ที่คมชัดสมส่วน
+  - **แยกหน้าเปรียบเทียบช่วงเวลา + กราฟแท่งเลื่อนซ้าย-ขวาได้ + ปุ่มดูแนวนอน (`period_comparison_screen.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`)**:
+    - สร้างหน้าแยก `PeriodComparisonScreen` (กดจากปุ่มกราฟแท่งมุมขวาบนและปัดกลับได้) พร้อมปุ่ม **สลับดูแนวนอนเต็มจอ** สำหรับมือถือ และคืนแนวตั้งอัตโนมัติเมื่อออกจากหน้า
+    - ปรับแผนภูมิแท่งแนวตั้ง (`BarChart`) ให้ **เลื่อนแนวนอนได้** และคงความกว้างแท่งที่อ่านง่าย ไม่บีบเบียดกันแม้เปิดดู 12 เดือน
+  - **ขยับช่อง "กำไรขายที่รับรู้" ไปด้านขวา (`monthly_summary_screen.dart`)**:
+    - ปรับสัดส่วนแถบผลผลิตการลงทุนเป็น `62% / 38%` (`flex: 62` / `flex: 38`, `maxLines: 2`) เพื่อเพิ่มพื้นที่ให้ฝั่ง **"ปันผล & ดอกเบี้ย"** แสดงยอดดอกเบี้ยครบถ้วนไม่โดนตัด `...`
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **425/425** tests
 
 - [x] **Asset Form Emoji Chips & Summary Card, Portfolio Custom Icons & Overview Bar Chart Modal (`asset_form_dialog.dart`, `portfolio_icon_helper.dart`, `portfolio_screen.dart`, `summary_report_engine.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`, `portfolio_icon_helper_test.dart`, `summary_comparison_budget_filter_test.dart`, `monthly_summary_screen_test.dart`) (12 ธ.ค. 2026)**:
   - **ปรับหน้าเพิ่ม/แก้ไขสินทรัพย์ (`asset_form_dialog.dart`)**:

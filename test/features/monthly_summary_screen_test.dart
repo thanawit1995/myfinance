@@ -10,6 +10,7 @@ import 'package:myfinance/core/database/database_provider.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
 import 'package:myfinance/features/summary/presentation/monthly_summary_screen.dart';
+import 'package:myfinance/features/summary/presentation/period_comparison_screen.dart';
 import 'package:myfinance/features/summary/presentation/widgets/period_comparison_panel.dart';
 import 'package:myfinance/l10n/app_localizations.dart';
 
@@ -162,11 +163,16 @@ void main() {
         expect(find.text('เฉลี่ย'), findsNothing);
         expect(find.byType(BarChart), findsNothing);
 
-        // Open comparison modal from top AppBar bar chart button
+        // Open dedicated comparison screen from top AppBar bar chart button
         await tester.tap(find.byKey(const Key('summary_appbar_compare_btn')));
         await tester.pumpAndSettle();
 
+        expect(find.byType(PeriodComparisonScreen), findsOneWidget);
         expect(find.byType(BarChart), findsOneWidget);
+        expect(
+          find.byKey(const Key('comparison_orientation_toggle')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('comparison_budgeted_only_toggle')),
           findsOneWidget,
@@ -175,6 +181,13 @@ void main() {
         await tester.ensureVisible(find.text('เฉลี่ย'));
         expect(find.text('เฉลี่ย'), findsOneWidget);
         expect(find.text('รวม'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Toggle landscape view button on mobile
+        await tester.tap(
+          find.byKey(const Key('comparison_orientation_toggle')),
+        );
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
         // Toggle budgeted-only filter
@@ -191,6 +204,14 @@ void main() {
         await tester.tap(
           find.byKey(const Key('comparison_budgeted_only_toggle')),
         );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // Switch to 12M preset to verify horizontally scrollable bar chart renders without crowding or overflow
+        await tester.ensureVisible(
+          find.byKey(const Key('comparison_preset_last12')),
+        );
+        await tester.tap(find.byKey(const Key('comparison_preset_last12')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
@@ -213,11 +234,12 @@ void main() {
         expect(find.text('ตุลาคม 2026'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        // Tap Oct 2026 row in table to jump to October 2026
+        // Tap Oct 2026 row in table to return and jump to October 2026
         await tester.tap(find.text('ตุลาคม 2026'));
         await tester.pumpAndSettle();
 
-        // Header should now display ตุลาคม 2026
+        // Returned to MonthlySummaryScreen with header displaying ตุลาคม 2026
+        expect(find.byType(PeriodComparisonScreen), findsNothing);
         expect(find.text('ตุลาคม 2026'), findsWidgets);
         expect(tester.takeException(), isNull);
       },

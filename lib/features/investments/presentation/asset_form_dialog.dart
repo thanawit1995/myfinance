@@ -20,11 +20,13 @@ import '../../../core/widgets/app_dropdown.dart';
 class AssetFormDialog extends ConsumerStatefulWidget {
   final Asset? assetToEdit;
   final String? initialPortfolioId;
+  final bool isBottomSheet;
 
   const AssetFormDialog({
     super.key,
     this.assetToEdit,
     this.initialPortfolioId,
+    this.isBottomSheet = false,
   });
 
   static Future<bool?> show(
@@ -32,13 +34,12 @@ class AssetFormDialog extends ConsumerStatefulWidget {
     Asset? assetToEdit,
     String? initialPortfolioId,
   }) {
-    return Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (context) => AssetFormDialog(
-          assetToEdit: assetToEdit,
-          initialPortfolioId: initialPortfolioId,
-        ),
+    return showAdaptiveFormModal<bool>(
+      context: context,
+      builder: (context, isBottomSheet) => AssetFormDialog(
+        assetToEdit: assetToEdit,
+        initialPortfolioId: initialPortfolioId,
+        isBottomSheet: isBottomSheet,
       ),
     );
   }
@@ -492,56 +493,33 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   Widget build(BuildContext context) {
     final isEditing = widget.assetToEdit != null;
     final isDark = VaultTheme.isDark(context);
-    final bg = VaultTheme.background(context);
     final surface = VaultTheme.surface(context);
     final surfaceSubtle = VaultTheme.surfaceSubtle(context);
     final border = VaultTheme.border(context);
     final primaryText = VaultTheme.primaryText(context);
     final secondaryText = VaultTheme.secondaryText(context);
     final accent = VaultTheme.accent(context);
-    final hairline = Divider(
-      height: 1,
-      thickness: 0.6,
-      color: border.withValues(alpha: isDark ? 0.45 : 0.7),
-    );
 
     final bool showEditableMarketFields = _isCustomOthersMode && !_isMarketLocked;
 
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: surface,
-        foregroundColor: primaryText,
-        title: Text(
-          isEditing ? 'แก้ไขข้อมูลสินทรัพย์' : 'เพิ่มสินทรัพย์ใหม่',
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: primaryText,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: hairline,
-        ),
-      ),
+    return AdaptiveFormModalShell(
+      isBottomSheet: widget.isBottomSheet,
+      title: isEditing ? 'แก้ไขข้อมูลสินทรัพย์' : 'เพิ่มสินทรัพย์ใหม่',
+      leadingIcon: Icons.candlestick_chart_rounded,
+      accentColor: accent,
+      maxDialogWidth: 560,
+      maxHeightFraction: 0.90,
       body: _isLoadingInitialData
-          ? Center(child: CircularProgressIndicator(color: accent))
-          : SafeArea(
-              top: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator(color: accent)),
+            )
+          : Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                           // 0. Compact Emoji Type Chips (when creating new asset)
                           if (!isEditing) ...[
                             Wrap(
@@ -1156,47 +1134,27 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                               hintText: 'เช่น พอร์ตระยะยาวปันผล',
                             ),
                           ),
-                          const SizedBox(height: 24),
                         ],
                       ),
                     ),
-                  ),
+      footer: _isLoadingInitialData
+          ? null
+          : SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _submit,
+                child: Text(
+                  isEditing ? 'บันทึกการแก้ไข' : 'บันทึกสินทรัพย์',
+                  style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
                 ),
               ),
             ),
-      bottomNavigationBar: SafeArea(
-        child: Container(
-          decoration: BoxDecoration(
-            color: surface,
-            border: Border(top: BorderSide(color: border.withValues(alpha: 0.65), width: 0.6)),
-          ),
-          child: Center(
-            heightFactor: 1.0,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: isDark ? const Color(0xFF161311) : Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: _submit,
-                    child: Text(
-                      isEditing ? 'บันทึกการแก้ไข' : 'บันทึกสินทรัพย์',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

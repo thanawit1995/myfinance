@@ -14,6 +14,12 @@ void main() {
             'exchange': 'SET',
           },
           {
+            'symbol': 'PTT.BK',
+            'shortname': 'PTT PUBLIC COMPANY',
+            'quoteType': 'EQUITY',
+            'exchange': 'SET',
+          },
+          {
             'symbol': 'VOO',
             'longname': 'Vanguard S&P 500 ETF',
             'quoteType': 'ETF',
@@ -33,9 +39,9 @@ void main() {
       };
 
       final parsed = AssetSearchService.parseYahooSearchJson(json);
-      expect(parsed.length, 3);
+      expect(parsed.length, 4);
 
-      // Thai stock .BK stripped for display, preserved for Yahoo sync & Parqet logo
+      // Curated square logo override prevents stretched BDMS logo
       expect(parsed[0].symbol, 'BDMS');
       expect(parsed[0].assetType, 'thai_stock');
       expect(parsed[0].market, 'SET');
@@ -44,24 +50,32 @@ void main() {
       expect(parsed[0].priceSyncSymbol, 'BDMS.BK');
       expect(
         parsed[0].iconKey,
-        'logo:BDMS|https://assets.parqet.com/logos/symbol/BDMS.BK?format=png',
+        'logo:BDMS|https://www.google.com/s2/favicons?domain=bdms.co.th&sz=128',
+      );
+
+      // Standard Thai stock .BK falls back to Parqet logo
+      expect(parsed[1].symbol, 'PTT');
+      expect(parsed[1].priceSyncSymbol, 'PTT.BK');
+      expect(
+        parsed[1].iconKey,
+        'logo:PTT|https://assets.parqet.com/logos/symbol/PTT.BK?format=png',
       );
 
       // US ETF
-      expect(parsed[1].symbol, 'VOO');
-      expect(parsed[1].assetType, 'etf');
-      expect(parsed[1].currencyCode, 'USD');
+      expect(parsed[2].symbol, 'VOO');
+      expect(parsed[2].assetType, 'etf');
+      expect(parsed[2].currencyCode, 'USD');
       expect(
-        parsed[1].iconKey,
+        parsed[2].iconKey,
         'logo:VOO|https://assets.parqet.com/logos/symbol/VOO?format=png',
       );
 
       // US Stock
-      expect(parsed[2].symbol, 'NVDA');
-      expect(parsed[2].assetType, 'foreign_stock');
-      expect(parsed[2].currencyCode, 'USD');
+      expect(parsed[3].symbol, 'NVDA');
+      expect(parsed[3].assetType, 'foreign_stock');
+      expect(parsed[3].currencyCode, 'USD');
       expect(
-        parsed[2].iconKey,
+        parsed[3].iconKey,
         'logo:NVDA|https://assets.parqet.com/logos/symbol/NVDA?format=png',
       );
     });

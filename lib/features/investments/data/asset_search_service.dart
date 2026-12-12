@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../../../core/catalog/bank_catalog.dart';
 import '../domain/market_price_config.dart';
 
 class AssetSearchSuggestion {
@@ -39,13 +40,42 @@ class AssetSearchSuggestion {
 class AssetSearchService {
   static const Duration _requestTimeout = Duration(seconds: 5);
 
-  /// Generates a public Parqet logo URL for Thai SET (`.BK`), US stocks, and ETFs.
+  static const Map<String, String> _curatedDomainLogoUrls = {
+    'BDMS.BK': 'https://www.google.com/s2/favicons?domain=bdms.co.th&sz=128',
+    'ADVANC.BK': 'https://www.google.com/s2/favicons?domain=ais.th&sz=128',
+  };
+
+  static const Map<String, String> _bankTickerToCatalogId = {
+    'KBANK.BK': 'kbank',
+    'SCB.BK': 'scb',
+    'BBL.BK': 'bbl',
+    'KTB.BK': 'ktb',
+    'BAY.BK': 'bay',
+    'TTB.BK': 'ttb',
+    'KKP.BK': 'kkp',
+    'TISCO.BK': 'tisco',
+  };
+
+  /// Generates a crisp square/circular logo URL for Thai SET (`.BK`), US stocks, and ETFs,
+  /// overriding symbols whose upstream Parqet badge is stretched or distorted.
   static String? buildStockLogoUrl(String? priceSyncSymbol, String assetType) {
     if (assetType != 'thai_stock' && assetType != 'foreign_stock' && assetType != 'etf') {
       return null;
     }
     final clean = priceSyncSymbol?.trim().toUpperCase();
     if (clean == null || clean.isEmpty) return null;
+
+    final domainLogo = _curatedDomainLogoUrls[clean];
+    if (domainLogo != null) return domainLogo;
+
+    final bankId = _bankTickerToCatalogId[clean];
+    if (bankId != null) {
+      final bankLogo = BankCatalog.findById(bankId)?.logoUrl;
+      if (bankLogo != null && bankLogo.isNotEmpty) {
+        return bankLogo;
+      }
+    }
+
     return 'https://assets.parqet.com/logos/symbol/${Uri.encodeComponent(clean)}?format=png';
   }
 

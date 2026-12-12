@@ -241,13 +241,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudSyncTitle => 'Cloud & Data Import';
 
   @override
-  String get importWizard => 'Import Data (CSV / Excel)';
-
-  @override
-  String get importWizardSubtitle =>
-      'Import CSV or Excel files, detect duplicates, and rollback in 1 click';
-
-  @override
   String get googleDriveSync => 'Google Drive Sync';
 
   @override

@@ -2,7 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/core/database/app_database.dart';
-import 'package:myfinance/features/import/domain/csv_import_parser.dart';
+import 'package:myfinance/core/tax/income_tax_classifier.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
@@ -115,21 +115,21 @@ void main() {
     });
 
     test('Tax category inference correctly maps keywords to tax types', () {
-      final salaryInference = CsvImportParser.classifyIncomeTax(
+      final salaryInference = IncomeTaxClassifier.classify(
         name: 'เงินเดือนประจำ Salary',
         date: DateTime.now(),
         amountSatang: 5000000,
       );
       expect(salaryInference.taxCategory, '40_1');
 
-      final shiftInference = CsvImportParser.classifyIncomeTax(
+      final shiftInference = IncomeTaxClassifier.classify(
         name: 'ค่าเวรเหมา DF รพ.',
         date: DateTime.now(),
         amountSatang: 1500000,
       );
       expect(shiftInference.taxCategory, '40_1');
 
-      final topUpInference = CsvImportParser.classifyIncomeTax(
+      final topUpInference = IncomeTaxClassifier.classify(
         name: 'Top up เติมเงินพอร์ต',
         date: DateTime.now(),
         amountSatang: 1000000,

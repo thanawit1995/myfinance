@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../data/asset_search_service.dart';
 import '../domain/market_price_config.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
@@ -53,6 +55,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   late TextEditingController _noteController;
   late TextEditingController _couponRateController;
   late TextEditingController _priceSyncSymbolController;
+  final TextEditingController _assetSearchController = TextEditingController();
 
   String _selectedAssetType = 'thai_stock';
   String _selectedCurrency = 'THB';
@@ -66,6 +69,9 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   List<Account> _accounts = [];
   List<InvestmentPortfolio> _portfolios = [];
   bool _isLoadingInitialData = true;
+  List<AssetSearchSuggestion> _searchSuggestions = AssetSearchService.popularPresets;
+  bool _isSearchingAssets = false;
+  Timer? _searchDebounce;
 
   final _assetTypes = [
     {'key': 'thai_stock', 'label': 'หุ้นไทย'},
@@ -143,6 +149,8 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _assetSearchController.dispose();
     _symbolController.dispose();
     _nameController.dispose();
     _marketController.dispose();
@@ -150,6 +158,45 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     _couponRateController.dispose();
     _priceSyncSymbolController.dispose();
     super.dispose();
+  }
+
+  void _onAssetSearchChanged(String query) {
+    _searchDebounce?.cancel();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      setState(() {
+        _isSearchingAssets = false;
+        _searchSuggestions = AssetSearchService.popularPresets;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSearchingAssets = true;
+      _searchSuggestions = AssetSearchService.searchPresets(trimmed);
+    });
+
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
+      final results = await AssetSearchService.search(trimmed);
+      if (!mounted || _assetSearchController.text.trim() != trimmed) return;
+      setState(() {
+        _isSearchingAssets = false;
+        _searchSuggestions = results;
+      });
+    });
+  }
+
+  void _applySuggestion(AssetSearchSuggestion s) {
+    setState(() {
+      _symbolController.text = s.symbol;
+      _nameController.text = s.displayName;
+      _selectedAssetType = s.assetType;
+      _marketController.text = s.market;
+      _selectedCurrency = s.currencyCode;
+      _priceSyncMode = s.priceSyncMode;
+      _priceSyncSymbolController.text = s.priceSyncSymbol ?? '';
+      _selectedIcon = s.iconKey;
+    });
   }
 
   Future<void> _submit() async {
@@ -180,18 +227,22 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     );
 
     final invDao = ref.read(investmentsDaoProvider);
+    final normalizedSymbol = _symbolController.text.trim().toUpperCase();
+    final resolvedIcon = (_selectedIcon != null && _selectedIcon!.isNotEmpty)
+        ? _selectedIcon
+        : 'ticker:$normalizedSymbol';
 
     if (widget.assetToEdit == null) {
       // Create
       await invDao.createAsset(
         AssetsCompanion.insert(
           id: const Uuid().v4(),
-          symbol: _symbolController.text.trim().toUpperCase(),
+          symbol: normalizedSymbol,
           name: _nameController.text.trim(),
           assetType: _selectedAssetType,
           currencyCode: _selectedCurrency,
           defaultAccountId: _selectedAccountId!,
-          icon: Value(_selectedIcon),
+          icon: Value(resolvedIcon),
           portfolioId: Value(_selectedPortfolioId),
           market: Value(_marketController.text.trim().isEmpty ? null : _marketController.text.trim()),
           note: Value(_noteController.text.trim().isEmpty ? null : _noteController.text.trim()),
@@ -277,6 +328,128 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (!isEditing) ...[
+                            Text(
+                              'ค้นหาอัตโนมัติ (หุ้นไทย / หุ้น US / ETF / คริปโต / ทอง)',
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: secondaryText,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _assetSearchController,
+                              onChanged: _onAssetSearchChanged,
+                              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                              decoration: AdaptiveFormModalShell.inputDecoration(
+                                context,
+                                labelText: 'ค้นหาสินทรัพย์ (Stock / ETF / Crypto)',
+                                hintText: 'พิมพ์ชื่อหรือตัวย่อ เช่น BDMS, NVDA, VOO, BTC...',
+                                prefixIcon: Icon(Icons.search_rounded, color: accent),
+                                suffixIcon: _isSearchingAssets
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        ),
+                                      )
+                                    : (_assetSearchController.text.isNotEmpty
+                                        ? IconButton(
+                                            icon: Icon(Icons.close_rounded, color: secondaryText),
+                                            onPressed: () {
+                                              _assetSearchController.clear();
+                                              _onAssetSearchChanged('');
+                                            },
+                                          )
+                                        : null),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (_assetSearchController.text.trim().isEmpty)
+                              SizedBox(
+                                height: 42,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _searchSuggestions.length,
+                                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                                  itemBuilder: (ctx, i) {
+                                    final item = _searchSuggestions[i];
+                                    return InkWell(
+                                      onTap: () => _applySuggestion(item),
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: surface,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: border.withValues(alpha: 0.7)),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            CategoryIconHelper.buildIconWidget(item.iconKey, size: 22),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              item.symbol,
+                                              style: TextStyle(
+                                                fontFamily: VaultTheme.fontFamily,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: primaryText,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                            else if (_searchSuggestions.isNotEmpty)
+                              Container(
+                                constraints: const BoxConstraints(maxHeight: 220),
+                                decoration: BoxDecoration(
+                                  color: surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: border.withValues(alpha: 0.7)),
+                                ),
+                                child: ListView.separated(
+                                  shrinkWrap: true,
+                                  itemCount: _searchSuggestions.length,
+                                  separatorBuilder: (_, _) => Divider(height: 1, color: border.withValues(alpha: 0.4)),
+                                  itemBuilder: (ctx, i) {
+                                    final item = _searchSuggestions[i];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: CategoryIconHelper.buildIconWidget(item.iconKey, size: 32),
+                                      title: Text(
+                                        '${item.symbol} • ${item.displayName}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${item.market} • ${item.currencyCode}',
+                                        style: TextStyle(fontSize: 11.5, color: secondaryText),
+                                      ),
+                                      trailing: Icon(Icons.bolt_rounded, size: 18, color: accent),
+                                      onTap: () => _applySuggestion(item),
+                                    );
+                                  },
+                                ),
+                              ),
+                            const SizedBox(height: 16),
+                          ],
+
                           // Icon Selector & Info
                           Row(
                             children: [
@@ -376,7 +549,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                               context,
                               labelText: 'ประเภทสินทรัพย์',
                             ),
-                            initialValue: _selectedAssetType,
+                            value: _selectedAssetType,
                             items: _assetTypes
                                 .map((t) => DropdownMenuItem(
                                       value: t['key'],
@@ -411,7 +584,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                     context,
                                     labelText: 'สกุลเงิน',
                                   ),
-                                  initialValue: _selectedCurrency,
+                                  value: _selectedCurrency,
                                   items: const [
                                     DropdownMenuItem(value: 'THB', child: Text('THB (฿)')),
                                     DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
@@ -612,7 +785,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                       context,
                                       labelText: l10n.priceSyncModeLabel,
                                     ),
-                                    initialValue: _priceSyncMode,
+                                    value: _priceSyncMode,
                                     items: PriceSyncMode.values
                                         .map(
                                           (m) => DropdownMenuItem<PriceSyncMode>(

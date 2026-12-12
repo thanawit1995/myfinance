@@ -536,18 +536,6 @@ abstract class AppLocalizations {
   /// **'คลาวด์และนำเข้าข้อมูล'**
   String get cloudSyncTitle;
 
-  /// No description provided for @importWizard.
-  ///
-  /// In th, this message translates to:
-  /// **'นำเข้าข้อมูล (CSV / Excel)'**
-  String get importWizard;
-
-  /// No description provided for @importWizardSubtitle.
-  ///
-  /// In th, this message translates to:
-  /// **'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel พร้อมตรวจจับรายการซ้ำและ Rollback 1 คลิก'**
-  String get importWizardSubtitle;
-
   /// No description provided for @googleDriveSync.
   ///
   /// In th, this message translates to:

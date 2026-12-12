@@ -73,8 +73,6 @@
   "financialReports": "รายงานทางการเงิน",
   "financialReportsDesc": "สรุปรายเดือน/ปี, งบกระแสเงินสด, งบดุล, พอร์ต, ส่งออก Excel & PDF",
   "cloudSyncTitle": "คลาวด์และนำเข้าข้อมูล",
-  "importWizard": "นำเข้าข้อมูล (CSV / Excel)",
-  "importWizardSubtitle": "นำเข้าไฟล์ CSV ทั่วไป หรือ Excel พร้อมตรวจจับรายการซ้ำและ Rollback 1 คลิก",
   "googleDriveSync": "ซิงค์ข้อมูล Google Drive",
   "googleDriveSyncSubtitle": "สำรองและซิงค์ข้อมูลผ่าน Google Drive ส่วนตัวของคุณ ปลอดภัย 100%",
   "expense": "รายจ่าย",

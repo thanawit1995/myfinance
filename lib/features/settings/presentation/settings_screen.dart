@@ -17,7 +17,6 @@ import '../../remittance/presentation/foreign_remittance_screen.dart';
 import '../../../core/theme/app_theme_style.dart';
 import '../../reports/presentation/reports_screen.dart';
 import '../../backup/presentation/backup_restore_screen.dart';
-import '../../import/presentation/import_wizard_screen.dart';
 import 'trash_bin_screen.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
@@ -463,21 +462,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const BackupRestoreScreen()),
-                      );
-                    },
-                  ),
-                  _buildDivider(),
-                  _buildTile(
-                    icon: Icons.upload_file_rounded,
-                    iconColor: VaultTheme.positive(context),
-                    title: l10n?.importWizard ?? (isThai ? 'นำเข้าข้อมูล (CSV / Excel)' : 'Import Data (CSV / Excel)'),
-                    subtitle: l10n?.importWizardSubtitle ??
-                        (isThai
-                            ? 'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel (Money BIG PLAN, เงินปันผล US) พร้อม Rollback 1 คลิก'
-                            : 'Import CSV or Excel files (Money BIG PLAN, US Dividends) with 1-click rollback'),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const ImportWizardScreen()),
                       );
                     },
                   ),

@@ -242,13 +242,6 @@ class AppLocalizationsTh extends AppLocalizations {
   String get cloudSyncTitle => 'คลาวด์และนำเข้าข้อมูล';
 
   @override
-  String get importWizard => 'นำเข้าข้อมูล (CSV / Excel)';
-
-  @override
-  String get importWizardSubtitle =>
-      'นำเข้าไฟล์ CSV ทั่วไป หรือ Excel พร้อมตรวจจับรายการซ้ำและ Rollback 1 คลิก';
-
-  @override
   String get googleDriveSync => 'ซิงค์ข้อมูล Google Drive';
 
   @override

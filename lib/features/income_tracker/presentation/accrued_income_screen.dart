@@ -10,7 +10,7 @@ import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
-import '../../import/domain/csv_import_parser.dart';
+import '../../../../core/tax/income_tax_classifier.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class AccruedIncomeScreen extends ConsumerStatefulWidget {
@@ -955,7 +955,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
     void updateInferredTax(String inputName, String? catId, void Function(void Function()) setDialogState) {
       final cat = categories.where((c) => c.id == catId).firstOrNull;
       final combined = '$inputName ${cat?.nameTh ?? ""} ${cat?.nameEn ?? ""}';
-      final inferred = CsvImportParser.classifyIncomeTax(
+      final inferred = IncomeTaxClassifier.classify(
         name: combined,
         date: now,
         amountSatang: 100000,

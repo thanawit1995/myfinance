@@ -1,8 +1,20 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Time Machine Backup, Fix Biometric Resume Loop, Mascot Resize & Remove Notion Import)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Bank Quick-Pick Catalog, Live Asset Search & Auto Logo/Ticker Badges, Remove Custom Photo Upload & Remove CSV/Excel Import)
 
-- [x] **Time Machine Auto-Backup, Biometric Resume Fix, Mascot Resize & Remove Notion Import (`time_machine_diff_calculator.dart`, `time_machine_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_restore_screen.dart`, `app_lock_resume_policy.dart`, `main_shell.dart`, `pin_lock_dialog.dart`, `budget_hero_card.dart`, `vault_home_screen.dart`, `csv_import_parser.dart`, `import_wizard_screen.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`, `time_machine_diff_calculator_test.dart`, `app_lock_resume_policy_test.dart`) (12 ธ.ค. 2026)**:
+- [x] **Bank Catalog Quick-Pick, Live Asset Search, Lightweight Logo/Ticker Badges & Remove Import Feature (`bank_catalog.dart`, `category_icon_helper.dart`, `app_icon_selector.dart`, `add_account_dialog.dart`, `asset_search_service.dart`, `asset_form_dialog.dart`, `income_tax_classifier.dart`, `settings_screen.dart`, `bank_catalog_test.dart`, `asset_search_service_test.dart`, `category_icon_helper_test.dart`) (12 ธ.ค. 2026)**:
+  - **คลังธนาคาร & ป้าย Ticker อัตโนมัติ (`bank_catalog.dart`, `category_icon_helper.dart`, `add_account_dialog.dart`)**:
+    - สร้างคลังธนาคารไทย, บัตรเครดิต, วอลเล็ต และโบรกเกอร์ 27 แห่ง พร้อมช่องค้นหาและปุ่มเลือกด่วนใน 1 คลิก (`AddAccountDialog`) เติมชื่อ, โลโก้ `bank:...`, ประเภทบัญชี และสกุลเงินให้อัตโนมัติ (ประหยัดพื้นที่ฐานข้อมูลกว่า 1,000 เท่าเทียบกับ Base64 PNG)
+    - อัปเกรด `CategoryIconHelper` ให้รองรับ `bank:<id>`, `ticker:<SYMBOL>`, และ `logo:<SYMBOL>|<URL>` พร้อมป้าย Ticker อัตโนมัติเมื่อออฟไลน์ (ยังคงแสดงรูป Base64 เดิมที่เคยบันทึกไว้ได้)
+  - **ค้นหาสินทรัพย์ออนไลน์อัตโนมัติ (`asset_search_service.dart`, `asset_form_dialog.dart`)**:
+    - เพิ่มช่องค้นหาหุ้นไทย/ต่างประเทศ/ETF/กองทุน (**Yahoo Finance Search API**) และคริปโต (**CoinGecko Search API**) พร้อมรายการยอดนิยมแบบออฟไลน์ แตะเลือก 1 ทีเติมสัญลักษณ์, ชื่อเต็ม, ตลาด, สกุลเงิน, โหมดซิงก์ราคา และโลโก้/Ticker ให้อัตโนมัติ
+  - **ตัดปุ่มอัปโหลดรูปภาพจากเครื่อง (`app_icon_selector.dart`)**:
+    - ลบปุ่มอัปโหลดรูปภาพและ `image_cropper_dialog.dart` ออก และเพิ่มหมวด **"ธนาคาร & แอปการเงิน"** ในหน้าเลือกไอคอนแทน
+  - **ลบระบบนำเข้าข้อมูล CSV / Excel (`income_tax_classifier.dart`, `settings_screen.dart`)**:
+    - แยกกฎภาษีรายได้การแพทย์ไปที่ `IncomeTaxClassifier` และลบ `lib/features/import/` กับเมนูนำเข้าออกจาก `SettingsScreen` (ไม่ลบข้อมูลที่นำเข้าไว้แล้วในเครื่อง)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **418/418** tests
+
+- [x] **Time Machine Auto-Backup, Biometric Resume Loop Fix, Mascot Resize & Remove Notion Import (`time_machine_diff_calculator.dart`, `time_machine_service.dart`, `cloud_vault_snapshot_helper.dart`, `sync_service.dart`, `backup_restore_screen.dart`, `app_lock_resume_policy.dart`, `main_shell.dart`, `pin_lock_dialog.dart`, `budget_hero_card.dart`, `vault_home_screen.dart`, `csv_import_parser.dart`, `import_wizard_screen.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`, `time_machine_diff_calculator_test.dart`, `app_lock_resume_policy_test.dart`) (12 ธ.ค. 2026)**:
   - **ระบบซิงค์อัตโนมัติ + Time Machine (`time_machine_service.dart`, `time_machine_diff_calculator.dart`, `backup_restore_screen.dart`, `sync_service.dart`)**:
     - ตัดหน้าสำรองไฟล์ `.db` แบบเดิม, โฟลเดอร์ 3 เวอร์ชัน, Repair Lots, Clean Duplicates, Force Push/Pull และ Safety Backups ออกจากหน้า `BackupRestoreScreen` (คงระบบซ่อม Lot และล้างรายการซ้ำทำงานอัตโนมัติเบื้องหลัง)
     - สร้างระบบ **Time Machine** บันทึกจุดย้อนเวลาอัตโนมัติ 100% สูงสุด 10 จุดล่าสุดทั้งบน Cloud (Supabase `projects` รหัส `__time_machine__:*`) และในเครื่อง (ไม่มีปุ่มกดสร้างจุดเอง) พร้อมหน้าต่าง **Diff Preview** แสดงรายการที่จะนำกลับมา (+), จะหายไป (-), จะย้อนกลับค่าเดิม (~), หมวดข้อมูลที่เปลี่ยน และตัวอย่างรายการสูงสุด 10 รายการ ก่อนกดย้อนเวลา (พร้อมบันทึกจุด "ก่อนย้อนเวลา" ให้อัตโนมัติ)

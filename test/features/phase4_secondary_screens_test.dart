@@ -11,8 +11,6 @@ import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
 import 'package:myfinance/features/accounts/presentation/account_detail_screen.dart';
 import 'package:myfinance/features/accounts/presentation/credit_card_summary_screen.dart';
-import 'package:myfinance/features/import/presentation/import_history_screen.dart';
-import 'package:myfinance/features/import/presentation/import_wizard_screen.dart';
 import 'package:myfinance/features/income_tracker/presentation/accrued_income_screen.dart';
 import 'package:myfinance/features/investments/presentation/asset_form_dialog.dart';
 import 'package:myfinance/features/investments/presentation/dividend_income_dialog.dart';
@@ -337,18 +335,7 @@ void main() {
           final cy = DateTime.now().year;
           expect(find.textContaining('ปีภาษี $cy (พ.ศ. ${cy + 543})'), findsOneWidget);
 
-          // 7. ImportWizardScreen & ImportHistoryScreen
-          await tester.pumpWidget(buildApp(db, cfg.theme, const ImportWizardScreen()));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          expect(find.text('นำเข้าข้อมูล (CSV / Excel)'), findsOneWidget);
-
-          await tester.pumpWidget(buildApp(db, cfg.theme, const ImportHistoryScreen()));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          expect(find.text('notion_expense_oct.csv'), findsOneWidget);
-
-          // 8. AccountDetailScreen + Edit Account Adaptive Modal
+          // 7. AccountDetailScreen + Edit Account Adaptive Modal
           await tester.pumpWidget(
             buildApp(db, cfg.theme, AccountDetailScreen(account: seeded.thbAccount)),
           );

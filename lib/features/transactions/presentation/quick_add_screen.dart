@@ -20,7 +20,7 @@ import '../../../../core/widgets/thousands_separator_input_formatter.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
 import '../../insurance/presentation/insurance_policy_form_dialog.dart';
 import '../../recurring/domain/recurring_engine.dart';
-import '../../import/domain/csv_import_parser.dart';
+import '../../../../core/tax/income_tax_classifier.dart';
 import '../../../../core/widgets/transaction_success_overlay.dart';
 import 'package:intl/intl.dart';
 import '../../../core/widgets/app_dropdown.dart';
@@ -251,7 +251,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     }
 
     final combined = '$noteText ${cat?.nameTh ?? ""} ${cat?.nameEn ?? ""}';
-    final inferred = CsvImportParser.classifyIncomeTax(
+    final inferred = IncomeTaxClassifier.classify(
       name: combined,
       date: _transactionDate,
       amountSatang: 100000,

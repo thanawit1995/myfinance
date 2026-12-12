@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import '../../../../core/catalog/bank_catalog.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/money.dart';
@@ -33,6 +34,7 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();
+  final _bankSearchController = TextEditingController();
   final _initialBalanceController = TextEditingController(text: '0');
   final _closingDayController = TextEditingController(text: '23');
   final _dueDayController = TextEditingController(text: '10');
@@ -42,15 +44,27 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
   String _currencyCode = 'THB'; // THB, USD
   bool _isDomestic = true;
   String? _selectedIcon;
+  String _bankQuery = '';
 
   @override
   void dispose() {
     _nameController.dispose();
+    _bankSearchController.dispose();
     _initialBalanceController.dispose();
     _closingDayController.dispose();
     _dueDayController.dispose();
     _creditLimitController.dispose();
     super.dispose();
+  }
+
+  void _applyBankPreset(BankPreset preset, bool isThai) {
+    setState(() {
+      _selectedIcon = BankCatalog.iconKey(preset.id);
+      _nameController.text = isThai ? preset.nameTh : preset.nameEn;
+      _accountType = preset.defaultAccountType;
+      _currencyCode = preset.defaultCurrency;
+      _isDomestic = preset.isDomestic;
+    });
   }
 
   void _onTypeChanged(String? type) {
@@ -157,6 +171,8 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
     final secondaryText = VaultTheme.secondaryText(context);
     final surface = VaultTheme.surface(context);
 
+    final matchedBanks = BankCatalog.search(_bankQuery);
+
     return AdaptiveFormModalShell(
       isBottomSheet: widget.isBottomSheet,
       title: isThai ? 'เพิ่มบัญชีใหม่' : 'Add New Account',
@@ -168,6 +184,95 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Quick Bank / Wallet / Broker Picker (1-tap auto-fill)
+            Text(
+              isThai ? 'เลือกด่วน (ธนาคาร / วอลเล็ต / โบรกเกอร์)' : 'Quick Pick (Bank / Wallet / Broker)',
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: secondaryText,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _bankSearchController,
+              onChanged: (v) => setState(() => _bankQuery = v),
+              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+              decoration: AdaptiveFormModalShell.inputDecoration(
+                context,
+                labelText: isThai ? 'ค้นหาธนาคาร / แอปการเงิน' : 'Search bank or app',
+                hintText: isThai
+                    ? 'ค้นหา เช่น กสิกร, SCB, Dime, TrueMoney, KTC...'
+                    : 'Search e.g. KBank, SCB, Dime, KTC...',
+                prefixIcon: Icon(Icons.search_rounded, size: 19, color: secondaryText),
+                suffixIcon: _bankQuery.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(Icons.close_rounded, size: 18, color: secondaryText),
+                        onPressed: () {
+                          _bankSearchController.clear();
+                          setState(() => _bankQuery = '');
+                        },
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 48,
+              child: matchedBanks.isEmpty
+                  ? Center(
+                      child: Text(
+                        isThai ? 'ไม่พบชื่อที่ค้นหา สามารถพิมพ์ชื่อบัญชีเองด้านล่างได้' : 'No match — type your account name below',
+                        style: TextStyle(fontSize: 12, color: secondaryText),
+                      ),
+                    )
+                  : ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: matchedBanks.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (ctx, i) {
+                        final preset = matchedBanks[i];
+                        final key = BankCatalog.iconKey(preset.id);
+                        final isPicked = _selectedIcon == key;
+                        return InkWell(
+                          onTap: () => _applyBankPreset(preset, isThai),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isPicked
+                                  ? accent.withValues(alpha: isDark ? 0.22 : 0.12)
+                                  : VaultTheme.background(context),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isPicked ? accent : VaultTheme.border(context),
+                                width: isPicked ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CategoryIconHelper.buildIconWidget(key, size: 28),
+                                const SizedBox(width: 8),
+                                Text(
+                                  isThai ? preset.nameTh : preset.nameEn,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    fontSize: 12.5,
+                                    fontWeight: isPicked ? FontWeight.w700 : FontWeight.w600,
+                                    color: primaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            const SizedBox(height: 14),
+
             // Icon selector
             Row(
               children: [
@@ -258,7 +363,7 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
                 context,
                 labelText: isThai ? 'ประเภทบัญชี *' : 'Account Type *',
               ),
-              initialValue: _accountType,
+              value: _accountType,
               items: [
                 DropdownMenuItem(value: 'bank', child: Text(isThai ? 'บัญชีเงินฝากธนาคาร (Bank)' : 'Bank Account', overflow: TextOverflow.ellipsis)),
                 DropdownMenuItem(value: 'fcd', child: Text(isThai ? 'บัญชีเงินตราต่างประเทศ (FCD)' : 'Foreign Currency Deposit (FCD)', overflow: TextOverflow.ellipsis)),
@@ -279,7 +384,7 @@ class _AddAccountDialogState extends ConsumerState<AddAccountDialog> {
                 context,
                 labelText: isThai ? 'สกุลเงิน *' : 'Currency *',
               ),
-              initialValue: _currencyCode,
+              value: _currencyCode,
               items: [
                 DropdownMenuItem(value: 'THB', child: Text(isThai ? 'THB - บาทไทย (฿)' : 'THB - Thai Baht (฿)', overflow: TextOverflow.ellipsis)),
                 DropdownMenuItem(value: 'USD', child: Text(isThai ? 'USD - ดอลลาร์สหรัฐ (\$)' : 'USD - US Dollar (\$)', overflow: TextOverflow.ellipsis)),

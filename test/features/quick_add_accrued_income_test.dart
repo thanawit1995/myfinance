@@ -2,7 +2,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/core/database/app_database.dart';
-import 'package:myfinance/features/import/domain/csv_import_parser.dart';
+import 'package:myfinance/core/tax/income_tax_classifier.dart';
 import 'package:uuid/uuid.dart';
 
 void main() {
@@ -67,16 +67,16 @@ void main() {
       final now = DateTime(2026, 8, 15);
       // Top up -> non_taxable
       expect(
-        CsvImportParser.classifyIncomeTax(name: 'เงิน Top up เพิ่มเติม', date: now, amountSatang: 50000).taxCategory,
+        IncomeTaxClassifier.classify(name: 'เงิน Top up เพิ่มเติม', date: now, amountSatang: 50000).taxCategory,
         'non_taxable',
       );
       // P4P after July 2026 -> 40_1 with 5% WHT
-      final p4p = CsvImportParser.classifyIncomeTax(name: 'P4P ประจำงวด', date: now, amountSatang: 100000);
+      final p4p = IncomeTaxClassifier.classify(name: 'P4P ประจำงวด', date: now, amountSatang: 100000);
       expect(p4p.taxCategory, '40_1');
       expect(p4p.withholdingTaxSatang, 5000);
 
       // เวรเหมา -> 40_1 with 0 WHT
-      final duty = CsvImportParser.classifyIncomeTax(name: 'เวรเหมาพิเศษ', date: now, amountSatang: 100000);
+      final duty = IncomeTaxClassifier.classify(name: 'เวรเหมาพิเศษ', date: now, amountSatang: 100000);
       expect(duty.taxCategory, '40_1');
       expect(duty.withholdingTaxSatang, 0);
     });

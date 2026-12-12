@@ -73,8 +73,6 @@
   "financialReports": "Financial Reports",
   "financialReportsDesc": "Monthly/annual summaries, cash flow, balance sheet, export Excel & PDF",
   "cloudSyncTitle": "Cloud & Data Import",
-  "importWizard": "Import Data (CSV / Excel)",
-  "importWizardSubtitle": "Import CSV or Excel files, detect duplicates, and rollback in 1 click",
   "googleDriveSync": "Google Drive Sync",
   "googleDriveSyncSubtitle": "Backup and sync via your private Google Drive safely",
   "expense": "Expense",

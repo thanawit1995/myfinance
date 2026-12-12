@@ -1,6 +1,20 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Real Bank/Stock Logos, Asset Type Chips & Market Lock, Local-Only Icon Upload & Portfolio Button Polish)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Asset Form Emoji Chips & Summary Card, Portfolio Custom Icons, Overview Vertical Bar Chart Modal & Budgeted-Only Filter)
+
+- [x] **Asset Form Emoji Chips & Summary Card, Portfolio Custom Icons & Overview Bar Chart Modal (`asset_form_dialog.dart`, `portfolio_icon_helper.dart`, `portfolio_screen.dart`, `summary_report_engine.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`, `portfolio_icon_helper_test.dart`, `summary_comparison_budget_filter_test.dart`, `monthly_summary_screen_test.dart`) (12 ธ.ค. 2026)**:
+  - **ปรับหน้าเพิ่ม/แก้ไขสินทรัพย์ (`asset_form_dialog.dart`)**:
+    - ปรับ **Chip ประเภทสินทรัพย์** ให้เรียงกระชับขึ้นแบบแคปซูลพร้อมอีโมจิประกอบ (`🇹🇭 หุ้นไทย`, `🇺🇸 หุ้น ตปท.`, `📊 ETF`, `🏦 กองทุนรวม`, `🪙 คริปโต`, `🥇 ทองคำ`, `📜 พันธบัตร`, `✏️ อื่นๆ`)
+    - ตัดข้อความอธิบายที่ไม่จำเป็นเกี่ยวกับไอคอนและการล็อกข้อมูลออก
+    - เมื่อเลือกสินทรัพย์จากระบบ → ซ่อนช่องอินพุตที่ถูกล็อกทั้ง 5 ช่องและแสดงเป็น **การ์ดสรุปข้อมูล (Summary Card)** เรียงเป็นข้อความสะอาดตาพร้อมไอคอนที่แตะเปลี่ยนได้ เหลือเฉพาะช่องที่ผู้ใช้เลือก/กรอกเอง (`บัญชีที่ถือครอง`, `พอร์ตลงทุน`, `บันทึกช่วยจำ`) ส่วนประเภท `อื่นๆ` ยังแก้ไขได้ทุกช่องเหมือนเดิม
+  - **พอร์ตลงทุนเปลี่ยนไอคอนได้ (`portfolio_icon_helper.dart`, `portfolio_screen.dart`, `asset_form_dialog.dart`)**:
+    - เพิ่ม `PortfolioIconHelper` เก็บรหัสไอคอนในคอลัมน์ `color` เดิมด้วยรูปแบบ `icon:<key>` โดยไม่ทำลาย schema และรองรับค่าสี hex เดิมได้อย่างปลอดภัย
+    - เพิ่มตัวเลือกแตะเปลี่ยนไอคอนพอร์ตลงทุนผ่าน `AppIconSelector` (รวมไอคอนมาตรฐาน, โลโก้ธนาคาร/แอป และรูปอัปโหลดเฉพาะในเครื่อง) พร้อมแสดงไอคอนในชิปเลือกพอร์ต, หน้าจัดการพอร์ต และฟอร์มเพิ่มสินทรัพย์
+  - **อัปเกรดหน้าสรุปภาพรวม & กราฟแท่งเปรียบเทียบ (`summary_report_engine.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`)**:
+    - ลบแถบพับ `"เปรียบเทียบช่วงเวลา"` กลางหน้าสรุปภาพรวมออก ให้หน้าแรกโล่งสะอาดตา
+    - เปลี่ยนปุ่มมุมขวาบนเป็น **ไอคอนกราฟแท่งแนวตั้ง** (`Icons.bar_chart_rounded`) กดเปิด Modal แสดง **แผนภูมิแท่งแนวตั้ง (`BarChart`)** คู่กับ **ตารางเปรียบเทียบช่วงเวลา**
+    - เพิ่มตัวเลือกกรอง **"เฉพาะหมวดที่ตั้งงบ (ตัด Fix Cost)"** เพื่อเปรียบเทียบรายจ่ายเฉพาะหมวดหมู่ที่ตั้งงบประมาณไว้และไม่ได้ตั้งเป็นค่าใช้จ่ายคงที่ (คำนวณเป็นจำนวนเต็มหน่วยสตางค์)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **425/425** tests
 
 - [x] **Real Logos, Asset Type Chips + Market Lock, Local-Only Icon Upload & Duplicate `+` Fix (`portfolio_screen.dart`, `local_custom_icon_store.dart`, `app_icon_selector.dart`, `bank_catalog.dart`, `category_icon_helper.dart`, `asset_search_service.dart`, `asset_form_dialog.dart`, `bank_catalog_test.dart`, `asset_search_service_test.dart`, `category_icon_helper_test.dart`) (12 ธ.ค. 2026)**:
   - **แก้ไขปุ่ม `+` ซ้ำซ้อน (`portfolio_screen.dart`)**: ลบเครื่องหมาย `+` ออกจากข้อความปุ่ม **"เพิ่มสินทรัพย์ใหม่"** ให้เหลือเฉพาะไอคอนวงกลมบวกด้านหน้า

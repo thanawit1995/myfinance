@@ -16,9 +16,11 @@ import 'monthly_valuation_screen.dart';
 import 'lot_inspection_screen.dart';
 import 'price_sync_summary_sheet.dart';
 import '../data/market_price_sync_controller.dart';
+import '../domain/portfolio_icon_helper.dart';
 import '../../settings/presentation/trash_bin_screen.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
+import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 
 class PortfolioScreen extends ConsumerStatefulWidget {
@@ -517,9 +519,12 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                             return ListTile(
                               visualDensity: VisualDensity.compact,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              leading: Icon(
-                                Icons.folder_special_rounded,
-                                color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+                              leading: PortfolioIconHelper.buildPortfolioIcon(
+                                p.color,
+                                size: 24,
+                                fallbackColor: isSelected
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.onSurfaceVariant,
                               ),
                               title: Text(
                                 p.name,
@@ -747,7 +752,11 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                                   contentPadding: EdgeInsets.zero,
                                   leading: CircleAvatar(
                                     backgroundColor: Colors.indigo.shade50,
-                                    child: const Icon(Icons.folder_special_rounded, color: Colors.indigo),
+                                    child: PortfolioIconHelper.buildPortfolioIcon(
+                                      p.color,
+                                      size: 24,
+                                      fallbackColor: Colors.indigo,
+                                    ),
                                   ),
                                   title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
                                   subtitle: p.description != null && p.description!.isNotEmpty
@@ -834,79 +843,153 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   }) async {
     final nameCtrl = TextEditingController(text: portfolioToEdit?.name ?? '');
     final descCtrl = TextEditingController(text: portfolioToEdit?.description ?? '');
+    String? selectedIconKey = PortfolioIconHelper.extractIconKey(portfolioToEdit?.color);
     final isEdit = portfolioToEdit != null;
 
     final result = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (dlgCtx, isBottomSheet) {
         final primaryText = VaultTheme.primaryText(dlgCtx);
-        return AdaptiveFormModalShell(
-          isBottomSheet: isBottomSheet,
-          title: isEdit
-              ? (isThai ? 'แก้ไขพอร์ต' : 'Edit Portfolio')
-              : (isThai ? 'สร้างพอร์ตลงทุนใหม่' : 'Create New Portfolio'),
-          leadingIcon: Icons.folder_special_outlined,
-          maxDialogWidth: 460,
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 14,
-                  color: primaryText,
+        final accent = VaultTheme.accent(dlgCtx);
+        final isDark = VaultTheme.isDark(dlgCtx);
+        return StatefulBuilder(
+          builder: (dlgCtx, setModalState) => AdaptiveFormModalShell(
+            isBottomSheet: isBottomSheet,
+            title: isEdit
+                ? (isThai ? 'แก้ไขพอร์ต' : 'Edit Portfolio')
+                : (isThai ? 'สร้างพอร์ตลงทุนใหม่' : 'Create New Portfolio'),
+            leadingIcon: Icons.folder_special_outlined,
+            maxDialogWidth: 460,
+            body: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: InkWell(
+                    onTap: () async {
+                      final chosen = await AppIconSelector.show(
+                        dlgCtx,
+                        currentIcon: selectedIconKey,
+                      );
+                      if (chosen != null) {
+                        setModalState(() => selectedIconKey = chosen);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: isDark ? 0.20 : 0.10),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: accent.withValues(alpha: 0.5)),
+                          ),
+                          child: Center(
+                            child: selectedIconKey != null
+                                ? CategoryIconHelper.buildIconWidget(
+                                    selectedIconKey,
+                                    size: 34,
+                                    color: accent,
+                                  )
+                                : Icon(
+                                    Icons.folder_special_rounded,
+                                    size: 28,
+                                    color: accent,
+                                  ),
+                          ),
+                        ),
+                        Positioned(
+                          right: -4,
+                          bottom: -4,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              color: accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: VaultTheme.surface(dlgCtx),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.edit_rounded,
+                              size: 12,
+                              color: isDark ? const Color(0xFF161311) : Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                decoration: AdaptiveFormModalShell.inputDecoration(
-                  dlgCtx,
-                  labelText: isThai
-                      ? 'ชื่อพอร์ต (เช่น DCA เกษียณ, หุ้นปันผล)'
-                      : 'Portfolio Name',
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 14,
+                    color: primaryText,
+                  ),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    dlgCtx,
+                    labelText: isThai
+                        ? 'ชื่อพอร์ต (เช่น DCA เกษียณ, หุ้นปันผล)'
+                        : 'Portfolio Name',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 13.5,
-                  color: primaryText,
+                const SizedBox(height: 14),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    color: primaryText,
+                  ),
+                  decoration: AdaptiveFormModalShell.inputDecoration(
+                    dlgCtx,
+                    labelText: isThai ? 'คำอธิบาย (ไม่บังคับ)' : 'Description (Optional)',
+                  ),
                 ),
-                decoration: AdaptiveFormModalShell.inputDecoration(
-                  dlgCtx,
-                  labelText: isThai ? 'คำอธิบาย (ไม่บังคับ)' : 'Description (Optional)',
-                ),
-              ),
-            ],
-          ),
-          footer: AdaptiveFormFooter(
-            cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
-            submitLabel: isThai ? 'บันทึก' : 'Save',
-            onCancel: () => Navigator.pop(dlgCtx, false),
-            onSubmit: () {
-              if (nameCtrl.text.trim().isNotEmpty) {
-                Navigator.pop(dlgCtx, true);
-              }
-            },
+              ],
+            ),
+            footer: AdaptiveFormFooter(
+              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+              submitLabel: isThai ? 'บันทึก' : 'Save',
+              onCancel: () => Navigator.pop(dlgCtx, false),
+              onSubmit: () {
+                if (nameCtrl.text.trim().isNotEmpty) {
+                  Navigator.pop(dlgCtx, true);
+                }
+              },
+            ),
           ),
         );
       },
     );
 
     if (result == true) {
+      final encodedColor = PortfolioIconHelper.encodeIconKey(selectedIconKey) ??
+          (PortfolioIconHelper.extractIconKey(portfolioToEdit?.color) == null
+              ? portfolioToEdit?.color
+              : null);
       if (isEdit) {
         await invDao.updatePortfolio(
           id: portfolioToEdit.id,
           name: nameCtrl.text.trim(),
           description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+          color: encodedColor,
         );
       } else {
         await invDao.createPortfolio(
           name: nameCtrl.text.trim(),
           description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+          color: encodedColor,
         );
       }
       if (mounted) setState(() {});
@@ -1520,7 +1603,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: FilterChip(
-                              avatar: const Icon(Icons.folder_special_rounded, size: 15),
+                              avatar: PortfolioIconHelper.buildPortfolioIcon(p.color, size: 16),
                               label: Text(p.name),
                               selected: isSel,
                               onSelected: (val) {

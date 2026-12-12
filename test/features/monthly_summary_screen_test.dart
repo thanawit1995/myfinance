@@ -130,7 +130,11 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.byType(PieChart), findsOneWidget);
-        expect(find.byType(PeriodComparisonPanel), findsOneWidget);
+        expect(find.byType(PeriodComparisonPanel), findsNothing);
+        expect(
+          find.byKey(const Key('summary_appbar_compare_btn')),
+          findsOneWidget,
+        );
 
         // Comparison table rows (Avg/Total) must be hidden initially
         expect(find.byKey(const Key('comparison_preset_last3')), findsNothing);
@@ -139,48 +143,85 @@ void main() {
   });
 
   group('MonthlySummaryScreen Interactive Comparison & Controls', () {
-    testWidgets('expands comparison table, switches presets, toggles Short/Full, and jumps period on row tap', (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+    testWidgets(
+      'opens comparison modal with vertical bar chart and budgeted-only toggle, switches presets, toggles Short/Full, and jumps period on row tap',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
 
-      final db = await createSeededDb();
-      addTearDown(() async => await db.close());
+        final db = await createSeededDb();
+        addTearDown(() async => await db.close());
 
-      await tester.pumpWidget(buildHarness(db: db, theme: LumiTheme.lightTheme));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          buildHarness(db: db, theme: LumiTheme.lightTheme),
+        );
+        await tester.pumpAndSettle();
 
-      // Initially collapsed
-      expect(find.text('เฉลี่ย'), findsNothing);
+        // Initially hidden
+        expect(find.text('เฉลี่ย'), findsNothing);
+        expect(find.byType(BarChart), findsNothing);
 
-      // Expand comparison table
-      await tester.tap(find.byKey(const Key('comparison_panel_toggle')));
-      await tester.pumpAndSettle();
+        // Open comparison modal from top AppBar bar chart button
+        await tester.tap(find.byKey(const Key('summary_appbar_compare_btn')));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('comparison_preset_last3')), findsOneWidget);
-      expect(find.text('เฉลี่ย'), findsOneWidget);
-      expect(find.text('รวม'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        expect(find.byType(BarChart), findsOneWidget);
+        expect(
+          find.byKey(const Key('comparison_budgeted_only_toggle')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('comparison_preset_last3')), findsOneWidget);
+        await tester.ensureVisible(find.text('เฉลี่ย'));
+        expect(find.text('เฉลี่ย'), findsOneWidget);
+        expect(find.text('รวม'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-      // Switch to 3M preset
-      await tester.tap(find.byKey(const Key('comparison_preset_last3')));
-      await tester.pumpAndSettle();
-      expect(find.text('ต.ค. 26'), findsOneWidget);
+        // Toggle budgeted-only filter
+        await tester.ensureVisible(
+          find.byKey(const Key('comparison_budgeted_only_toggle')),
+        );
+        await tester.tap(
+          find.byKey(const Key('comparison_budgeted_only_toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
 
-      // Toggle Full number format
-      await tester.tap(find.byKey(const Key('comparison_format_full')));
-      await tester.pumpAndSettle();
-      expect(find.text('ตุลาคม 2026'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+        // Toggle back to all expenses & income
+        await tester.tap(
+          find.byKey(const Key('comparison_budgeted_only_toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
 
-      // Tap Oct 2026 row in table to jump to October 2026
-      await tester.tap(find.text('ตุลาคม 2026'));
-      await tester.pumpAndSettle();
+        // Switch to 3M preset
+        await tester.ensureVisible(
+          find.byKey(const Key('comparison_preset_last3')),
+        );
+        await tester.tap(find.byKey(const Key('comparison_preset_last3')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('ต.ค. 26').last);
+        expect(find.text('ต.ค. 26'), findsWidgets);
 
-      // Header should now display ตุลาคม 2026
-      expect(find.text('ตุลาคม 2026'), findsWidgets);
-      expect(tester.takeException(), isNull);
-    });
+        // Toggle Full number format
+        await tester.ensureVisible(
+          find.byKey(const Key('comparison_format_full')),
+        );
+        await tester.tap(find.byKey(const Key('comparison_format_full')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('ตุลาคม 2026'));
+        expect(find.text('ตุลาคม 2026'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Tap Oct 2026 row in table to jump to October 2026
+        await tester.tap(find.text('ตุลาคม 2026'));
+        await tester.pumpAndSettle();
+
+        // Header should now display ตุลาคม 2026
+        expect(find.text('ตุลาคม 2026'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('switches category tab and accounting basis without errors', (tester) async {
       tester.view.physicalSize = const Size(1280, 900);

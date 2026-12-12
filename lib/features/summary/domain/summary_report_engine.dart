@@ -568,7 +568,10 @@ class SummaryReportEngine {
         t.categoryId == _investBuyCategoryId;
   }
 
-  static ClassifiedPeriodTotals classifyTransactions(List<Transaction> txs) {
+  static ClassifiedPeriodTotals classifyTransactions(
+    List<Transaction> txs, {
+    Set<String>? allowedExpenseCategoryIds,
+  }) {
     int livingIncomeSatang = 0;
     int accruedIncomeSatang = 0;
     int expenseSatang = 0;
@@ -619,9 +622,11 @@ class SummaryReportEngine {
         if (isInvestmentBuy(t)) {
           investmentSatang += cost;
         } else {
-          expenseSatang += cost;
           final catId = t.categoryId ?? 'uncategorized';
-          expenseByCat[catId] = (expenseByCat[catId] ?? 0) + cost;
+          if (allowedExpenseCategoryIds == null || allowedExpenseCategoryIds.contains(catId)) {
+            expenseSatang += cost;
+            expenseByCat[catId] = (expenseByCat[catId] ?? 0) + cost;
+          }
         }
       }
     }
@@ -820,6 +825,7 @@ class SummaryReportEngine {
     DateTimeRange? customRange,
     String? customPrevLabel,
     String? customYoYLabel,
+    Set<String>? allowedExpenseCategoryIds,
   }) async {
     final specs = _buildComparisonSpecs(
       granularity: granularity,
@@ -841,7 +847,12 @@ class SummaryReportEngine {
     }).toList();
 
     final txLists = await Future.wait(futures);
-    final classified = txLists.map(classifyTransactions).toList();
+    final classified = txLists
+        .map((txs) => classifyTransactions(
+              txs,
+              allowedExpenseCategoryIds: allowedExpenseCategoryIds,
+            ))
+        .toList();
 
     final rows = <PeriodComparisonRow>[];
     int totalIncome = 0;

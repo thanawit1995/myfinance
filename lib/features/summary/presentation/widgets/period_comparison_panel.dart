@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -14,6 +16,9 @@ class PeriodComparisonPanel extends StatefulWidget {
   final PeriodComparisonTableData? tableData;
   final bool isLoading;
   final ValueChanged<DateTime>? onSelectPeriod;
+  final bool showHeaderBar;
+  final bool budgetedOnly;
+  final ValueChanged<bool>? onToggleBudgetedOnly;
 
   const PeriodComparisonPanel({
     super.key,
@@ -27,6 +32,9 @@ class PeriodComparisonPanel extends StatefulWidget {
     required this.tableData,
     required this.isLoading,
     this.onSelectPeriod,
+    this.showHeaderBar = true,
+    this.budgetedOnly = false,
+    this.onToggleBudgetedOnly,
   });
 
   @override
@@ -90,6 +98,10 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
 
     final expDelta = widget.currentReport.expenseDeltaPercent;
     final savDelta = widget.currentReport.savingsDeltaPercent;
+
+    if (!widget.showHeaderBar) {
+      return _buildExpandedContent(context, l10n);
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -318,6 +330,65 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
               ),
               const SizedBox(height: 10),
 
+              if (widget.onToggleBudgetedOnly != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Material(
+                    color: widget.budgetedOnly
+                        ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
+                        : surfaceSubtle,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      key: const Key('comparison_budgeted_only_toggle'),
+                      onTap: () => widget.onToggleBudgetedOnly!(!widget.budgetedOnly),
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: widget.budgetedOnly
+                                ? accent.withValues(alpha: 0.75)
+                                : border.withValues(alpha: 0.65),
+                            width: 0.85,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              widget.budgetedOnly
+                                  ? Icons.check_circle_rounded
+                                  : Icons.filter_alt_outlined,
+                              size: 16,
+                              color: widget.budgetedOnly ? accent : secondaryText,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                widget.isThai
+                                    ? 'เฉพาะหมวดที่ตั้งงบ (ตัด Fix Cost)'
+                                    : 'Budgeted categories only (excl. Fix Cost)',
+                                maxLines: 2,
+                                softWrap: true,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: VaultTheme.fontFamily,
+                                  fontSize: 12,
+                                  fontWeight: widget.budgetedOnly ? FontWeight.w700 : FontWeight.w500,
+                                  color: widget.budgetedOnly ? accent : primaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               if (widget.isLoading && widget.tableData == null)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 20),
@@ -340,6 +411,8 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
                   ),
                 )
               else ...[
+                _buildVerticalBarChart(context, l10n, widget.tableData!),
+                const SizedBox(height: 14),
                 if (isNarrow)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -413,6 +486,214 @@ class _PeriodComparisonPanelState extends State<PeriodComparisonPanel> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildVerticalBarChart(
+    BuildContext context,
+    AppLocalizations l10n,
+    PeriodComparisonTableData data,
+  ) {
+    final border = VaultTheme.border(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final mutedText = VaultTheme.mutedText(context);
+    final positive = VaultTheme.positive(context);
+    final negative = VaultTheme.negative(context);
+    final accent = VaultTheme.accent(context);
+    final isDark = VaultTheme.isDark(context);
+
+    // Chronological order left-to-right
+    final chartRows = data.rows.reversed.toList();
+    double maxVal = 0;
+    for (final r in chartRows) {
+      final exp = r.expenseSatang / 100.0;
+      if (exp > maxVal) maxVal = exp;
+      if (!widget.budgetedOnly) {
+        final inc = r.incomeSatang / 100.0;
+        if (inc > maxVal) maxVal = inc;
+      }
+    }
+    final maxY = maxVal <= 0 ? 1000.0 : maxVal * 1.18;
+    final barWidth = chartRows.length <= 4
+        ? 14.0
+        : (chartRows.length <= 7 ? 10.0 : 6.5);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.65),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border.withValues(alpha: 0.55), width: 0.7),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.budgetedOnly
+                      ? (widget.isThai ? 'รายจ่ายเฉพาะหมวดที่ตั้งงบ' : 'Budgeted Expenses Trend')
+                      : (widget.isThai ? 'เปรียบเทียบรายรับ - รายจ่าย' : 'Income vs Expense'),
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: VaultTheme.primaryText(context),
+                  ),
+                ),
+              ),
+              if (!widget.budgetedOnly) ...[
+                _legendDot(positive, l10n.summaryIncome, secondaryText),
+                const SizedBox(width: 10),
+              ],
+              _legendDot(widget.budgetedOnly ? accent : negative, l10n.summaryExpense, secondaryText),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 190,
+            child: BarChart(
+              BarChartData(
+                alignment: BarChartAlignment.spaceAround,
+                maxY: maxY,
+                minY: 0,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: math.max(1.0, maxY / 4),
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: border.withValues(alpha: 0.45),
+                    strokeWidth: 0.6,
+                  ),
+                ),
+                borderData: FlBorderData(show: false),
+                barTouchData: BarTouchData(
+                  enabled: true,
+                  touchTooltipData: BarTouchTooltipData(
+                    getTooltipColor: (_) => isDark ? const Color(0xFF2B2430) : const Color(0xFF1F1B24),
+                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                      final r = chartRows[group.x];
+                      final label = widget.budgetedOnly
+                          ? l10n.summaryExpense
+                          : (rodIndex == 0 ? l10n.summaryIncome : l10n.summaryExpense);
+                      final satang = (rod.toY * 100).round();
+                      return BarTooltipItem(
+                        '${r.fullLabel}\n$label: ${SummaryReportEngine.formatWholeBaht(satang)}',
+                        const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  leftTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 44,
+                      interval: math.max(1.0, maxY / 4),
+                      getTitlesWidget: (val, meta) {
+                        if (val == meta.max) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Text(
+                            SummaryReportEngine.formatCompactBaht((val * 100).round()).replaceFirst('฿', ''),
+                            textAlign: TextAlign.end,
+                            style: TextStyle(fontSize: 10, color: mutedText),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: 28,
+                      getTitlesWidget: (val, _) {
+                        final idx = val.toInt();
+                        if (idx < 0 || idx >= chartRows.length) return const SizedBox.shrink();
+                        // Skip alternating labels when many periods to avoid overlap
+                        if (chartRows.length > 8 && idx.isOdd && idx != chartRows.length - 1) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            chartRows[idx].shortLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 10,
+                              fontWeight: chartRows[idx].isCurrent ? FontWeight.w700 : FontWeight.w500,
+                              color: chartRows[idx].isCurrent ? accent : secondaryText,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                barGroups: List.generate(chartRows.length, (i) {
+                  final r = chartRows[i];
+                  final radius = BorderRadius.vertical(top: Radius.circular(barWidth / 2));
+                  return BarChartGroupData(
+                    x: i,
+                    barsSpace: 3,
+                    barRods: widget.budgetedOnly
+                        ? [
+                            BarChartRodData(
+                              toY: r.expenseSatang / 100.0,
+                              width: barWidth + 4,
+                              color: accent,
+                              borderRadius: radius,
+                            ),
+                          ]
+                        : [
+                            BarChartRodData(
+                              toY: r.incomeSatang / 100.0,
+                              width: barWidth,
+                              color: positive,
+                              borderRadius: radius,
+                            ),
+                            BarChartRodData(
+                              toY: r.expenseSatang / 100.0,
+                              width: barWidth,
+                              color: negative,
+                              borderRadius: radius,
+                            ),
+                          ],
+                  );
+                }),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _legendDot(Color color, String label, Color textColor) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor),
+        ),
+      ],
     );
   }
 

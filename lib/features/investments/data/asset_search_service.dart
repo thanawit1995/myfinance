@@ -6,7 +6,7 @@ import '../domain/market_price_config.dart';
 class AssetSearchSuggestion {
   final String symbol;
   final String displayName;
-  final String assetType; // thai_stock, foreign_stock, etf, mutual_fund, crypto, gold
+  final String assetType; // thai_stock, foreign_stock, etf, mutual_fund, crypto, gold, bond
   final String market;
   final String currencyCode; // THB, USD
   final PriceSyncMode priceSyncMode;
@@ -39,8 +39,18 @@ class AssetSearchSuggestion {
 class AssetSearchService {
   static const Duration _requestTimeout = Duration(seconds: 5);
 
+  /// Generates a public Parqet logo URL for Thai SET (`.BK`), US stocks, and ETFs.
+  static String? buildStockLogoUrl(String? priceSyncSymbol, String assetType) {
+    if (assetType != 'thai_stock' && assetType != 'foreign_stock' && assetType != 'etf') {
+      return null;
+    }
+    final clean = priceSyncSymbol?.trim().toUpperCase();
+    if (clean == null || clean.isEmpty) return null;
+    return 'https://assets.parqet.com/logos/symbol/${Uri.encodeComponent(clean)}?format=png';
+  }
+
   /// Built-in popular Thai/US stocks, ETFs, Crypto & Gold presets (works offline & instantaneously).
-  static const List<AssetSearchSuggestion> popularPresets = [
+  static final List<AssetSearchSuggestion> popularPresets = [
     AssetSearchSuggestion(
       symbol: 'BDMS',
       displayName: 'Bangkok Dusit Medical Services',
@@ -49,6 +59,7 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'BDMS.BK',
+      logoUrl: buildStockLogoUrl('BDMS.BK', 'thai_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'PTT',
@@ -58,6 +69,7 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'PTT.BK',
+      logoUrl: buildStockLogoUrl('PTT.BK', 'thai_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'ADVANC',
@@ -67,6 +79,7 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'ADVANC.BK',
+      logoUrl: buildStockLogoUrl('ADVANC.BK', 'thai_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'AOT',
@@ -76,6 +89,7 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'AOT.BK',
+      logoUrl: buildStockLogoUrl('AOT.BK', 'thai_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'CPALL',
@@ -85,6 +99,27 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'CPALL.BK',
+      logoUrl: buildStockLogoUrl('CPALL.BK', 'thai_stock'),
+    ),
+    AssetSearchSuggestion(
+      symbol: 'KBANK',
+      displayName: 'Kasikornbank Public Company Limited',
+      assetType: 'thai_stock',
+      market: 'SET',
+      currencyCode: 'THB',
+      priceSyncMode: PriceSyncMode.yahoo,
+      priceSyncSymbol: 'KBANK.BK',
+      logoUrl: buildStockLogoUrl('KBANK.BK', 'thai_stock'),
+    ),
+    AssetSearchSuggestion(
+      symbol: 'SCB',
+      displayName: 'SCB X Public Company Limited',
+      assetType: 'thai_stock',
+      market: 'SET',
+      currencyCode: 'THB',
+      priceSyncMode: PriceSyncMode.yahoo,
+      priceSyncSymbol: 'SCB.BK',
+      logoUrl: buildStockLogoUrl('SCB.BK', 'thai_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'VOO',
@@ -94,6 +129,7 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'VOO',
+      logoUrl: buildStockLogoUrl('VOO', 'etf'),
     ),
     AssetSearchSuggestion(
       symbol: 'QQQ',
@@ -103,6 +139,7 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'QQQ',
+      logoUrl: buildStockLogoUrl('QQQ', 'etf'),
     ),
     AssetSearchSuggestion(
       symbol: 'JEPQ',
@@ -112,6 +149,17 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'JEPQ',
+      logoUrl: buildStockLogoUrl('JEPQ', 'etf'),
+    ),
+    AssetSearchSuggestion(
+      symbol: 'SCHD',
+      displayName: 'Schwab U.S. Dividend Equity ETF',
+      assetType: 'etf',
+      market: 'NYSE',
+      currencyCode: 'USD',
+      priceSyncMode: PriceSyncMode.yahoo,
+      priceSyncSymbol: 'SCHD',
+      logoUrl: buildStockLogoUrl('SCHD', 'etf'),
     ),
     AssetSearchSuggestion(
       symbol: 'NVDA',
@@ -121,6 +169,7 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'NVDA',
+      logoUrl: buildStockLogoUrl('NVDA', 'foreign_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'AAPL',
@@ -130,6 +179,17 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'AAPL',
+      logoUrl: buildStockLogoUrl('AAPL', 'foreign_stock'),
+    ),
+    AssetSearchSuggestion(
+      symbol: 'MSFT',
+      displayName: 'Microsoft Corporation',
+      assetType: 'foreign_stock',
+      market: 'NASDAQ',
+      currencyCode: 'USD',
+      priceSyncMode: PriceSyncMode.yahoo,
+      priceSyncSymbol: 'MSFT',
+      logoUrl: buildStockLogoUrl('MSFT', 'foreign_stock'),
     ),
     AssetSearchSuggestion(
       symbol: 'O',
@@ -139,8 +199,27 @@ class AssetSearchService {
       currencyCode: 'USD',
       priceSyncMode: PriceSyncMode.yahoo,
       priceSyncSymbol: 'O',
+      logoUrl: buildStockLogoUrl('O', 'foreign_stock'),
     ),
-    AssetSearchSuggestion(
+    const AssetSearchSuggestion(
+      symbol: 'K-SET50',
+      displayName: 'กองทุนเปิดเค เซ็ท 50',
+      assetType: 'mutual_fund',
+      market: 'KAsset',
+      currencyCode: 'THB',
+      priceSyncMode: PriceSyncMode.thaiMutualFund,
+      priceSyncSymbol: 'K-SET50',
+    ),
+    const AssetSearchSuggestion(
+      symbol: 'SCBS&P500',
+      displayName: 'กองทุนเปิดไทยพาณิชย์ หุ้นยูเอส (SCBS&P500)',
+      assetType: 'mutual_fund',
+      market: 'SCBAM',
+      currencyCode: 'THB',
+      priceSyncMode: PriceSyncMode.thaiMutualFund,
+      priceSyncSymbol: 'SCBS&P500',
+    ),
+    const AssetSearchSuggestion(
       symbol: 'BTC',
       displayName: 'Bitcoin',
       assetType: 'crypto',
@@ -150,7 +229,7 @@ class AssetSearchService {
       priceSyncSymbol: 'BTCUSDT',
       logoUrl: 'https://assets.coingecko.com/coins/images/1/small/bitcoin.png',
     ),
-    AssetSearchSuggestion(
+    const AssetSearchSuggestion(
       symbol: 'ETH',
       displayName: 'Ethereum',
       assetType: 'crypto',
@@ -160,7 +239,17 @@ class AssetSearchService {
       priceSyncSymbol: 'ETHUSDT',
       logoUrl: 'https://assets.coingecko.com/coins/images/279/small/ethereum.png',
     ),
-    AssetSearchSuggestion(
+    const AssetSearchSuggestion(
+      symbol: 'SOL',
+      displayName: 'Solana',
+      assetType: 'crypto',
+      market: 'Binance',
+      currencyCode: 'USD',
+      priceSyncMode: PriceSyncMode.binance,
+      priceSyncSymbol: 'SOLUSDT',
+      logoUrl: 'https://assets.coingecko.com/coins/images/4128/small/solana.png',
+    ),
+    const AssetSearchSuggestion(
       symbol: 'GOLD96.5',
       displayName: 'ทองคำแท่ง 96.5%',
       assetType: 'gold',
@@ -168,7 +257,7 @@ class AssetSearchService {
       currencyCode: 'THB',
       priceSyncMode: PriceSyncMode.goldTh965,
     ),
-    AssetSearchSuggestion(
+    const AssetSearchSuggestion(
       symbol: 'GOLD99.99',
       displayName: 'ทองคำแท่ง 99.99% (Spot)',
       assetType: 'gold',
@@ -178,10 +267,16 @@ class AssetSearchService {
     ),
   ];
 
-  static List<AssetSearchSuggestion> searchPresets(String query) {
+  static List<AssetSearchSuggestion> searchPresets(
+    String query, {
+    String? assetTypeFilter,
+  }) {
     final q = query.trim().toLowerCase();
-    if (q.isEmpty) return popularPresets;
-    return popularPresets.where((item) {
+    final filteredByType = assetTypeFilter == null || assetTypeFilter.isEmpty
+        ? popularPresets
+        : popularPresets.where((item) => item.assetType == assetTypeFilter);
+    if (q.isEmpty) return filteredByType.toList();
+    return filteredByType.where((item) {
       return item.symbol.toLowerCase().contains(q) ||
           item.displayName.toLowerCase().contains(q) ||
           item.market.toLowerCase().contains(q);
@@ -255,6 +350,10 @@ class AssetSearchService {
           .toString()
           .trim();
 
+      final priceSyncSym = quoteType == 'CRYPTOCURRENCY'
+          ? '${displaySymbol}USDT'
+          : rawSymbol.toUpperCase();
+
       results.add(AssetSearchSuggestion(
         symbol: displaySymbol,
         displayName: displayName.isEmpty ? displaySymbol : displayName,
@@ -262,9 +361,8 @@ class AssetSearchService {
         market: market,
         currencyCode: currencyCode,
         priceSyncMode: syncMode,
-        priceSyncSymbol: quoteType == 'CRYPTOCURRENCY'
-            ? '${displaySymbol}USDT'
-            : rawSymbol.toUpperCase(),
+        priceSyncSymbol: priceSyncSym,
+        logoUrl: buildStockLogoUrl(priceSyncSym, assetType),
       ));
     }
     return results;
@@ -297,38 +395,66 @@ class AssetSearchService {
     return results;
   }
 
-  /// Searches local presets + Yahoo Finance + CoinGecko in parallel with graceful offline fallback.
+  /// Searches local presets + Yahoo Finance + CoinGecko filtered optionally by [assetTypeFilter].
   static Future<List<AssetSearchSuggestion>> search(
     String query, {
+    String? assetTypeFilter,
     http.Client? client,
   }) async {
     final q = query.trim();
-    if (q.isEmpty) return popularPresets;
+    final localMatches = searchPresets(q, assetTypeFilter: assetTypeFilter);
+    if (q.isEmpty || q.length < 2) return localMatches;
 
-    final localMatches = searchPresets(q);
-    if (q.length < 2) return localMatches;
+    // Gold & bonds rely on curated local presets / manual entries
+    if (assetTypeFilter == 'gold' || assetTypeFilter == 'bond') {
+      return localMatches;
+    }
 
     final httpClient = client ?? http.Client();
     final ownsClient = client == null;
 
     try {
-      final yahooFuture = _searchYahoo(httpClient, q);
-      final cgFuture = _searchCoinGecko(httpClient, q);
+      final bool includeYahoo = assetTypeFilter == null || assetTypeFilter != 'crypto';
+      final bool includeCoinGecko = assetTypeFilter == null || assetTypeFilter == 'crypto';
 
-      final responses = await Future.wait([yahooFuture, cgFuture]);
+      final List<Future<List<AssetSearchSuggestion>>> tasks = [
+        if (includeYahoo)
+          _searchYahoo(
+            httpClient,
+            (assetTypeFilter == 'thai_stock' && !q.toUpperCase().endsWith('.BK'))
+                ? '$q.BK'
+                : q,
+          )
+        else
+          Future.value(const []),
+        if (includeYahoo && assetTypeFilter == 'thai_stock' && !q.toUpperCase().endsWith('.BK'))
+          _searchYahoo(httpClient, q)
+        else
+          Future.value(const []),
+        if (includeCoinGecko)
+          _searchCoinGecko(httpClient, q)
+        else
+          Future.value(const []),
+      ];
+
+      final responses = await Future.wait(tasks);
       final merged = <String, AssetSearchSuggestion>{};
 
-      // Local presets first for Thai stocks / gold / popular picks
       for (final item in localMatches) {
         merged['${item.symbol}|${item.assetType}'] = item;
       }
-      // Prefer CoinGecko entries for crypto since they include official logos
-      for (final item in responses[1]) {
+      // CoinGecko entries (with official logos)
+      for (final item in responses[2]) {
+        if (assetTypeFilter != null && item.assetType != assetTypeFilter) continue;
         merged['${item.symbol}|${item.assetType}'] = item;
       }
-      for (final item in responses[0]) {
-        final key = '${item.symbol}|${item.assetType}';
-        merged.putIfAbsent(key, () => item);
+      // Yahoo entries (specific .BK pass + generic pass)
+      for (final list in [responses[0], responses[1]]) {
+        for (final item in list) {
+          if (assetTypeFilter != null && item.assetType != assetTypeFilter) continue;
+          final key = '${item.symbol}|${item.assetType}';
+          merged.putIfAbsent(key, () => item);
+        }
       }
 
       return merged.values.take(15).toList();

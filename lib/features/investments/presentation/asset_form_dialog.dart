@@ -55,8 +55,8 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   late TextEditingController _noteController;
   late TextEditingController _couponRateController;
   late TextEditingController _priceSyncSymbolController;
-  final TextEditingController _assetSearchController = TextEditingController();
 
+  String _selectedChip = 'thai_stock'; // any assetType key OR 'others'
   String _selectedAssetType = 'thai_stock';
   String _selectedCurrency = 'THB';
   String? _selectedAccountId;
@@ -66,14 +66,18 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   String? _selectedIcon;
   PriceSyncMode _priceSyncMode = PriceSyncMode.auto;
 
+  bool _isCustomOthersMode = false;
+  bool _isMarketLocked = false;
+  bool _showSearchDropdown = false;
+  bool _isSearchingAssets = false;
+  List<AssetSearchSuggestion> _searchSuggestions = const [];
+  Timer? _searchDebounce;
+
   List<Account> _accounts = [];
   List<InvestmentPortfolio> _portfolios = [];
   bool _isLoadingInitialData = true;
-  List<AssetSearchSuggestion> _searchSuggestions = AssetSearchService.popularPresets;
-  bool _isSearchingAssets = false;
-  Timer? _searchDebounce;
 
-  final _assetTypes = [
+  static const List<Map<String, String>> _assetTypes = [
     {'key': 'thai_stock', 'label': 'หุ้นไทย'},
     {'key': 'foreign_stock', 'label': 'หุ้นต่างประเทศ'},
     {'key': 'etf', 'label': 'ETF'},
@@ -81,6 +85,17 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     {'key': 'crypto', 'label': 'คริปโตเคอร์เรนซี'},
     {'key': 'gold', 'label': 'ทองคำ'},
     {'key': 'bond', 'label': 'พันธบัตร / หุ้นกู้'},
+  ];
+
+  static const List<Map<String, String>> _typeChips = [
+    {'key': 'thai_stock', 'label': 'หุ้นไทย'},
+    {'key': 'foreign_stock', 'label': 'หุ้น US/ตปท.'},
+    {'key': 'etf', 'label': 'ETF'},
+    {'key': 'mutual_fund', 'label': 'กองทุนรวม'},
+    {'key': 'crypto', 'label': 'คริปโต'},
+    {'key': 'gold', 'label': 'ทองคำ'},
+    {'key': 'bond', 'label': 'พันธบัตร'},
+    {'key': 'others', 'label': 'อื่นๆ / สร้างเอง'},
   ];
 
   @override
@@ -110,9 +125,16 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
             _maturityDate = DateTime.tryParse(extra['maturityDate']);
           }
           _couponFrequency = extra['frequency'] ?? 'semi_annually';
+          _isMarketLocked = extra['source'] == 'market';
         } catch (_) {}
       }
+      _selectedChip = _isMarketLocked ? a.assetType : 'others';
+      _isCustomOthersMode = !_isMarketLocked;
     } else {
+      _selectedChip = 'thai_stock';
+      _selectedAssetType = 'thai_stock';
+      _selectedCurrency = 'THB';
+      _searchSuggestions = AssetSearchService.searchPresets('', assetTypeFilter: 'thai_stock');
       if (widget.initialPortfolioId != null && widget.initialPortfolioId != '__unassigned__') {
         _selectedPortfolioId = widget.initialPortfolioId;
       }
@@ -150,7 +172,6 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _assetSearchController.dispose();
     _symbolController.dispose();
     _nameController.dispose();
     _marketController.dispose();
@@ -160,42 +181,128 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     super.dispose();
   }
 
-  void _onAssetSearchChanged(String query) {
+  void _onChipSelected(String key) {
+    _searchDebounce?.cancel();
+    setState(() {
+      _selectedChip = key;
+      _showSearchDropdown = false;
+      _isSearchingAssets = false;
+
+      if (key == 'others') {
+        if (_isMarketLocked) {
+          _symbolController.clear();
+          _nameController.clear();
+          _marketController.clear();
+          _priceSyncSymbolController.clear();
+          _selectedIcon = null;
+        }
+        _isCustomOthersMode = true;
+        _isMarketLocked = false;
+        _priceSyncMode = PriceSyncMode.manual;
+        _searchSuggestions = const [];
+      } else {
+        if (_isMarketLocked) {
+          _symbolController.clear();
+          _nameController.clear();
+          _marketController.clear();
+          _priceSyncSymbolController.clear();
+          _selectedIcon = null;
+        }
+        _isCustomOthersMode = false;
+        _isMarketLocked = false;
+        _selectedAssetType = key;
+        if (key == 'foreign_stock' || key == 'etf' || key == 'crypto') {
+          _selectedCurrency = 'USD';
+        } else {
+          _selectedCurrency = 'THB';
+        }
+        _priceSyncMode = PriceSyncMode.auto;
+        _searchSuggestions = AssetSearchService.searchPresets(
+          _symbolController.text,
+          assetTypeFilter: key,
+        );
+      }
+    });
+
+    if (key != 'others' && _symbolController.text.trim().length >= 2) {
+      _onSymbolSearchChanged(_symbolController.text);
+    }
+  }
+
+  void _clearLockedSelection() {
+    _searchDebounce?.cancel();
+    setState(() {
+      _isMarketLocked = false;
+      _showSearchDropdown = false;
+      _isSearchingAssets = false;
+      _symbolController.clear();
+      _nameController.clear();
+      _marketController.clear();
+      _priceSyncSymbolController.clear();
+      _selectedIcon = null;
+      _priceSyncMode = PriceSyncMode.auto;
+      _searchSuggestions = AssetSearchService.searchPresets(
+        '',
+        assetTypeFilter: _isCustomOthersMode ? null : _selectedChip,
+      );
+    });
+  }
+
+  void _onSymbolSearchChanged(String query) {
+    if (widget.assetToEdit != null || _isCustomOthersMode || _isMarketLocked) {
+      return;
+    }
+
     _searchDebounce?.cancel();
     final trimmed = query.trim();
+    final filter = _selectedChip;
+
     if (trimmed.isEmpty) {
       setState(() {
         _isSearchingAssets = false;
-        _searchSuggestions = AssetSearchService.popularPresets;
+        _showSearchDropdown = false;
+        _searchSuggestions = AssetSearchService.searchPresets('', assetTypeFilter: filter);
       });
       return;
     }
 
     setState(() {
       _isSearchingAssets = true;
-      _searchSuggestions = AssetSearchService.searchPresets(trimmed);
+      _showSearchDropdown = true;
+      _searchSuggestions = AssetSearchService.searchPresets(trimmed, assetTypeFilter: filter);
     });
 
     _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
-      final results = await AssetSearchService.search(trimmed);
-      if (!mounted || _assetSearchController.text.trim() != trimmed) return;
+      final results = await AssetSearchService.search(
+        trimmed,
+        assetTypeFilter: filter,
+      );
+      if (!mounted || _symbolController.text.trim() != trimmed || _isMarketLocked) return;
       setState(() {
         _isSearchingAssets = false;
+        _showSearchDropdown = true;
         _searchSuggestions = results;
       });
     });
   }
 
   void _applySuggestion(AssetSearchSuggestion s) {
+    _searchDebounce?.cancel();
+    FocusScope.of(context).unfocus();
     setState(() {
       _symbolController.text = s.symbol;
       _nameController.text = s.displayName;
+      _selectedChip = s.assetType;
       _selectedAssetType = s.assetType;
       _marketController.text = s.market;
       _selectedCurrency = s.currencyCode;
       _priceSyncMode = s.priceSyncMode;
       _priceSyncSymbolController.text = s.priceSyncSymbol ?? '';
       _selectedIcon = s.iconKey;
+      _showSearchDropdown = false;
+      _isSearchingAssets = false;
+      _isCustomOthersMode = false;
+      _isMarketLocked = true;
     });
   }
 
@@ -209,17 +316,27 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     }
 
     final now = DateTime.now();
-    String? baseExtraJson;
-    if (_selectedAssetType == 'bond') {
-      baseExtraJson = jsonEncode({
-        'couponRate': _couponRateController.text.trim(),
-        'maturityDate': _maturityDate?.toIso8601String(),
-        'frequency': _couponFrequency,
-      });
+    final Map<String, dynamic> baseExtraMap = {};
+    if (widget.assetToEdit?.extraDetailsJson != null &&
+        widget.assetToEdit!.extraDetailsJson!.isNotEmpty) {
+      try {
+        final existing = jsonDecode(widget.assetToEdit!.extraDetailsJson!);
+        if (existing is Map<String, dynamic>) {
+          baseExtraMap.addAll(existing);
+        }
+      } catch (_) {}
     }
+
+    if (_selectedAssetType == 'bond') {
+      baseExtraMap['couponRate'] = _couponRateController.text.trim();
+      baseExtraMap['maturityDate'] = _maturityDate?.toIso8601String();
+      baseExtraMap['frequency'] = _couponFrequency;
+    }
+    baseExtraMap['source'] = _isMarketLocked ? 'market' : 'custom';
+
     final customSyncSymbol = _priceSyncSymbolController.text.trim().toUpperCase();
     final extraJson = AssetPriceSyncConfig.mergeIntoExtraDetailsJson(
-      baseExtraJson,
+      jsonEncode(baseExtraMap),
       AssetPriceSyncConfig(
         mode: _priceSyncMode,
         customSymbol: customSyncSymbol.isEmpty ? null : customSyncSymbol,
@@ -256,12 +373,12 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
       await invDao.updateAsset(
         AssetsCompanion(
           id: Value(widget.assetToEdit!.id),
-          symbol: Value(_symbolController.text.trim().toUpperCase()),
+          symbol: Value(normalizedSymbol),
           name: Value(_nameController.text.trim()),
           assetType: Value(_selectedAssetType),
           currencyCode: Value(_selectedCurrency),
           defaultAccountId: Value(_selectedAccountId!),
-          icon: Value(_selectedIcon),
+          icon: Value(resolvedIcon),
           portfolioId: Value(_selectedPortfolioId),
           market: Value(_marketController.text.trim().isEmpty ? null : _marketController.text.trim()),
           note: Value(_noteController.text.trim().isEmpty ? null : _noteController.text.trim()),
@@ -292,6 +409,10 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
       thickness: 0.6,
       color: border.withValues(alpha: isDark ? 0.45 : 0.7),
     );
+
+    final Widget? lockSuffix = _isMarketLocked
+        ? Icon(Icons.lock_outline_rounded, size: 17, color: secondaryText)
+        : null;
 
     return Scaffold(
       backgroundColor: bg,
@@ -328,9 +449,10 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          // 0. Asset Type ChoiceChips (with "Others / Custom") when creating new asset
                           if (!isEditing) ...[
                             Text(
-                              'ค้นหาอัตโนมัติ (หุ้นไทย / หุ้น US / ETF / คริปโต / ทอง)',
+                              '1. เลือกประเภทสินทรัพย์',
                               style: TextStyle(
                                 fontFamily: VaultTheme.fontFamily,
                                 fontSize: 12.5,
@@ -339,118 +461,69 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            TextField(
-                              controller: _assetSearchController,
-                              onChanged: _onAssetSearchChanged,
-                              style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
-                              decoration: AdaptiveFormModalShell.inputDecoration(
-                                context,
-                                labelText: 'ค้นหาสินทรัพย์ (Stock / ETF / Crypto)',
-                                hintText: 'พิมพ์ชื่อหรือตัวย่อ เช่น BDMS, NVDA, VOO, BTC...',
-                                prefixIcon: Icon(Icons.search_rounded, color: accent),
-                                suffixIcon: _isSearchingAssets
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(12),
-                                        child: SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(strokeWidth: 2),
-                                        ),
-                                      )
-                                    : (_assetSearchController.text.isNotEmpty
-                                        ? IconButton(
-                                            icon: Icon(Icons.close_rounded, color: secondaryText),
-                                            onPressed: () {
-                                              _assetSearchController.clear();
-                                              _onAssetSearchChanged('');
-                                            },
-                                          )
-                                        : null),
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: _typeChips.map((chip) {
+                                final key = chip['key']!;
+                                final label = chip['label']!;
+                                final isSelected = _selectedChip == key;
+                                return ChoiceChip(
+                                  label: Text(
+                                    label,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12.5,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                      color: isSelected
+                                          ? (isDark ? const Color(0xFF161311) : Colors.white)
+                                          : primaryText,
+                                    ),
+                                  ),
+                                  selected: isSelected,
+                                  selectedColor: accent,
+                                  backgroundColor: surface,
+                                  side: BorderSide(
+                                    color: isSelected ? accent : border.withValues(alpha: 0.75),
+                                  ),
+                                  onSelected: (_) => _onChipSelected(key),
+                                );
+                              }).toList(),
                             ),
-                            const SizedBox(height: 8),
-                            if (_assetSearchController.text.trim().isEmpty)
-                              SizedBox(
-                                height: 42,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: _searchSuggestions.length,
-                                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                                  itemBuilder: (ctx, i) {
-                                    final item = _searchSuggestions[i];
-                                    return InkWell(
-                                      onTap: () => _applySuggestion(item),
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        decoration: BoxDecoration(
-                                          color: surface,
-                                          borderRadius: BorderRadius.circular(10),
-                                          border: Border.all(color: border.withValues(alpha: 0.7)),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            CategoryIconHelper.buildIconWidget(item.iconKey, size: 22),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              item.symbol,
-                                              style: TextStyle(
-                                                fontFamily: VaultTheme.fontFamily,
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: primaryText,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              )
-                            else if (_searchSuggestions.isNotEmpty)
-                              Container(
-                                constraints: const BoxConstraints(maxHeight: 220),
-                                decoration: BoxDecoration(
-                                  color: surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: border.withValues(alpha: 0.7)),
-                                ),
-                                child: ListView.separated(
-                                  shrinkWrap: true,
-                                  itemCount: _searchSuggestions.length,
-                                  separatorBuilder: (_, _) => Divider(height: 1, color: border.withValues(alpha: 0.4)),
-                                  itemBuilder: (ctx, i) {
-                                    final item = _searchSuggestions[i];
-                                    return ListTile(
-                                      dense: true,
-                                      leading: CategoryIconHelper.buildIconWidget(item.iconKey, size: 32),
-                                      title: Text(
-                                        '${item.symbol} • ${item.displayName}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontFamily: VaultTheme.fontFamily,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          color: primaryText,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        '${item.market} • ${item.currencyCode}',
-                                        style: TextStyle(fontSize: 11.5, color: secondaryText),
-                                      ),
-                                      trailing: Icon(Icons.bolt_rounded, size: 18, color: accent),
-                                      onTap: () => _applySuggestion(item),
-                                    );
-                                  },
-                                ),
-                              ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                           ],
 
-                          // Icon Selector & Info
+                          // Lock Notice for market-selected assets
+                          if (_isMarketLocked) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: accent.withValues(alpha: 0.35)),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.lock_outline_rounded, size: 18, color: accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'ข้อมูลจากตลาด (ล็อกอัตโนมัติ ไม่สามารถแก้ไขรายละเอียดหลักได้)',
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: primaryText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+
+                          // Icon Selector & Info (always editable, supports local-only upload)
                           Row(
                             children: [
                               InkWell(
@@ -476,7 +549,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                     child: _selectedIcon != null
                                         ? CategoryIconHelper.buildIconWidget(
                                             _selectedIcon,
-                                            size: 26,
+                                            size: 32,
                                             color: accent,
                                           )
                                         : Icon(
@@ -502,7 +575,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                       ),
                                     ),
                                     Text(
-                                      'แตะที่กล่องเพื่อเลือกไอคอนที่ต้องการ',
+                                      'แตะที่กล่องเพื่อเปลี่ยนไอคอน หรืออัปโหลดรูปเฉพาะในเครื่องนี้',
                                       style: TextStyle(
                                         fontFamily: VaultTheme.fontFamily,
                                         fontSize: 11.5,
@@ -516,31 +589,166 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           ),
                           const SizedBox(height: 14),
 
-                          // 1. Symbol & Name
+                          // 1. Symbol (also acts as Live Search in market chip mode)
                           TextFormField(
                             controller: _symbolController,
+                            readOnly: _isMarketLocked,
+                            onChanged: _onSymbolSearchChanged,
+                            textCapitalization: TextCapitalization.characters,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
                             decoration: AdaptiveFormModalShell.inputDecoration(
                               context,
-                              labelText: 'สัญลักษณ์ / ตัวย่อ (Symbol) *',
-                              hintText: 'เช่น PTT, VOO, BTC, ทองแท่ง 96.5%',
+                              labelText: !_isCustomOthersMode && !isEditing
+                                  ? '2. ค้นหา / สัญลักษณ์ (Symbol) *'
+                                  : 'สัญลักษณ์ / ตัวย่อ (Symbol) *',
+                              hintText: _isCustomOthersMode
+                                  ? 'เช่น ออมทรัพย์สหกรณ์, ที่ดิน, หุ้นนอกตลาด'
+                                  : 'พิมพ์ค้นหาในหมวดที่เลือก เช่น BDMS, NVDA, VOO, BTC...',
+                              prefixIcon: (!_isCustomOthersMode && !isEditing)
+                                  ? Icon(Icons.search_rounded, color: accent)
+                                  : null,
+                              suffixIcon: _isSearchingAssets
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      ),
+                                    )
+                                  : (!isEditing && (_symbolController.text.isNotEmpty || _isMarketLocked))
+                                      ? IconButton(
+                                          tooltip: 'ล้างเพื่อเลือกใหม่',
+                                          icon: Icon(Icons.close_rounded, color: secondaryText),
+                                          onPressed: _clearLockedSelection,
+                                        )
+                                      : (_isMarketLocked ? lockSuffix : null),
                             ),
                             validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุสัญลักษณ์' : null,
                           ),
+
+                          // Filtered Quick-Pick Chips (when market mode, symbol empty, not locked)
+                          if (!isEditing &&
+                              !_isCustomOthersMode &&
+                              !_isMarketLocked &&
+                              !_showSearchDropdown &&
+                              _searchSuggestions.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 40,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: _searchSuggestions.length,
+                                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                                itemBuilder: (ctx, i) {
+                                  final item = _searchSuggestions[i];
+                                  return InkWell(
+                                    onTap: () => _applySuggestion(item),
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: surface,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: border.withValues(alpha: 0.7)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          CategoryIconHelper.buildIconWidget(item.iconKey, size: 22),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            item.symbol,
+                                            style: TextStyle(
+                                              fontFamily: VaultTheme.fontFamily,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: primaryText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+
+                          // Search Dropdown (closes automatically upon selection)
+                          if (!isEditing && !_isCustomOthersMode && _showSearchDropdown) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              constraints: const BoxConstraints(maxHeight: 220),
+                              decoration: BoxDecoration(
+                                color: surface,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: accent.withValues(alpha: 0.45)),
+                              ),
+                              child: _searchSuggestions.isEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Text(
+                                        _isSearchingAssets
+                                            ? 'กำลังค้นหา...'
+                                            : 'ไม่พบในหมวดนี้ — แตะ Chip "อื่นๆ / สร้างเอง" ด้านบนเพื่อสร้างเองแบบออฟไลน์ได้',
+                                        style: TextStyle(fontSize: 12.5, color: secondaryText),
+                                      ),
+                                    )
+                                  : ListView.separated(
+                                      shrinkWrap: true,
+                                      itemCount: _searchSuggestions.length,
+                                      separatorBuilder: (_, _) => Divider(height: 1, color: border.withValues(alpha: 0.4)),
+                                      itemBuilder: (ctx, i) {
+                                        final item = _searchSuggestions[i];
+                                        return ListTile(
+                                          dense: true,
+                                          leading: CategoryIconHelper.buildIconWidget(item.iconKey, size: 32),
+                                          title: Text(
+                                            '${item.symbol} • ${item.displayName}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: VaultTheme.fontFamily,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: primaryText,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            '${item.market} • ${item.currencyCode}',
+                                            style: TextStyle(fontSize: 11.5, color: secondaryText),
+                                          ),
+                                          trailing: Icon(Icons.bolt_rounded, size: 18, color: accent),
+                                          onTap: () => _applySuggestion(item),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
+
                           const SizedBox(height: 12),
+
+                          // 2. Asset Name (locked for market assets)
                           TextFormField(
                             controller: _nameController,
-                            style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                            readOnly: _isMarketLocked,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              color: _isMarketLocked ? secondaryText : primaryText,
+                              fontSize: 14,
+                            ),
                             decoration: AdaptiveFormModalShell.inputDecoration(
                               context,
                               labelText: 'ชื่อเต็มของสินทรัพย์ *',
                               hintText: 'เช่น บริษัท ปตท. จำกัด (มหาชน)',
+                              suffixIcon: lockSuffix,
                             ),
                             validator: (val) => val == null || val.trim().isEmpty ? 'กรุณาระบุชื่อสินทรัพย์' : null,
                           ),
                           const SizedBox(height: 12),
 
-                          // 2. Asset Type Dropdown
+                          // 3. Asset Type Dropdown (locked for market assets)
                           AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
@@ -548,6 +756,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                             decoration: AdaptiveFormModalShell.inputDecoration(
                               context,
                               labelText: 'ประเภทสินทรัพย์',
+                              suffixIcon: lockSuffix,
                             ),
                             value: _selectedAssetType,
                             items: _assetTypes
@@ -556,22 +765,24 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                       child: Text(t['label']!, overflow: TextOverflow.ellipsis),
                                     ))
                                 .toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() {
-                                  _selectedAssetType = val;
-                                  if (val == 'foreign_stock' || val == 'etf') {
-                                    _selectedCurrency = 'USD';
-                                  } else if (val == 'thai_stock' || val == 'mutual_fund' || val == 'gold') {
-                                    _selectedCurrency = 'THB';
-                                  }
-                                });
-                              }
-                            },
+                            onChanged: _isMarketLocked
+                                ? null
+                                : (val) {
+                                    if (val != null) {
+                                      setState(() {
+                                        _selectedAssetType = val;
+                                        if (val == 'foreign_stock' || val == 'etf' || val == 'crypto') {
+                                          _selectedCurrency = 'USD';
+                                        } else if (val == 'thai_stock' || val == 'mutual_fund' || val == 'gold') {
+                                          _selectedCurrency = 'THB';
+                                        }
+                                      });
+                                    }
+                                  },
                           ),
                           const SizedBox(height: 12),
 
-                          // 3. Currency & Market
+                          // 4. Currency & Market (both locked for market assets)
                           Row(
                             children: [
                               Expanded(
@@ -583,15 +794,18 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                   decoration: AdaptiveFormModalShell.inputDecoration(
                                     context,
                                     labelText: 'สกุลเงิน',
+                                    suffixIcon: lockSuffix,
                                   ),
                                   value: _selectedCurrency,
                                   items: const [
                                     DropdownMenuItem(value: 'THB', child: Text('THB (฿)')),
                                     DropdownMenuItem(value: 'USD', child: Text('USD (\$)')),
                                   ],
-                                  onChanged: (val) {
-                                    if (val != null) setState(() => _selectedCurrency = val);
-                                  },
+                                  onChanged: _isMarketLocked
+                                      ? null
+                                      : (val) {
+                                          if (val != null) setState(() => _selectedCurrency = val);
+                                        },
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -599,11 +813,17 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                 flex: 3,
                                 child: TextFormField(
                                   controller: _marketController,
-                                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                  readOnly: _isMarketLocked,
+                                  style: TextStyle(
+                                    fontFamily: VaultTheme.fontFamily,
+                                    color: _isMarketLocked ? secondaryText : primaryText,
+                                    fontSize: 14,
+                                  ),
                                   decoration: AdaptiveFormModalShell.inputDecoration(
                                     context,
                                     labelText: 'ตลาด / Exchange',
                                     hintText: 'เช่น SET, NYSE, Binance',
+                                    suffixIcon: lockSuffix,
                                   ),
                                 ),
                               ),
@@ -611,7 +831,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           ),
                           const SizedBox(height: 12),
 
-                          // 4. Default Holding Account
+                          // 5. Default Holding Account (always editable)
                           AppDropdownFormField<String>(
                             isExpanded: true,
                             dropdownColor: surface,
@@ -634,7 +854,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           ),
                           const SizedBox(height: 12),
 
-                          // 4.5 Custom Portfolio Grouping
+                          // 6. Custom Portfolio Grouping (always editable)
                           AppDropdownFormField<String?>(
                             isExpanded: true,
                             dropdownColor: surface,
@@ -682,10 +902,11 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           ),
                           const SizedBox(height: 12),
 
-                          // 5. If Bond: extra fields
+                          // 7. If Bond: extra fields
                           if (_selectedAssetType == 'bond') ...[
                             TextFormField(
                               controller: _couponRateController,
+                              readOnly: _isMarketLocked,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               inputFormatters: [
                                 FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
@@ -695,22 +916,26 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                 context,
                                 labelText: 'อัตราดอกเบี้ยหน้าตั๋ว (% ต่อปี)',
                                 hintText: 'เช่น 3.5',
+                                suffixIcon: lockSuffix,
                               ),
                             ),
                             const SizedBox(height: 12),
                             InkWell(
                               borderRadius: BorderRadius.circular(12),
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: _maturityDate ?? DateTime.now().add(const Duration(days: 365)),
-                                  firstDate: DateTime(2020),
-                                  lastDate: DateTime(2050),
-                                );
-                                if (picked != null) {
-                                  setState(() => _maturityDate = picked);
-                                }
-                              },
+                              onTap: _isMarketLocked
+                                  ? null
+                                  : () async {
+                                      final picked = await showDatePicker(
+                                        context: context,
+                                        initialDate:
+                                            _maturityDate ?? DateTime.now().add(const Duration(days: 365)),
+                                        firstDate: DateTime(2020),
+                                        lastDate: DateTime(2050),
+                                      );
+                                      if (picked != null) {
+                                        setState(() => _maturityDate = picked);
+                                      }
+                                    },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                                 decoration: BoxDecoration(
@@ -725,7 +950,11 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                         _maturityDate == null
                                             ? 'วันครบกำหนดไถ่ถอน (แตะเพื่อเลือก)'
                                             : 'วันครบกำหนด: ${_maturityDate!.day}/${_maturityDate!.month}/${_maturityDate!.year}',
-                                        style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 13.5),
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          color: primaryText,
+                                          fontSize: 13.5,
+                                        ),
                                       ),
                                     ),
                                     Icon(Icons.calendar_today, size: 18, color: accent),
@@ -736,7 +965,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                             const SizedBox(height: 12),
                           ],
 
-                          // 6. Auto Price Sync Settings
+                          // 8. Auto Price Sync Settings (locked for market assets)
                           Builder(
                             builder: (context) {
                               final l10n = AppLocalizations.of(context)!;
@@ -784,6 +1013,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                     decoration: AdaptiveFormModalShell.inputDecoration(
                                       context,
                                       labelText: l10n.priceSyncModeLabel,
+                                      suffixIcon: lockSuffix,
                                     ),
                                     value: _priceSyncMode,
                                     items: PriceSyncMode.values
@@ -797,22 +1027,30 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                                           ),
                                         )
                                         .toList(),
-                                    onChanged: (val) {
-                                      if (val != null) {
-                                        setState(() => _priceSyncMode = val);
-                                      }
-                                    },
+                                    onChanged: _isMarketLocked
+                                        ? null
+                                        : (val) {
+                                            if (val != null) {
+                                              setState(() => _priceSyncMode = val);
+                                            }
+                                          },
                                   ),
                                   if (showCustomSymbol) ...[
                                     const SizedBox(height: 12),
                                     TextFormField(
                                       controller: _priceSyncSymbolController,
+                                      readOnly: _isMarketLocked,
                                       textCapitalization: TextCapitalization.characters,
-                                      style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        color: _isMarketLocked ? secondaryText : primaryText,
+                                        fontSize: 14,
+                                      ),
                                       decoration: AdaptiveFormModalShell.inputDecoration(
                                         context,
                                         labelText: l10n.priceSyncSymbolLabel,
                                         hintText: l10n.priceSyncSymbolHint,
+                                        suffixIcon: lockSuffix,
                                       ),
                                     ),
                                   ],
@@ -822,7 +1060,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                           ),
                           const SizedBox(height: 12),
 
-                          // 7. Note
+                          // 9. Note (always editable)
                           TextFormField(
                             controller: _noteController,
                             style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),

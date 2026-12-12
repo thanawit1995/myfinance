@@ -17,6 +17,15 @@ void main() {
       }
     });
 
+    test('assigns valid https logo URLs to major Thai banks & brokers', () {
+      for (final id in ['kbank', 'scb', 'bbl', 'ktb', 'bay', 'ttb', 'gsb', 'dime', 'bitkub', 'ktc']) {
+        final bank = BankCatalog.findById(id);
+        expect(bank, isNotNull, reason: 'Missing $id');
+        expect(bank!.logoUrl, isNotNull, reason: 'Missing logoUrl for $id');
+        expect(bank.logoUrl!.startsWith('https://'), isTrue, reason: 'Invalid URL for $id');
+      }
+    });
+
     test('findById and iconKey resolve preset accurately', () {
       final scb = BankCatalog.findById('SCB');
       expect(scb, isNotNull);

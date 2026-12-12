@@ -2115,7 +2115,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                 ),
                 icon: const Icon(Icons.add_circle_outline, size: 20),
                 label: Text(
-                  isThai ? '+ เพิ่มสินทรัพย์ใหม่' : '+ Add New Asset',
+                  isThai ? 'เพิ่มสินทรัพย์ใหม่' : 'Add New Asset',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5),
                 ),
                 onPressed: () async {

@@ -1,11 +1,15 @@
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../catalog/bank_catalog.dart';
+import '../services/local_custom_icon_store.dart';
 import '../theme/vault_theme.dart';
 import 'category_icon_helper.dart';
 
 /// Reusable icon picker sheet for Accounts, Assets, and Categories.
-/// Uses lightweight vector/preset references (`bank:...` and Material icons)
-/// with no local photo upload bloat.
+/// Supports local-only custom photo uploads (not synced/backed up) alongside
+/// lightweight bank presets and Material icons.
 class AppIconSelector extends StatelessWidget {
   final String? currentIcon;
   final ValueChanged<String> onSelected;
@@ -65,6 +69,86 @@ class AppIconSelector extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
+
+              // Local-only image upload (never synced or included in Time Machine backups)
+              InkWell(
+                onTap: () async {
+                  final result = await FilePicker.platform.pickFiles(
+                    type: FileType.image,
+                    withData: true,
+                  );
+                  if (result == null || result.files.isEmpty) return;
+                  final file = result.files.first;
+                  Uint8List? bytes = file.bytes;
+                  if (bytes == null && !kIsWeb && file.path != null) {
+                    bytes = await File(file.path!).readAsBytes();
+                  }
+                  if (bytes == null) return;
+
+                  final savedKey = await LocalCustomIconStore.saveCustomIconBytes(bytes);
+                  if (savedKey != null && ctx.mounted) {
+                    Navigator.pop(ctx, savedKey);
+                  }
+                },
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: VaultTheme.accent(context).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: VaultTheme.accent(context).withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.add_photo_alternate_rounded,
+                            color: VaultTheme.accent(context),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              isThai
+                                  ? 'อัปโหลดรูปภาพ (เก็บเฉพาะในเครื่องนี้)'
+                                  : 'Upload Image (This Device Only)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: VaultTheme.accent(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isThai
+                            ? 'เก็บเฉพาะในเครื่องนี้ ไม่ซิงก์ขึ้นคลาวด์และไม่รวมในสำรองข้อมูล'
+                            : 'Stored locally on this device only (excluded from cloud backup)',
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: VaultTheme.fontFamily,
+                          fontSize: 11,
+                          color: VaultTheme.secondaryText(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+
               Expanded(
                 child: ListView(
                   controller: scrollController,

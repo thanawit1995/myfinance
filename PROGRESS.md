@@ -1,6 +1,19 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Bank Quick-Pick Catalog, Live Asset Search & Auto Logo/Ticker Badges, Remove Custom Photo Upload & Remove CSV/Excel Import)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Real Bank/Stock Logos, Asset Type Chips & Market Lock, Local-Only Icon Upload & Portfolio Button Polish)
+
+- [x] **Real Logos, Asset Type Chips + Market Lock, Local-Only Icon Upload & Duplicate `+` Fix (`portfolio_screen.dart`, `local_custom_icon_store.dart`, `app_icon_selector.dart`, `bank_catalog.dart`, `category_icon_helper.dart`, `asset_search_service.dart`, `asset_form_dialog.dart`, `bank_catalog_test.dart`, `asset_search_service_test.dart`, `category_icon_helper_test.dart`) (12 ธ.ค. 2026)**:
+  - **แก้ไขปุ่ม `+` ซ้ำซ้อน (`portfolio_screen.dart`)**: ลบเครื่องหมาย `+` ออกจากข้อความปุ่ม **"เพิ่มสินทรัพย์ใหม่"** ให้เหลือเฉพาะไอคอนวงกลมบวกด้านหน้า
+  - **เพิ่มโลโก้จริงสำหรับธนาคารไทย, โบรกเกอร์, หุ้นไทย, หุ้น US, ETF และคริปโต (`bank_catalog.dart`, `asset_search_service.dart`, `category_icon_helper.dart`)**:
+    - เพิ่ม `logoUrl` ให้ธนาคารไทย 14 แห่ง (KBANK, SCB, BBL, KTB, BAY, ttb, GSB, BAAC, GHB, KKP, UOB, CIMB, LHB, TISCO) และแอป/โบรกเกอร์ (TrueMoney, KTC, CardX, Dime!, Finnomena, Bitkub, Binance, IBKR, Webull) พร้อมป้ายสีแบรนด์สำรองเมื่อออฟไลน์
+    - ดึงโลโก้หุ้นไทย (`.BK`), หุ้น US และ ETF จาก Parqet Logo CDN และคริปโตจาก CoinGecko โดยเก็บใน DB แค่รหัสสั้นๆ (`bank:...` / `logo:SYM|URL`)
+  - **ปรับ UX หน้าเพิ่มสินทรัพย์ (`asset_form_dialog.dart`)**:
+    - วาง **Chip เลือกประเภทสินทรัพย์** (หุ้นไทย, หุ้น US/ตปท., ETF, กองทุนรวม, คริปโต, ทองคำ, พันธบัตร, และ **`อื่นๆ / สร้างเอง`**) ไว้ด้านบนสุดและให้ช่อง `Symbol` ทำหน้าที่ค้นหาในตัวเดียว
+    - เมื่อเลือกสินทรัพย์จากระบบ → ปิด dropdown ผลค้นหาอัตโนมัติและ **ล็อกถาวร** 5 ช่องหลัก (ชื่อสินทรัพย์, ประเภท, สกุลเงิน, ตลาด, การซิงก์ราคา) พร้อมบันทึก `source: market` ไว้ใน `extraDetailsJson`
+    - เมื่อเลือก **`อื่นๆ / สร้างเอง`** → ปิดการค้นหาออนไลน์และปลดล็อกให้กรอกและแก้ไขเองได้ทุกช่อง
+  - **เพิ่มอัปโหลดรูปไอคอนเฉพาะในเครื่อง (`local_custom_icon_store.dart`, `app_icon_selector.dart`)**:
+    - ย่อขนาดรูปเป็น PNG 160×160 ด้วย `dart:ui` และเก็บในเครื่อง (`local_icon:<uuid>.png`) **ไม่ซิงก์ขึ้นคลาวด์และไม่รวมใน Time Machine**
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **420/420** tests
 
 - [x] **Bank Catalog Quick-Pick, Live Asset Search, Lightweight Logo/Ticker Badges & Remove Import Feature (`bank_catalog.dart`, `category_icon_helper.dart`, `app_icon_selector.dart`, `add_account_dialog.dart`, `asset_search_service.dart`, `asset_form_dialog.dart`, `income_tax_classifier.dart`, `settings_screen.dart`, `bank_catalog_test.dart`, `asset_search_service_test.dart`, `category_icon_helper_test.dart`) (12 ธ.ค. 2026)**:
   - **คลังธนาคาร & ป้าย Ticker อัตโนมัติ (`bank_catalog.dart`, `category_icon_helper.dart`, `add_account_dialog.dart`)**:

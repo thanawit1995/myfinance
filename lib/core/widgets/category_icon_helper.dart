@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../catalog/bank_catalog.dart';
+import '../services/local_custom_icon_store.dart';
 
 class CategoryIconHelper {
   static const Map<String, IconData> iconMap = {
@@ -168,17 +170,41 @@ class CategoryIconHelper {
     BoxFit fit = BoxFit.cover,
   }) {
     if (iconName != null && iconName.isNotEmpty) {
-      // 1. Bank/Wallet/Broker preset: "bank:<id>"
+      // 0. Local-only uploaded icon (`local_icon:<id>.png`) — never synced/backed up
+      if (LocalCustomIconStore.isLocalIconKey(iconName)) {
+        return _LocalCustomIconWidget(
+          iconKey: iconName,
+          size: size,
+          fallbackColor: color,
+        );
+      }
+
+      // 1. Bank/Wallet/Broker preset: "bank:<id>" (official CDN logo with brand badge fallback)
       if (iconName.startsWith(BankCatalog.iconPrefix)) {
         final bankId = iconName.substring(BankCatalog.iconPrefix.length);
         final preset = BankCatalog.findById(bankId);
         if (preset != null) {
-          return _buildMonogramBadge(
+          final badgeFallback = _buildMonogramBadge(
             label: preset.shortCode,
             size: size,
             backgroundColor: Color(preset.brandColorValue),
             foregroundColor: Color(preset.textColorValue),
           );
+          final logoUrl = preset.logoUrl;
+          if (logoUrl != null && logoUrl.startsWith('http')) {
+            return ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.28),
+              child: Image.network(
+                logoUrl,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                cacheWidth: (size * 2).round(),
+                errorBuilder: (_, _, _) => badgeFallback,
+              ),
+            );
+          }
+          return badgeFallback;
         }
       }
 
@@ -291,11 +317,102 @@ class CategoryIconHelper {
     if (iconName == null ||
         iconName.isEmpty ||
         iconName.startsWith('data:image') ||
+        LocalCustomIconStore.isLocalIconKey(iconName) ||
         iconName.startsWith(BankCatalog.iconPrefix) ||
         iconName.startsWith('ticker:') ||
         iconName.startsWith('logo:')) {
       return Icons.category;
     }
     return iconMap[iconName] ?? Icons.category;
+  }
+}
+
+class _LocalCustomIconWidget extends StatefulWidget {
+  final String iconKey;
+  final double size;
+  final Color? fallbackColor;
+
+  const _LocalCustomIconWidget({
+    required this.iconKey,
+    required this.size,
+    this.fallbackColor,
+  });
+
+  @override
+  State<_LocalCustomIconWidget> createState() => _LocalCustomIconWidgetState();
+}
+
+class _LocalCustomIconWidgetState extends State<_LocalCustomIconWidget> {
+  Future<Uint8List?>? _bytesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _initFuture();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LocalCustomIconWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.iconKey != widget.iconKey) {
+      _initFuture();
+    }
+  }
+
+  void _initFuture() {
+    if (LocalCustomIconStore.getCachedBytes(widget.iconKey) == null) {
+      _bytesFuture = LocalCustomIconStore.loadBytes(widget.iconKey);
+    } else {
+      _bytesFuture = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cached = LocalCustomIconStore.getCachedBytes(widget.iconKey);
+    if (cached != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(widget.size * 0.28),
+        child: Image.memory(
+          cached,
+          width: widget.size,
+          height: widget.size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Icon(
+            Icons.image_outlined,
+            size: widget.size * 0.85,
+            color: widget.fallbackColor,
+          ),
+        ),
+      );
+    }
+
+    return FutureBuilder<Uint8List?>(
+      future: _bytesFuture,
+      builder: (ctx, snap) {
+        final bytes = snap.data;
+        if (bytes != null) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(widget.size * 0.28),
+            child: Image.memory(
+              bytes,
+              width: widget.size,
+              height: widget.size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(
+                Icons.image_outlined,
+                size: widget.size * 0.85,
+                color: widget.fallbackColor,
+              ),
+            ),
+          );
+        }
+        return Icon(
+          Icons.image_outlined,
+          size: widget.size * 0.85,
+          color: widget.fallbackColor,
+        );
+      },
+    );
   }
 }

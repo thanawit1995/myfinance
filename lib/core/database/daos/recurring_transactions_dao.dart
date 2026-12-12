@@ -104,8 +104,34 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
     );
   }
 
+  String _cleanRuleNote(String? rawNote) {
+    if (rawNote == null) return '';
+    return rawNote
+        .replaceAll(RegExp(r'\[work_period:(prev_month|same_month)\]'), '')
+        .replaceAll(RegExp(r'\[tax_cat:[a-zA-Z0-9_]+\]'), '')
+        .replaceAll(RegExp(r'\[(?:dom|day_of_month):\d+\]'), '')
+        .replaceAll('[accrued]', '')
+        .trim()
+        .toLowerCase();
+  }
+
+  String? _expectedWorkPeriodFor(RecurringRule rule, DateTime targetDate) {
+    if (rule.transactionType != 'income') return null;
+    final local = targetDate.toLocal();
+    final raw = rule.note ?? '';
+    if (raw.contains('[work_period:prev_month]') || raw.contains('[accrued]')) {
+      final prev = DateTime(local.year, local.month - 1, 1);
+      return '${prev.year}-${prev.month.toString().padLeft(2, '0')}';
+    }
+    if (raw.contains('[work_period:same_month]')) {
+      return '${local.year}-${local.month.toString().padLeft(2, '0')}';
+    }
+    return null;
+  }
+
   /// Checks whether a given recurring rule has already been posted or satisfied for [targetDate].
-  /// For monthly rules: checks if any transaction exists in targetDate's calendar month matching the rule.
+  /// For monthly rules: checks if any transaction exists matching this rule & period/month (including
+  /// accrued income received into a different account or matched via workPeriod).
   /// For non-monthly rules: checks if any transaction exists on targetDate.
   Future<bool> isOccurrenceAlreadyPosted({
     required RecurringRule rule,
@@ -120,7 +146,49 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
         .get();
     if (linked.isNotEmpty) return true;
 
-    // 2. Legacy fallback for rows created before the link columns existed.
+    final rTitle = rule.title.trim().toLowerCase();
+    final rCleanNote = _cleanRuleNote(rule.note);
+    final expectedWorkPeriod = _expectedWorkPeriodFor(rule, targetDate);
+
+    bool matchesRule(Transaction t, {required bool requireSameAccountForTagOnly}) {
+      final tTag = (t.tag ?? '').toLowerCase();
+      final tNote = (t.note ?? '').trim().toLowerCase();
+      final hasRecurringTag = tTag.contains('recurring_auto') ||
+          tTag.contains('recurring_manual_confirmed') ||
+          tTag.contains('recurring_early_posted');
+      final hasTitleMatch = tNote.isNotEmpty &&
+          ((rTitle.isNotEmpty && (tNote.contains(rTitle) || rTitle.contains(tNote))) ||
+              (rCleanNote.isNotEmpty &&
+                  (tNote.contains(rCleanNote) || rCleanNote.contains(tNote))));
+      final sameAccount =
+          t.sourceAccountId == rule.sourceAccountId || t.sourceAccountId == null;
+      final sameAmount = t.amountOriginalSatang == rule.amountSatang ||
+          (t.expectedAmountSatang != null && t.expectedAmountSatang == rule.amountSatang);
+
+      if (hasTitleMatch && (hasRecurringTag || sameAmount)) return true;
+      if (sameAmount && hasRecurringTag && (!requireSameAccountForTagOnly || sameAccount)) {
+        return true;
+      }
+      return false;
+    }
+
+    // 2. Work-period check for accrued / work-period income rules (cross-account safe):
+    //    If the user manually recorded or marked received this period's income into any account
+    //    (e.g., on 11/12/2026 for 2026-11), do NOT re-create the accrued occurrence on 10/12/2026.
+    if (expectedWorkPeriod != null) {
+      final workPeriodTxs = await (select(transactions)
+            ..where((t) =>
+                t.deletedAt.isNull() &
+                t.transactionType.equals(rule.transactionType) &
+                t.workPeriod.equals(expectedWorkPeriod)))
+          .get();
+      if (workPeriodTxs.any((t) => matchesRule(t, requireSameAccountForTagOnly: false))) {
+        return true;
+      }
+    }
+
+    // 3. Date-range fallback (handles cross-account receives in the same cycle while
+    //    not blocking creation if a transaction explicitly belongs to a different workPeriod).
     final localTarget = targetDate.toLocal();
     final DateTime rangeStart;
     final DateTime rangeEnd;
@@ -137,28 +205,18 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
               t.deletedAt.isNull() &
               t.transactionDate.isBiggerOrEqualValue(rangeStart) &
               t.transactionDate.isSmallerOrEqualValue(rangeEnd) &
-              t.transactionType.equals(rule.transactionType) &
-              (t.sourceAccountId.equals(rule.sourceAccountId) | t.sourceAccountId.isNull())))
+              t.transactionType.equals(rule.transactionType)))
         .get();
 
-    final rTitle = rule.title.trim().toLowerCase();
-    final rNote = (rule.note ?? '').trim().toLowerCase();
-
     return existingTxs.any((t) {
-      final tTag = (t.tag ?? '').toLowerCase();
-      final tNote = (t.note ?? '').toLowerCase();
-      final hasRecurringTag = tTag.contains('recurring_auto') ||
-          tTag.contains('recurring_manual_confirmed') ||
-          tTag.contains('recurring_early_posted');
-      final hasTitleMatch = tNote.contains(rTitle) ||
-          rTitle.contains(tNote) ||
-          (rNote.isNotEmpty && (tNote.contains(rNote) || rNote.contains(tNote)));
-
-      // 1. If it has recurring tag and title match, it is definitely this occurrence (even if amount was adjusted)
-      if (hasRecurringTag && hasTitleMatch) return true;
-      // 2. If it has exact amount and either recurring tag or title match
-      if (t.amountOriginalSatang == rule.amountSatang && (hasRecurringTag || hasTitleMatch)) return true;
-      return false;
+      final tWorkPeriod = t.workPeriod?.trim();
+      if (expectedWorkPeriod != null &&
+          tWorkPeriod != null &&
+          tWorkPeriod.isNotEmpty &&
+          tWorkPeriod != expectedWorkPeriod) {
+        return false;
+      }
+      return matchesRule(t, requireSameAccountForTagOnly: true);
     });
   }
 
@@ -755,28 +813,11 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
       cleanNote = 'ยืนยันจากกฎ: ${rule.title}';
     }
 
-    // Idempotency check: see if a transaction for this rule has already been posted on dueDate
-    final dayStart = DateTime(dueDate.year, dueDate.month, dueDate.day);
-    final dayEnd = DateTime(dueDate.year, dueDate.month, dueDate.day, 23, 59, 59, 999);
-
-    final existingTxs = await (select(transactions)
-          ..where((t) =>
-              t.deletedAt.isNull() &
-              t.transactionDate.isBiggerOrEqualValue(dayStart) &
-              t.transactionDate.isSmallerOrEqualValue(dayEnd) &
-              t.transactionType.equals(rule.transactionType) &
-              t.amountOriginalSatang.equals(rule.amountSatang) &
-              (t.sourceAccountId.equals(rule.sourceAccountId) | t.sourceAccountId.isNull())))
-        .get();
-
-    final hasAlreadyPosted = existingTxs.any((t) {
-      final tTag = t.tag ?? '';
-      final tNote = t.note ?? '';
-      return tTag.contains('recurring_auto') ||
-          tTag.contains('recurring_manual_confirmed') ||
-          tNote.contains(rule.title) ||
-          (rule.note != null && rule.note!.isNotEmpty && tNote.contains(rule.note!));
-    });
+    // Idempotency check across linked rows, workPeriod, and same-cycle matches
+    final hasAlreadyPosted = await isOccurrenceAlreadyPosted(
+      rule: rule,
+      targetDate: dueDate,
+    );
 
     if (!hasAlreadyPosted) {
       await into(transactions).insert(

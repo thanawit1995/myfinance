@@ -183,4 +183,99 @@ void main() {
       expect(tx.updatedAt, created);
     });
   });
+
+  group('Accrued income workPeriod & cross-account deduplication', () {
+    test(
+      'does NOT duplicate when matching workPeriod (2026-11) is already received manually in another account',
+      () async {
+        final due = DateTime(2026, 12, 10);
+        await createRule(
+          id: 'r-acc-1',
+          next: due,
+          title: 'เงินหมื่นไม่ทำเวช',
+          note: '[accrued] [work_period:prev_month]',
+          dom: 10,
+        );
+
+        final accounts = await db.accountsDao.getActiveAccounts();
+        final otherAcc = accounts.firstWhere((a) => a.name != 'SCB');
+
+        // User recorded receipt on 11/12/2026 into a different bank account without rule link
+        await db.into(db.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'manual-nov-1',
+                transactionType: 'income',
+                amountOriginalSatang: 1000000,
+                currencyCode: 'THB',
+                amountThbSatang: 1000000,
+                sourceAccountId: Value(otherAcc.id),
+                transactionDate: DateTime(2026, 12, 11),
+                workPeriod: const Value('2026-11'),
+                isCleared: const Value(true),
+                note: const Value('เงินหมื่นไม่ทำเวช'),
+                tag: const Value('รายได้รอบ พ.ย. 2026'),
+                createdAt: DateTime(2026, 12, 11),
+                updatedAt: DateTime(2026, 12, 11),
+              ),
+            );
+
+        final posted = await db.recurringTransactionsDao.processDueRules(
+          nowOverride: DateTime(2026, 12, 12),
+        );
+        expect(posted, 0);
+
+        final allMatching = (await db.transactionsDao.getAllTransactions())
+            .where((t) => (t.note ?? '').contains('เงินหมื่นไม่ทำเวช'))
+            .toList();
+        expect(allMatching.length, 1);
+      },
+    );
+
+    test(
+      'still posts Nov 2026 accrued occurrence when Dec receipt belongs to an older workPeriod (2026-10)',
+      () async {
+        final due = DateTime(2026, 12, 10);
+        await createRule(
+          id: 'r-acc-2',
+          next: due,
+          title: 'เงินส่งเสริมพิเศษ',
+          note: '[accrued] [work_period:prev_month]',
+          dom: 10,
+        );
+
+        final accounts = await db.accountsDao.getActiveAccounts();
+        final scb = accounts.firstWhere((a) => a.name == 'SCB');
+
+        // User received Oct 2026 back-pay on 11/12/2026
+        await db.into(db.transactions).insert(
+              TransactionsCompanion.insert(
+                id: 'oct-backpay-1',
+                transactionType: 'income',
+                amountOriginalSatang: 1000000,
+                currencyCode: 'THB',
+                amountThbSatang: 1000000,
+                sourceAccountId: Value(scb.id),
+                transactionDate: DateTime(2026, 12, 11),
+                workPeriod: const Value('2026-10'),
+                isCleared: const Value(true),
+                note: const Value('เงินส่งเสริมพิเศษ'),
+                tag: const Value('รายได้รอบ ต.ค. 2026'),
+                createdAt: DateTime(2026, 12, 11),
+                updatedAt: DateTime(2026, 12, 11),
+              ),
+            );
+
+        final posted = await db.recurringTransactionsDao.processDueRules(
+          nowOverride: DateTime(2026, 12, 12),
+        );
+        expect(posted, 1);
+
+        final novAccrued = (await db.transactionsDao.getAllTransactions())
+            .where((t) => t.recurringRuleId == 'r-acc-2')
+            .toList();
+        expect(novAccrued.length, 1);
+        expect(novAccrued.single.workPeriod, '2026-11');
+      },
+    );
+  });
 }

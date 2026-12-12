@@ -1,6 +1,12 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Adaptive Bottom Sheet Asset Form, Crisp Stock Logos, Dedicated Comparison Screen + Landscape Toggle & Wider Dividend/Interest Column)
+อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Recurring Accrued WorkPeriod & Cross-Account Deduplication Guard)
+
+- [x] **Recurring Accrued WorkPeriod & Cross-Account Deduplication Fix (`recurring_transactions_dao.dart`, `recurring_link_and_backfill_test.dart`) (12 ธ.ค. 2026)**:
+  - **ป้องกันการสร้างรายการประจำรายได้ค้างรับซ้ำ (`recurring_transactions_dao.dart`)**:
+    - เพิ่มฟังก์ชัน `_expectedWorkPeriodFor` และ `_cleanRuleNote` ให้ `isOccurrenceAlreadyPosted` และ `postSingleOccurrence` ตรวจสอบจาก **รอบเดือนงาน (`workPeriod`)** สำหรับกฎรายได้ค้างรับ/รอบเดือนก่อนหน้า (`[accrued]`, `[work_period:prev_month]`) โดย **ไม่จำกัดบัญชีรับเงิน**
+    - ป้องกันไม่ให้การรับเงินตกเบิกของรอบเดือนเก่า (เช่น รับยอด ต.ค. 2026 ในเดือน ธ.ค.) มาขวางหรือสับสนกับรอบ พ.ย. 2026 และไม่สร้างซ้ำหากผู้ใช้กดรับหรือบันทึกยอดรอบนั้นเข้าบัญชีอื่นไปแล้ว
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **427/427** tests
 
 - [x] **Adaptive Asset Form Sheet, Crisp Logo Framing, Dedicated Comparison Screen & Wider Yield Strip (`asset_form_dialog.dart`, `category_icon_helper.dart`, `asset_search_service.dart`, `period_comparison_screen.dart`, `period_comparison_panel.dart`, `monthly_summary_screen.dart`, `asset_search_service_test.dart`, `monthly_summary_screen_test.dart`) (12 ธ.ค. 2026)**:
   - **หน้าเพิ่ม/แก้ไขสินทรัพย์แบบ Adaptive (`asset_form_dialog.dart`)**:

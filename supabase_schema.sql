@@ -11,7 +11,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- Accounts
 CREATE TABLE IF NOT EXISTS public.accounts (
-  id                  TEXT PRIMARY KEY,
+  id                  TEXT NOT NULL,
   user_id             UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name                TEXT NOT NULL,
   account_type        TEXT NOT NULL,
@@ -25,12 +25,13 @@ CREATE TABLE IF NOT EXISTS public.accounts (
   sync_version        INTEGER NOT NULL DEFAULT 1,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at          TIMESTAMPTZ
+  deleted_at          TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Categories
 CREATE TABLE IF NOT EXISTS public.categories (
-  id              TEXT PRIMARY KEY,
+  id              TEXT NOT NULL,
   user_id         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name_th         TEXT NOT NULL DEFAULT '',
   name_en         TEXT NOT NULL DEFAULT '',
@@ -45,12 +46,13 @@ CREATE TABLE IF NOT EXISTS public.categories (
   sync_version    INTEGER NOT NULL DEFAULT 1,
   created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at      TIMESTAMPTZ
+  deleted_at      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Transactions
 CREATE TABLE IF NOT EXISTS public.transactions (
-  id                      TEXT PRIMARY KEY,
+  id                      TEXT NOT NULL,
   user_id                 UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   transaction_type        TEXT NOT NULL,
   source_account_id       TEXT,
@@ -74,12 +76,13 @@ CREATE TABLE IF NOT EXISTS public.transactions (
   sync_version            INTEGER NOT NULL DEFAULT 1,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at              TIMESTAMPTZ
+  deleted_at              TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Budgets
 CREATE TABLE IF NOT EXISTS public.budgets (
-  id            TEXT PRIMARY KEY,
+  id            TEXT NOT NULL,
   user_id       UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   category_id   TEXT NOT NULL,
   limit_satang  BIGINT NOT NULL,
@@ -87,12 +90,13 @@ CREATE TABLE IF NOT EXISTS public.budgets (
   sync_version  INTEGER NOT NULL DEFAULT 1,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
+  deleted_at    TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Assets (Investments)
 CREATE TABLE IF NOT EXISTS public.assets (
-  id                  TEXT PRIMARY KEY,
+  id                  TEXT NOT NULL,
   user_id             UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   symbol              TEXT NOT NULL,
   name                TEXT NOT NULL,
@@ -107,14 +111,15 @@ CREATE TABLE IF NOT EXISTS public.assets (
   sync_version        INTEGER NOT NULL DEFAULT 1,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at          TIMESTAMPTZ
+  deleted_at          TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 ALTER TABLE public.assets ADD COLUMN IF NOT EXISTS portfolio_id TEXT;
 
 -- Investment Portfolios
 CREATE TABLE IF NOT EXISTS public.investment_portfolios (
-  id            TEXT PRIMARY KEY,
+  id            TEXT NOT NULL,
   user_id       UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
   description   TEXT,
@@ -123,12 +128,13 @@ CREATE TABLE IF NOT EXISTS public.investment_portfolios (
   sync_version  INTEGER NOT NULL DEFAULT 1,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at    TIMESTAMPTZ
+  deleted_at    TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- FX Rates (Daily / Historical Exchange Rates)
 CREATE TABLE IF NOT EXISTS public.fx_rates (
-  id               TEXT PRIMARY KEY,
+  id               TEXT NOT NULL,
   user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   base_currency    TEXT NOT NULL,
   target_currency  TEXT NOT NULL,
@@ -137,12 +143,13 @@ CREATE TABLE IF NOT EXISTS public.fx_rates (
   note             TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at       TIMESTAMPTZ
+  deleted_at       TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Asset Prices (Latest / Monthly Market Valuation Prices)
 CREATE TABLE IF NOT EXISTS public.asset_prices (
-  id                          TEXT PRIMARY KEY,
+  id                          TEXT NOT NULL,
   user_id                     UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   asset_id                    TEXT NOT NULL,
   price_date                  TIMESTAMPTZ NOT NULL,
@@ -153,12 +160,13 @@ CREATE TABLE IF NOT EXISTS public.asset_prices (
   market_price_thb            TEXT,
   created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                  TIMESTAMPTZ
+  deleted_at                  TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Insurance Policies
 CREATE TABLE IF NOT EXISTS public.insurance_policies (
-  id                      TEXT PRIMARY KEY,
+  id                      TEXT NOT NULL,
   user_id                 UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   policy_name             TEXT NOT NULL,
   insurance_type          TEXT NOT NULL,
@@ -173,12 +181,13 @@ CREATE TABLE IF NOT EXISTS public.insurance_policies (
   sync_version            INTEGER NOT NULL DEFAULT 1,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at              TIMESTAMPTZ
+  deleted_at              TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Liabilities (Debts)
 CREATE TABLE IF NOT EXISTS public.liabilities (
-  id                        TEXT PRIMARY KEY,
+  id                        TEXT NOT NULL,
   user_id                   UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name                      TEXT NOT NULL,
   liability_type            TEXT NOT NULL,
@@ -191,12 +200,13 @@ CREATE TABLE IF NOT EXISTS public.liabilities (
   sync_version              INTEGER NOT NULL DEFAULT 1,
   created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                TIMESTAMPTZ
+  deleted_at                TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Recurring Rules
 CREATE TABLE IF NOT EXISTS public.recurring_rules (
-  id                      TEXT PRIMARY KEY,
+  id                      TEXT NOT NULL,
   user_id                 UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   title                   TEXT NOT NULL,
   transaction_type        TEXT NOT NULL,
@@ -217,12 +227,13 @@ CREATE TABLE IF NOT EXISTS public.recurring_rules (
   sync_version            INTEGER NOT NULL DEFAULT 1,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at              TIMESTAMPTZ
+  deleted_at              TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Projects
 CREATE TABLE IF NOT EXISTS public.projects (
-  id                    TEXT PRIMARY KEY,
+  id                    TEXT NOT NULL,
   user_id               UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name                  TEXT NOT NULL,
   description           TEXT,
@@ -235,12 +246,13 @@ CREATE TABLE IF NOT EXISTS public.projects (
   sync_version          INTEGER NOT NULL DEFAULT 1,
   created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at            TIMESTAMPTZ
+  deleted_at            TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Credit Card Installments
 CREATE TABLE IF NOT EXISTS public.credit_card_installments (
-  id                      TEXT PRIMARY KEY,
+  id                      TEXT NOT NULL,
   user_id                 UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   transaction_id          TEXT NOT NULL,
   account_id              TEXT NOT NULL,
@@ -251,7 +263,8 @@ CREATE TABLE IF NOT EXISTS public.credit_card_installments (
   start_date              TIMESTAMPTZ NOT NULL,
   created_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at              TIMESTAMPTZ
+  deleted_at              TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- Device State & Conflict Tracking

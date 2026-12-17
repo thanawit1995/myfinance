@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../database/app_database.dart';
 import '../sync/cloud_vault_snapshot_helper.dart';
+import '../sync/sync_service.dart';
 import 'sqlite_reader/sqlite_reader.dart';
 import 'time_machine_diff_calculator.dart';
 
@@ -136,7 +137,7 @@ class TimeMachineService {
       // 1. Save to Cloud (Supabase projects table with __time_machine__: prefix)
       if (supabase != null && userId != null && userId.isNotEmpty) {
         try {
-          await supabase.from('projects').upsert({
+          final row = {
             'id': rowId,
             'user_id': userId,
             'name': metaJson,
@@ -145,7 +146,16 @@ class TimeMachineService {
             'end_date': now.toUtc().toIso8601String(),
             'created_at': now.toUtc().toIso8601String(),
             'updated_at': now.toUtc().toIso8601String(),
-          }, onConflict: 'id');
+          };
+          try {
+            await supabase.from('projects').upsert(row, onConflict: SyncService.multiUserConflictColumns);
+          } catch (e) {
+            if (SyncService.isLegacyConflictConstraintError(e)) {
+              await supabase.from('projects').upsert(row, onConflict: 'id');
+            } else {
+              rethrow;
+            }
+          }
           savedAnywhere = true;
           await _pruneCloudCheckpoints(supabase, userId);
         } catch (e) {

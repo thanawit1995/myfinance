@@ -2,6 +2,7 @@
     "name": "OURS — Our money, our journey.",
     "short_name": "OURS",
     "start_url": ".",
+    "scope": "./",
     "display": "standalone",
     "background_color": "#FFF9F5",
     "theme_color": "#FFF9F5",

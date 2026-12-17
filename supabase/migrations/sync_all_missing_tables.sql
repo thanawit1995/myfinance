@@ -12,7 +12,7 @@
 
 -- 1. Investment Portfolios (sub-portfolios)
 CREATE TABLE IF NOT EXISTS public.investment_portfolios (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name                            TEXT NOT NULL,
   description                     TEXT,
@@ -21,12 +21,13 @@ CREATE TABLE IF NOT EXISTS public.investment_portfolios (
   sync_version                    INTEGER NOT NULL DEFAULT 1,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 2. FX Rates (historical exchange rates locked per transaction/day)
 CREATE TABLE IF NOT EXISTS public.fx_rates (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   base_currency                   TEXT NOT NULL,
   target_currency                 TEXT NOT NULL,
@@ -35,12 +36,13 @@ CREATE TABLE IF NOT EXISTS public.fx_rates (
   note                            TEXT,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 3. Asset Prices (market price snapshots per asset/day)
 CREATE TABLE IF NOT EXISTS public.asset_prices (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   asset_id                        TEXT NOT NULL,
   price_date                      TIMESTAMPTZ NOT NULL,
@@ -51,12 +53,13 @@ CREATE TABLE IF NOT EXISTS public.asset_prices (
   market_price_thb                TEXT,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 4. Investment Lots (FIFO holdings)
 CREATE TABLE IF NOT EXISTS public.investment_lots (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   asset_id                        TEXT NOT NULL,
   buy_transaction_id              TEXT NOT NULL,
@@ -74,12 +77,13 @@ CREATE TABLE IF NOT EXISTS public.investment_lots (
   status                          TEXT NOT NULL,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 5. Investment Sales (Realized P/L records)
 CREATE TABLE IF NOT EXISTS public.investment_sales (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   sell_transaction_id             TEXT NOT NULL,
   lot_id                          TEXT NOT NULL,
@@ -95,12 +99,13 @@ CREATE TABLE IF NOT EXISTS public.investment_sales (
   fee_thb_satang                  BIGINT NOT NULL DEFAULT 0,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 6. Investment Incomes (Dividends / Interest)
 CREATE TABLE IF NOT EXISTS public.investment_incomes (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   transaction_id                  TEXT NOT NULL,
   asset_id                        TEXT NOT NULL,
@@ -116,12 +121,13 @@ CREATE TABLE IF NOT EXISTS public.investment_incomes (
   note                            TEXT,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 7. Tax Deductions
 CREATE TABLE IF NOT EXISTS public.tax_deductions (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   tax_year                        INTEGER NOT NULL,
   deduction_group                 TEXT NOT NULL,
@@ -131,12 +137,13 @@ CREATE TABLE IF NOT EXISTS public.tax_deductions (
   note                            TEXT,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 8. Foreign Remittances
 CREATE TABLE IF NOT EXISTS public.foreign_remittances (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   remittance_transaction_id       TEXT NOT NULL,
   source_account_id               TEXT NOT NULL,
@@ -155,12 +162,13 @@ CREATE TABLE IF NOT EXISTS public.foreign_remittances (
   note                            TEXT,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 9. Tax Residency Records
 CREATE TABLE IF NOT EXISTS public.tax_residency_records (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   tax_year                        INTEGER NOT NULL,
   days_in_thailand                INTEGER NOT NULL DEFAULT 0,
@@ -168,12 +176,13 @@ CREATE TABLE IF NOT EXISTS public.tax_residency_records (
   sync_version                    INTEGER NOT NULL DEFAULT 1,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 10. Financial Health Settings
 CREATE TABLE IF NOT EXISTS public.financial_health_settings (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   metric_code                     TEXT NOT NULL,
   target_operator                 TEXT NOT NULL,
@@ -184,19 +193,21 @@ CREATE TABLE IF NOT EXISTS public.financial_health_settings (
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id),
   UNIQUE (user_id, metric_code)
 );
 
 -- 11. Balance Snapshots
 CREATE TABLE IF NOT EXISTS public.balance_snapshots (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   account_id                      TEXT NOT NULL,
   snapshot_date                   TIMESTAMPTZ NOT NULL,
   closing_balance_satang          BIGINT NOT NULL DEFAULT 0,
   currency_code                   TEXT NOT NULL DEFAULT 'THB',
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, id)
 );
 
 -- 12. User Preferences (Lumi Mascot & Card Background)
@@ -219,7 +230,7 @@ CREATE TABLE IF NOT EXISTS public.cloud_vault_backup (
 
 -- 14. Credit Card Installments
 CREATE TABLE IF NOT EXISTS public.credit_card_installments (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   transaction_id                  TEXT NOT NULL,
   account_id                      TEXT NOT NULL,
@@ -230,12 +241,13 @@ CREATE TABLE IF NOT EXISTS public.credit_card_installments (
   start_date                      TIMESTAMPTZ NOT NULL,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 15. Projects
 CREATE TABLE IF NOT EXISTS public.projects (
-  id                              TEXT PRIMARY KEY,
+  id                              TEXT NOT NULL,
   user_id                         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   name                            TEXT NOT NULL,
   description                     TEXT,
@@ -248,7 +260,8 @@ CREATE TABLE IF NOT EXISTS public.projects (
   sync_version                    INTEGER NOT NULL DEFAULT 1,
   created_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at                      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  deleted_at                      TIMESTAMPTZ
+  deleted_at                      TIMESTAMPTZ,
+  PRIMARY KEY (user_id, id)
 );
 
 -- 16. Add missing columns to existing v1 tables

@@ -186,6 +186,35 @@ class SyncService extends StateNotifier<SyncState> {
   }) =>
       didAutoForcePull || (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
 
+  static const String multiUserConflictColumns = 'user_id,id';
+
+  /// Checks whether a Supabase error indicates a legacy single-column PK `(id)`
+  /// before the `(user_id, id)` composite PK migration has been applied (PostgreSQL 42P10).
+  static bool isLegacyConflictConstraintError(Object error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('42p10') ||
+        msg.contains('no unique or exclusion constraint matching the on conflict');
+  }
+
+  /// Upserts user-scoped rows using composite conflict target `(user_id, id)` and
+  /// transparently falls back to legacy `(id)` if the cloud schema hasn't run Phase 5 migration yet.
+  Future<void> _upsertUserScopedRows(
+    String tableName,
+    dynamic payload, {
+    String primaryConflict = multiUserConflictColumns,
+    String fallbackConflict = 'id',
+  }) async {
+    try {
+      await _supabase.from(tableName).upsert(payload, onConflict: primaryConflict);
+    } catch (e) {
+      if (isLegacyConflictConstraintError(e)) {
+        await _supabase.from(tableName).upsert(payload, onConflict: fallbackConflict);
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   /// ตรวจสอบว่า error จาก Supabase เป็นกรณี "ยังไม่มีตารางนี้บนคลาวด์" (PostgREST PGRST205 / Postgres 42P01) หรือไม่
   @visibleForTesting
   static bool isMissingCloudTableError(Object error) {
@@ -538,10 +567,14 @@ class SyncService extends StateNotifier<SyncState> {
           for (var i = 0; i < repairedTxIds.length; i += chunkSize) {
             final chunk = repairedTxIds.sublist(i, math.min(i + chunkSize, repairedTxIds.length));
             try {
-              await _supabase.from('transactions').update({
-                'deleted_at': DateTime.now().toUtc().toIso8601String(),
-                'updated_at': DateTime.now().toUtc().toIso8601String(),
-              }).inFilter('id', chunk);
+              await _supabase
+                  .from('transactions')
+                  .update({
+                    'deleted_at': DateTime.now().toUtc().toIso8601String(),
+                    'updated_at': DateTime.now().toUtc().toIso8601String(),
+                  })
+                  .eq('user_id', userId)
+                  .inFilter('id', chunk);
             } catch (_) {}
           }
         }
@@ -570,7 +603,7 @@ class SyncService extends StateNotifier<SyncState> {
         for (var i = 0; i < dupTxIds.length; i += chunkSize) {
           final chunk = dupTxIds.sublist(i, math.min(i + chunkSize, dupTxIds.length));
           try {
-            await _supabase.from('transactions').delete().inFilter('id', chunk);
+            await _supabase.from('transactions').delete().eq('user_id', userId).inFilter('id', chunk);
           } catch (_) {}
         }
       }
@@ -643,15 +676,20 @@ class SyncService extends StateNotifier<SyncState> {
     try {
       final repairedIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
       if (_auth.isLoggedIn) {
+        final userId = _auth.currentUser!.id;
         if (repairedIds.isNotEmpty) {
           const chunkSize = 150;
           for (var i = 0; i < repairedIds.length; i += chunkSize) {
             final chunk = repairedIds.sublist(i, math.min(i + chunkSize, repairedIds.length));
             try {
-              await _supabase.from('transactions').update({
-                'deleted_at': DateTime.now().toUtc().toIso8601String(),
-                'updated_at': DateTime.now().toUtc().toIso8601String(),
-              }).inFilter('id', chunk);
+              await _supabase
+                  .from('transactions')
+                  .update({
+                    'deleted_at': DateTime.now().toUtc().toIso8601String(),
+                    'updated_at': DateTime.now().toUtc().toIso8601String(),
+                  })
+                  .eq('user_id', userId)
+                  .inFilter('id', chunk);
             } catch (_) {}
           }
         }
@@ -665,10 +703,10 @@ class SyncService extends StateNotifier<SyncState> {
                      t.tag.contains('recurring_manual_confirmed'))))
               .get();
           if (restoredTxs.isNotEmpty) {
-            final payload = restoredTxs.map((tx) => _txToJson(tx, _auth.currentUser!.id)).toList();
+            final payload = restoredTxs.map((tx) => _txToJson(tx, userId)).toList();
             await _upsertTransactionsPayload(payload);
           }
-          await _syncRecurring(_auth.currentUser!.id, null, pushOnly: true);
+          await _syncRecurring(userId, null, pushOnly: true);
         } catch (_) {}
       }
 
@@ -676,11 +714,12 @@ class SyncService extends StateNotifier<SyncState> {
       debugPrint('[Sync] Deduplicated locally: ${deletedIds.length} duplicate items removed.');
 
       if (deletedIds.isNotEmpty && _auth.isLoggedIn) {
+        final userId = _auth.currentUser!.id;
         const chunkSize = 150;
         for (var i = 0; i < deletedIds.length; i += chunkSize) {
           final chunk = deletedIds.sublist(i, math.min(i + chunkSize, deletedIds.length));
           try {
-            await _supabase.from('transactions').delete().inFilter('id', chunk);
+            await _supabase.from('transactions').delete().eq('user_id', userId).inFilter('id', chunk);
           } catch (_) {}
         }
         debugPrint('[Sync] Cleaned ${deletedIds.length} duplicate rows from Supabase.');
@@ -1208,7 +1247,7 @@ class SyncService extends StateNotifier<SyncState> {
           'updated_at': now.toUtc().toIso8601String(),
         };
         try {
-          await _supabase.from('projects').upsert(baseRow, onConflict: 'id');
+          await _upsertUserScopedRows('projects', baseRow);
           saved = true;
           debugPrint('[Sync] Master snapshot saved to projects fallback (${packResult.compressedSizeBytes} bytes).');
         } catch (e) {
@@ -1219,7 +1258,7 @@ class SyncService extends StateNotifier<SyncState> {
             'description': packResult.base64Payload,
             'updated_at': now.toUtc().toIso8601String(),
           };
-          await _supabase.from('projects').upsert(minimalRow, onConflict: 'id');
+          await _upsertUserScopedRows('projects', minimalRow);
           saved = true;
           debugPrint(
             '[Sync] Master snapshot saved to minimal projects fallback (${packResult.compressedSizeBytes} bytes) after $e',
@@ -1503,7 +1542,7 @@ class SyncService extends StateNotifier<SyncState> {
         const chunkSize = 150;
         for (var i = 0; i < preDups.length; i += chunkSize) {
           final chunk = preDups.sublist(i, math.min(i + chunkSize, preDups.length));
-          await _supabase.from('transactions').delete().inFilter('id', chunk);
+          await _supabase.from('transactions').delete().eq('user_id', userId).inFilter('id', chunk);
         }
       }
     }
@@ -1526,10 +1565,14 @@ class SyncService extends StateNotifier<SyncState> {
         for (var i = 0; i < repairedTxIds.length; i += chunkSize) {
           final chunk = repairedTxIds.sublist(i, math.min(i + chunkSize, repairedTxIds.length));
           try {
-            await _supabase.from('transactions').update({
-              'deleted_at': DateTime.now().toUtc().toIso8601String(),
-              'updated_at': DateTime.now().toUtc().toIso8601String(),
-            }).inFilter('id', chunk);
+            await _supabase
+                .from('transactions')
+                .update({
+                  'deleted_at': DateTime.now().toUtc().toIso8601String(),
+                  'updated_at': DateTime.now().toUtc().toIso8601String(),
+                })
+                .eq('user_id', userId)
+                .inFilter('id', chunk);
           } catch (e) {
             debugPrint('[Sync] Error pushing soft-deletes for repaired transactions: $e');
           }
@@ -1559,7 +1602,7 @@ class SyncService extends StateNotifier<SyncState> {
       for (var i = 0; i < dupTxIds.length; i += chunkSize) {
         final chunk = dupTxIds.sublist(i, math.min(i + chunkSize, dupTxIds.length));
         try {
-          await _supabase.from('transactions').delete().inFilter('id', chunk);
+          await _supabase.from('transactions').delete().eq('user_id', userId).inFilter('id', chunk);
         } catch (e) {
           debugPrint('[Sync] Error deleting duplicates from Supabase: $e');
         }
@@ -1717,7 +1760,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       while (true) {
         try {
-          await _supabase.from(tableName).upsert(currentChunk, onConflict: 'id');
+          await _upsertUserScopedRows(tableName, currentChunk);
           break;
         } catch (e) {
           final errStr = e.toString();
@@ -1981,7 +2024,7 @@ class SyncService extends StateNotifier<SyncState> {
           }).toList();
 
           try {
-            await _supabase.from('investment_portfolios').upsert(payload, onConflict: 'id');
+            await _upsertUserScopedRows('investment_portfolios', payload);
           } catch (e) {
             _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
             debugPrint('[Sync] investment_portfolios push note: $e');
@@ -2171,7 +2214,7 @@ class SyncService extends StateNotifier<SyncState> {
                     })
                 .toList();
             try {
-              await _supabase.from('fx_rates').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('fx_rates', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
               debugPrint('[Sync] fx_rates push note: $e');
@@ -2272,7 +2315,7 @@ class SyncService extends StateNotifier<SyncState> {
                     })
                 .toList();
             try {
-              await _supabase.from('asset_prices').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('asset_prices', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
               debugPrint('[Sync] asset_prices push note: $e');
@@ -2369,7 +2412,7 @@ class SyncService extends StateNotifier<SyncState> {
             'updated_at': p.updatedAt.toUtc().toIso8601String(),
             'deleted_at': p.deletedAt?.toUtc().toIso8601String(),
           }).toList();
-          await _supabase.from('insurance_policies').upsert(payload, onConflict: 'id');
+          await _upsertUserScopedRows('insurance_policies', payload);
         }
       }
 
@@ -2441,7 +2484,7 @@ class SyncService extends StateNotifier<SyncState> {
             'updated_at': l.updatedAt.toUtc().toIso8601String(),
             'deleted_at': l.deletedAt?.toUtc().toIso8601String(),
           }).toList();
-          await _supabase.from('liabilities').upsert(payload, onConflict: 'id');
+          await _upsertUserScopedRows('liabilities', payload);
         }
       }
 
@@ -2504,7 +2547,7 @@ class SyncService extends StateNotifier<SyncState> {
             'updated_at': b.updatedAt.toUtc().toIso8601String(),
             'deleted_at': b.deletedAt?.toUtc().toIso8601String(),
           }).toList();
-          await _supabase.from('budgets').upsert(payload, onConflict: 'id');
+          await _upsertUserScopedRows('budgets', payload);
         }
       }
 
@@ -2818,7 +2861,7 @@ class SyncService extends StateNotifier<SyncState> {
           final candidates = buildRecurringRuleUpsertCandidates(localRows, userId);
           for (final payload in candidates) {
             try {
-              await _supabase.from('recurring_rules').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('recurring_rules', payload);
               uploaded = true;
               break;
             } catch (e) {
@@ -2845,7 +2888,7 @@ class SyncService extends StateNotifier<SyncState> {
                   rowMap.remove(colToStrip);
                 }
                 try {
-                  await _supabase.from('recurring_rules').upsert(dynamicPayload, onConflict: 'id');
+                  await _upsertUserScopedRows('recurring_rules', dynamicPayload);
                   uploaded = true;
                   break;
                 } catch (e) {
@@ -2878,7 +2921,7 @@ class SyncService extends StateNotifier<SyncState> {
               const chunkSize = 150;
               for (var i = 0; i < staleIds.length; i += chunkSize) {
                 final chunk = staleIds.sublist(i, math.min(i + chunkSize, staleIds.length));
-                await _supabase.from('recurring_rules').delete().inFilter('id', chunk);
+                await _supabase.from('recurring_rules').delete().eq('user_id', userId).inFilter('id', chunk);
               }
             }
           } catch (e) {
@@ -2947,7 +2990,7 @@ class SyncService extends StateNotifier<SyncState> {
             'updated_at': p.updatedAt.toUtc().toIso8601String(),
           }).toList();
           if (payload.isNotEmpty) {
-            await _supabase.from('projects').upsert(payload, onConflict: 'id');
+            await _upsertUserScopedRows('projects', payload);
           }
         }
       }
@@ -3024,7 +3067,7 @@ class SyncService extends StateNotifier<SyncState> {
             'updated_at': i.updatedAt.toUtc().toIso8601String(),
             'deleted_at': i.deletedAt?.toUtc().toIso8601String(),
           }).toList();
-          await _supabase.from('credit_card_installments').upsert(payload, onConflict: 'id');
+          await _upsertUserScopedRows('credit_card_installments', payload);
         }
       }
 
@@ -3144,7 +3187,7 @@ class SyncService extends StateNotifier<SyncState> {
   /// recurring-link columns (phase_4_recurring_link.sql), retries without them.
   Future<void> _upsertTransactionsPayload(List<Map<String, dynamic>> payload) async {
     try {
-      await _supabase.from('transactions').upsert(payload, onConflict: 'id');
+      await _upsertUserScopedRows('transactions', payload);
     } catch (e) {
       final s = e.toString();
       if (s.contains('recurring_rule_id') || s.contains('occurrence_key') || s.contains('PGRST204')) {
@@ -3154,7 +3197,7 @@ class SyncService extends StateNotifier<SyncState> {
           copy.remove('occurrence_key');
           return copy;
         }).toList();
-        await _supabase.from('transactions').upsert(stripped, onConflict: 'id');
+        await _upsertUserScopedRows('transactions', stripped);
       } else {
         rethrow;
       }
@@ -3395,7 +3438,7 @@ class SyncService extends StateNotifier<SyncState> {
               'deleted_at': s.deletedAt?.toUtc().toIso8601String(),
             }).toList();
             try {
-              await _supabase.from('investment_sales').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('investment_sales', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
               debugPrint('[Sync] investment_sales push note: $e');
@@ -3503,7 +3546,7 @@ class SyncService extends StateNotifier<SyncState> {
               'deleted_at': inc.deletedAt?.toUtc().toIso8601String(),
             }).toList();
             try {
-              await _supabase.from('investment_incomes').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('investment_incomes', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'investment_incomes', missingCloudTables);
               debugPrint('[Sync] investment_incomes push note: $e');
@@ -3609,7 +3652,7 @@ class SyncService extends StateNotifier<SyncState> {
               'deleted_at': d.deletedAt?.toUtc().toIso8601String(),
             }).toList();
             try {
-              await _supabase.from('tax_deductions').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('tax_deductions', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'tax_deductions', missingCloudTables);
               debugPrint('[Sync] tax_deductions push note: $e');
@@ -3712,7 +3755,7 @@ class SyncService extends StateNotifier<SyncState> {
               'deleted_at': f.deletedAt?.toUtc().toIso8601String(),
             }).toList();
             try {
-              await _supabase.from('foreign_remittances').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('foreign_remittances', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'foreign_remittances', missingCloudTables);
               debugPrint('[Sync] foreign_remittances push note: $e');
@@ -3820,7 +3863,7 @@ class SyncService extends StateNotifier<SyncState> {
             'deleted_at': r.deletedAt?.toUtc().toIso8601String(),
           }).toList();
           try {
-            await _supabase.from('tax_residency_records').upsert(payload, onConflict: 'id');
+            await _upsertUserScopedRows('tax_residency_records', payload);
           } catch (e) {
             _recordIfMissingTable(e, 'tax_residency_records', missingCloudTables);
             debugPrint('[Sync] tax_residency_records push note: $e');
@@ -3905,7 +3948,7 @@ class SyncService extends StateNotifier<SyncState> {
             await _supabase.from('financial_health_settings').upsert(payload, onConflict: 'user_id,metric_code');
           } catch (_) {
             try {
-              await _supabase.from('financial_health_settings').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('financial_health_settings', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'financial_health_settings', missingCloudTables);
               debugPrint('[Sync] financial_health_settings push note: $e');
@@ -3992,7 +4035,7 @@ class SyncService extends StateNotifier<SyncState> {
               'updated_at': b.updatedAt.toUtc().toIso8601String(),
             }).toList();
             try {
-              await _supabase.from('balance_snapshots').upsert(payload, onConflict: 'id');
+              await _upsertUserScopedRows('balance_snapshots', payload);
             } catch (e) {
               _recordIfMissingTable(e, 'balance_snapshots', missingCloudTables);
               debugPrint('[Sync] balance_snapshots push note: $e');

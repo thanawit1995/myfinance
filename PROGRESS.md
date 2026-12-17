@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 17 ธันวาคม 2026 (v2.0.0 Android Home Screen Widgets Overhaul + Background Customization & 1-Tap Quick Add)
+อัปเดตล่าสุด: 17 ธันวาคม 2026 (Multi-User Cloud Sync Composite PK `(user_id, id)` + iPhone PWA OAuth Hardening)
+
+- [x] **Multi-User Cloud Sync & iPhone PWA Google OAuth Hardening (`phase_5_multi_user_composite_pk.sql`, `supabase_schema.sql`, `sync_all_missing_tables.sql`, `sync_service.dart`, `time_machine_service.dart`, `auth_service.dart`, `manifest.json`, `index.html`, `multi_user_sync_and_pwa_auth_test.dart`) (17 ธ.ค. 2026)**:
+  - **รองรับหลายบัญชีผู้ใช้บน Supabase (`phase_5_multi_user_composite_pk.sql`, `supabase_schema.sql`, `sync_all_missing_tables.sql`)**:
+    - สร้าง Migration เปลี่ยน Primary Key ของตารางข้อมูลทั้ง 21 ตารางจาก `(id)` เป็น `(user_id, id)` เพื่อแยกข้อมูลแต่ละบัญชี Google ออกจากกัน 100% โดยรหัสตั้งต้น (บัญชี/หมวดหมู่/สุขภาพการเงิน/ภาษี/Time Machine) ไม่ชนกันและไม่กระทบข้อมูลเดิมบนคลาวด์
+  - **อัปเดตระบบซิงก์ & Time Machine (`sync_service.dart`, `time_machine_service.dart`)**:
+    - อัปเดต `upsert` ทุกจุดใน `SyncService` และ `TimeMachineService` ให้ใช้ `onConflict: 'user_id,id'` พร้อม Fallback กลับไปใช้ `id` อัตโนมัติหากฝั่งคลาวด์ยังไม่ได้รันสคริปต์ Migration (`42P10`) และเพิ่ม `.eq('user_id', userId)` ในคำสั่งอัปเดต/ลบรายการซ้ำทุกจุด
+  - **เสริมความเสถียรการล็อกอิน Google บน iPhone Home Screen PWA (`auth_service.dart`, `manifest.json`, `index.html`)**:
+    - ตัด `/index.html` และ query/hash ออกจาก Redirect URL ใน `AuthService.buildWebRedirectUrl`, เพิ่ม `"scope": "./"` ใน `manifest.json` และข้ามการสั่งรีโหลดหน้าอัตโนมัติของ Service Worker ระหว่างรับ OAuth callback
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **460/460** tests
 
 - [x] **Android Home Screen Widgets Overhaul (`MyFinanceWidgetProvider.kt`, `widget_4x1.xml`, `widget_2x2.xml`, `widget_4x2.xml`, `widget_config.dart`, `widget_snapshot_builder.dart`, `widget_service.dart`, `widget_settings_screen.dart`, `settings_screen.dart`, `main_shell.dart`) (17 ธ.ค. 2026)**:
   - **ออกแบบ Widget หน้าจอหลัก Android ครบ 3 ขนาด (`4×1`, `2×2`, `4×2`)**:

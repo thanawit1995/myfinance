@@ -117,6 +117,16 @@
     // PWA Service Worker Auto-Update: ensure new versions deploy without manual cache clear
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('controllerchange', function() {
+        var search = window.location.search || '';
+        var hash = window.location.hash || '';
+        if (
+          search.indexOf('code=') !== -1 ||
+          hash.indexOf('access_token=') !== -1 ||
+          hash.indexOf('error=') !== -1
+        ) {
+          console.log('[PWA] New service worker activated during OAuth callback; skipping immediate reload.');
+          return;
+        }
         console.log('[PWA] New service worker activated. Reloading page...');
         window.location.reload();
       });

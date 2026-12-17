@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 12 ธันวาคม 2026 (v2.0.0 Recurring Accrued WorkPeriod & Cross-Account Deduplication Guard)
+อัปเดตล่าสุด: 17 ธันวาคม 2026 (v2.0.0 Android Home Screen Widgets Overhaul + Background Customization & 1-Tap Quick Add)
+
+- [x] **Android Home Screen Widgets Overhaul (`MyFinanceWidgetProvider.kt`, `widget_4x1.xml`, `widget_2x2.xml`, `widget_4x2.xml`, `widget_config.dart`, `widget_snapshot_builder.dart`, `widget_service.dart`, `widget_settings_screen.dart`, `settings_screen.dart`, `main_shell.dart`) (17 ธ.ค. 2026)**:
+  - **ออกแบบ Widget หน้าจอหลัก Android ครบ 3 ขนาด (`4×1`, `2×2`, `4×2`)**:
+    - แสดงเฉพาะข้อมูลการเงินล้วน (ไม่ใส่มาสคอตหรือปุ่มเกะกะ) โดยให้ **"วันนี้ใช้ไป"** เด่นที่สุด ตามด้วย **"ใช้ไป / งบประมาณ"** + แถบสีไล่ระดับ + เปอร์เซ็นต์ และวาง **"คงเหลือ / เกินงบ"** ให้ดูจางลงไม่เด่นเกินไป
+    - ขนาด `4×2` ใช้การ์ดเดียวโล่งสบายตา คั่นด้วยเส้นบาง (Hairline Divider) แสดงรายจ่ายล่าสุด 2 รายการไว้ฝั่งขวา และขนาดตัวเลขทุกช่องใช้ `autoSizeTextType="uniform"` เพื่อป้องกันยอดเงินโดนตัดเป็น `30,0...`
+    - กดตรงไหนก็ได้บน Widget เพื่อเปิดหน้า **Quick Add** อัตโนมัติผ่าน Deep Link (`ours://widget/quick-add`) หลังผ่านล็อก PIN/Biometric
+  - **หน้าปรับแต่งสีพื้นหลัง & ความโปร่งใส Widget (`widget_settings_screen.dart`)**:
+    - เพิ่มเมนู `Widget หน้าจอหลัก (Android)` ในหน้า Settings รองรับโหมดตามธีมแอป (LUMI / VAULT ทั้งกลางวันและกลางคืน), โปร่งใส 0%, กระจกขุ่น (Glass), สีตามใจชอบ + แถบปรับความโปร่งใส 0–100% และโทนสีตัวอักษร พร้อมตัวอย่างจำลองสดทั้ง 3 ขนาด
+  - **คำนวณและซิงก์ข้อมูลแม่นยำ**:
+    - ใช้หน่วยสตางค์จำนวนเต็ม (`int`), หัก Fix Cost ตาม `BudgetsDao.getMonthlyBudgetOverview` และรองรับโหมดโปรเจกต์พิเศษ (`Special Project Mode`) พร้อมจำกัดขนาด Bitmap สำหรับหน้าจอความละเอียดสูงอย่าง OPPO Find X9
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **446/446** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.9MB)
 
 - [x] **Recurring Accrued WorkPeriod & Cross-Account Deduplication Fix (`recurring_transactions_dao.dart`, `recurring_link_and_backfill_test.dart`) (12 ธ.ค. 2026)**:
   - **ป้องกันการสร้างรายการประจำรายได้ค้างรับซ้ำ (`recurring_transactions_dao.dart`)**:

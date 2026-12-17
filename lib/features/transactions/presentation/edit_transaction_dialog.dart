@@ -8,7 +8,9 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/services/widget_service.dart';
+import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../budget/data/special_project_mode_provider.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
@@ -477,25 +479,20 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
 
   Future<void> _updateWidget() async {
     try {
-      final now = DateTime.now();
-      final overview = await ref
-          .read(budgetsDaoProvider)
-          .getMonthlyBudgetOverview(now.year, now.month, upToDay: now.day);
-      final totalBudget = overview.totalBudgetLimitSatang;
-      final totalSpent = overview.totalCountedSpentSatang;
-
-      final remaining = (totalBudget - totalSpent).clamp(0, totalBudget);
-      final monthNames = [
-        'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
-        'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'
-      ];
-      final monthName = '${monthNames[now.month - 1]} ${now.year}';
-
-      await WidgetService.updateWidgetData(
-        remainingSatang: remaining,
-        spentSatang: totalSpent,
-        budgetSatang: totalBudget,
-        monthName: monthName,
+      if (!mounted) return;
+      final isThai = Localizations.localeOf(context).languageCode == 'th';
+      final isDark = VaultTheme.isDark(context);
+      final isLumi = VaultTheme.isLumi(context);
+      await WidgetService.syncFromDatabase(
+        budgetsDao: ref.read(budgetsDaoProvider),
+        transactionsDao: ref.read(transactionsDaoProvider),
+        categoriesDao: ref.read(categoriesDaoProvider),
+        projectsDao: ref.read(projectsDaoProvider),
+        specialProjectState: ref.read(specialProjectModeProvider),
+        themeStyle: isLumi ? AppThemeStyle.lumi : AppThemeStyle.vault,
+        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+        isDark: isDark,
+        isThai: isThai,
       );
     } catch (_) {}
   }

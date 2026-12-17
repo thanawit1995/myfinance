@@ -1552,4 +1552,79 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get specialProjectModeNoActiveProjects =>
       'Create a special project first to enable this mode';
+
+  @override
+  String get homeWidgetSettingsTitle => 'Android Home Widget';
+
+  @override
+  String get homeWidgetSettingsSubtitle =>
+      'Customize background color, transparency, and preview all 3 sizes';
+
+  @override
+  String get homeWidgetPreviewLabel => 'Home Screen Preview';
+
+  @override
+  String get homeWidgetSize4x2 => '4×2 Full';
+
+  @override
+  String get homeWidgetSize2x2 => '2×2 Compact';
+
+  @override
+  String get homeWidgetSize4x1 => '4×1 Strip';
+
+  @override
+  String get homeWidgetBgModeTitle => 'Background Style';
+
+  @override
+  String get homeWidgetBgTheme => 'App Theme';
+
+  @override
+  String get homeWidgetBgTransparent => 'Transparent';
+
+  @override
+  String get homeWidgetBgGlass => 'Glass';
+
+  @override
+  String get homeWidgetBgCustom => 'Custom Color';
+
+  @override
+  String get homeWidgetCustomColorTitle => 'Background Color';
+
+  @override
+  String get homeWidgetCustomColorOther => 'More';
+
+  @override
+  String get homeWidgetOpacityTitle => 'Background Opacity';
+
+  @override
+  String get homeWidgetTextToneTitle => 'Text Color';
+
+  @override
+  String get homeWidgetToneAuto => 'Auto';
+
+  @override
+  String get homeWidgetToneDark => 'Dark';
+
+  @override
+  String get homeWidgetToneLight => 'White';
+
+  @override
+  String get homeWidgetTapHint =>
+      'Tap anywhere on the widget to open Quick Add automatically';
+
+  @override
+  String get homeWidgetApplyButton => 'Update Widget Now';
+
+  @override
+  String get homeWidgetResetDefault => 'Reset to Default';
+
+  @override
+  String get homeWidgetUpdatedMessage => 'Home widget updated';
+
+  @override
+  String get homeWidgetAndroidOnlyNote =>
+      'Home screen widgets run on Android devices; you can still preview and save preferences here.';
+
+  @override
+  String get homeWidgetColorHexHint => 'Hex color e.g. #FFEBF3';
 }

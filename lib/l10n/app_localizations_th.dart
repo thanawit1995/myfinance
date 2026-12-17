@@ -1555,4 +1555,80 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get specialProjectModeNoActiveProjects =>
       'กรุณาสร้างโครงการพิเศษก่อนเปิดใช้งานโหมดนี้';
+
+  @override
+  String get homeWidgetSettingsTitle => 'Widget หน้าจอหลัก (Android)';
+
+  @override
+  String get homeWidgetSettingsSubtitle =>
+      'ปรับสีพื้นหลัง ความโปร่งใส และดูตัวอย่างทั้ง 3 ขนาด';
+
+  @override
+  String get homeWidgetPreviewLabel => 'ตัวอย่าง Widget บนหน้าจอหลัก';
+
+  @override
+  String get homeWidgetSize4x2 => '4×2 เต็มตา';
+
+  @override
+  String get homeWidgetSize2x2 => '2×2 กะทัดรัด';
+
+  @override
+  String get homeWidgetSize4x1 => '4×1 แถวเดียว';
+
+  @override
+  String get homeWidgetBgModeTitle => 'รูปแบบพื้นหลัง';
+
+  @override
+  String get homeWidgetBgTheme => 'ตามธีมแอป';
+
+  @override
+  String get homeWidgetBgTransparent => 'โปร่งใสล้วน';
+
+  @override
+  String get homeWidgetBgGlass => 'กระจกใส';
+
+  @override
+  String get homeWidgetBgCustom => 'เลือกสีเอง';
+
+  @override
+  String get homeWidgetCustomColorTitle => 'สีพื้นหลัง';
+
+  @override
+  String get homeWidgetCustomColorOther => 'สีอื่น';
+
+  @override
+  String get homeWidgetOpacityTitle => 'ความทึบพื้นหลัง';
+
+  @override
+  String get homeWidgetTextToneTitle => 'สีตัวอักษร';
+
+  @override
+  String get homeWidgetToneAuto => 'อัตโนมัติ';
+
+  @override
+  String get homeWidgetToneDark => 'เข้ม';
+
+  @override
+  String get homeWidgetToneLight => 'ขาว';
+
+  @override
+  String get homeWidgetTapHint =>
+      'แตะตรงไหนบน Widget ก็เด้งเข้าหน้าบันทึกไวอัตโนมัติ';
+
+  @override
+  String get homeWidgetApplyButton => 'อัปเดต Widget ทันที';
+
+  @override
+  String get homeWidgetResetDefault => 'รีเซ็ตค่าเริ่มต้น';
+
+  @override
+  String get homeWidgetUpdatedMessage =>
+      'อัปเดต Widget หน้าจอหลักเรียบร้อยแล้ว';
+
+  @override
+  String get homeWidgetAndroidOnlyNote =>
+      'การแสดงผล Widget ใช้ได้บนมือถือ Android (OPPO Find X9) แต่คุณสามารถลองปรับและบันทึกค่าไว้ล่วงหน้าได้';
+
+  @override
+  String get homeWidgetColorHexHint => 'รหัสสี เช่น #FFEBF3';
 }

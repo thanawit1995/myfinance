@@ -18,6 +18,7 @@ import '../../../core/theme/app_theme_style.dart';
 import '../../reports/presentation/reports_screen.dart';
 import '../../backup/presentation/backup_restore_screen.dart';
 import 'trash_bin_screen.dart';
+import 'widget_settings_screen.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -182,6 +183,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ],
                     onChanged: (m) {
                       if (m != null) widget.onThemeModeChanged(m);
+                    },
+                  ),
+                  _buildDivider(),
+                  _buildTile(
+                    icon: Icons.widgets_rounded,
+                    iconColor: lumiRose,
+                    title: l10n?.homeWidgetSettingsTitle ?? 'Widget หน้าจอหลัก (Android)',
+                    subtitle: l10n?.homeWidgetSettingsSubtitle ??
+                        'ปรับสีพื้นหลัง ความโปร่งใส และดูตัวอย่างทั้ง 3 ขนาด',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => WidgetSettingsScreen(
+                            themeStyle: widget.currentThemeStyle,
+                            themeMode: widget.currentThemeMode,
+                          ),
+                        ),
+                      );
                     },
                   ),
                 ]),

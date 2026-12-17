@@ -2929,6 +2929,150 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'กรุณาสร้างโครงการพิเศษก่อนเปิดใช้งานโหมดนี้'**
   String get specialProjectModeNoActiveProjects;
+
+  /// No description provided for @homeWidgetSettingsTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'Widget หน้าจอหลัก (Android)'**
+  String get homeWidgetSettingsTitle;
+
+  /// No description provided for @homeWidgetSettingsSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ปรับสีพื้นหลัง ความโปร่งใส และดูตัวอย่างทั้ง 3 ขนาด'**
+  String get homeWidgetSettingsSubtitle;
+
+  /// No description provided for @homeWidgetPreviewLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ตัวอย่าง Widget บนหน้าจอหลัก'**
+  String get homeWidgetPreviewLabel;
+
+  /// No description provided for @homeWidgetSize4x2.
+  ///
+  /// In th, this message translates to:
+  /// **'4×2 เต็มตา'**
+  String get homeWidgetSize4x2;
+
+  /// No description provided for @homeWidgetSize2x2.
+  ///
+  /// In th, this message translates to:
+  /// **'2×2 กะทัดรัด'**
+  String get homeWidgetSize2x2;
+
+  /// No description provided for @homeWidgetSize4x1.
+  ///
+  /// In th, this message translates to:
+  /// **'4×1 แถวเดียว'**
+  String get homeWidgetSize4x1;
+
+  /// No description provided for @homeWidgetBgModeTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รูปแบบพื้นหลัง'**
+  String get homeWidgetBgModeTitle;
+
+  /// No description provided for @homeWidgetBgTheme.
+  ///
+  /// In th, this message translates to:
+  /// **'ตามธีมแอป'**
+  String get homeWidgetBgTheme;
+
+  /// No description provided for @homeWidgetBgTransparent.
+  ///
+  /// In th, this message translates to:
+  /// **'โปร่งใสล้วน'**
+  String get homeWidgetBgTransparent;
+
+  /// No description provided for @homeWidgetBgGlass.
+  ///
+  /// In th, this message translates to:
+  /// **'กระจกใส'**
+  String get homeWidgetBgGlass;
+
+  /// No description provided for @homeWidgetBgCustom.
+  ///
+  /// In th, this message translates to:
+  /// **'เลือกสีเอง'**
+  String get homeWidgetBgCustom;
+
+  /// No description provided for @homeWidgetCustomColorTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สีพื้นหลัง'**
+  String get homeWidgetCustomColorTitle;
+
+  /// No description provided for @homeWidgetCustomColorOther.
+  ///
+  /// In th, this message translates to:
+  /// **'สีอื่น'**
+  String get homeWidgetCustomColorOther;
+
+  /// No description provided for @homeWidgetOpacityTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ความทึบพื้นหลัง'**
+  String get homeWidgetOpacityTitle;
+
+  /// No description provided for @homeWidgetTextToneTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สีตัวอักษร'**
+  String get homeWidgetTextToneTitle;
+
+  /// No description provided for @homeWidgetToneAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'อัตโนมัติ'**
+  String get homeWidgetToneAuto;
+
+  /// No description provided for @homeWidgetToneDark.
+  ///
+  /// In th, this message translates to:
+  /// **'เข้ม'**
+  String get homeWidgetToneDark;
+
+  /// No description provided for @homeWidgetToneLight.
+  ///
+  /// In th, this message translates to:
+  /// **'ขาว'**
+  String get homeWidgetToneLight;
+
+  /// No description provided for @homeWidgetTapHint.
+  ///
+  /// In th, this message translates to:
+  /// **'แตะตรงไหนบน Widget ก็เด้งเข้าหน้าบันทึกไวอัตโนมัติ'**
+  String get homeWidgetTapHint;
+
+  /// No description provided for @homeWidgetApplyButton.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดต Widget ทันที'**
+  String get homeWidgetApplyButton;
+
+  /// No description provided for @homeWidgetResetDefault.
+  ///
+  /// In th, this message translates to:
+  /// **'รีเซ็ตค่าเริ่มต้น'**
+  String get homeWidgetResetDefault;
+
+  /// No description provided for @homeWidgetUpdatedMessage.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดต Widget หน้าจอหลักเรียบร้อยแล้ว'**
+  String get homeWidgetUpdatedMessage;
+
+  /// No description provided for @homeWidgetAndroidOnlyNote.
+  ///
+  /// In th, this message translates to:
+  /// **'การแสดงผล Widget ใช้ได้บนมือถือ Android (OPPO Find X9) แต่คุณสามารถลองปรับและบันทึกค่าไว้ล่วงหน้าได้'**
+  String get homeWidgetAndroidOnlyNote;
+
+  /// No description provided for @homeWidgetColorHexHint.
+  ///
+  /// In th, this message translates to:
+  /// **'รหัสสี เช่น #FFEBF3'**
+  String get homeWidgetColorHexHint;
 }
 
 class _AppLocalizationsDelegate

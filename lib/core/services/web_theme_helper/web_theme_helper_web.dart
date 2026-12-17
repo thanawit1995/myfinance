@@ -30,6 +30,9 @@ void updateSystemThemeColor(Color color, {required bool isDark}) {
       ..content = hex;
     html.document.head?.append(meta);
 
+    if (html.document.documentElement != null) {
+      html.document.documentElement!.style.backgroundColor = hex;
+    }
     if (html.document.body != null) {
       html.document.body!.style.backgroundColor = hex;
     }

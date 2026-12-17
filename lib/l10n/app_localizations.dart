@@ -3073,6 +3073,42 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'รหัสสี เช่น #FFEBF3'**
   String get homeWidgetColorHexHint;
+
+  /// No description provided for @recurringNotificationDeleteTxTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการนี้?'**
+  String get recurringNotificationDeleteTxTitle;
+
+  /// No description provided for @recurringNotificationDeleteTxConfirm.
+  ///
+  /// In th, this message translates to:
+  /// **'คุณต้องการลบรายการ \"{title}\" ออกจากบัญชีใช่หรือไม่? (การลบจะถูกบันทึกลง Audit Log)'**
+  String recurringNotificationDeleteTxConfirm(String title);
+
+  /// No description provided for @recurringNotificationRuleDeleted.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการประจำ \"{title}\" เรียบร้อยแล้ว'**
+  String recurringNotificationRuleDeleted(String title);
+
+  /// No description provided for @recurringNotificationTxDeleted.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการ \"{title}\" เรียบร้อยแล้ว'**
+  String recurringNotificationTxDeleted(String title);
+
+  /// No description provided for @recurringNotificationEditTransaction.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขรายการ'**
+  String get recurringNotificationEditTransaction;
+
+  /// No description provided for @recurringNotificationDeleteTransaction.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการ'**
+  String get recurringNotificationDeleteTransaction;
 }
 
 class _AppLocalizationsDelegate

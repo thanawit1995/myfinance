@@ -727,5 +727,32 @@
   "homeWidgetResetDefault": "รีเซ็ตค่าเริ่มต้น",
   "homeWidgetUpdatedMessage": "อัปเดต Widget หน้าจอหลักเรียบร้อยแล้ว",
   "homeWidgetAndroidOnlyNote": "การแสดงผล Widget ใช้ได้บนมือถือ Android (OPPO Find X9) แต่คุณสามารถลองปรับและบันทึกค่าไว้ล่วงหน้าได้",
-  "homeWidgetColorHexHint": "รหัสสี เช่น #FFEBF3"
+  "homeWidgetColorHexHint": "รหัสสี เช่น #FFEBF3",
+  "recurringNotificationDeleteTxTitle": "ลบรายการนี้?",
+  "recurringNotificationDeleteTxConfirm": "คุณต้องการลบรายการ \"{title}\" ออกจากบัญชีใช่หรือไม่? (การลบจะถูกบันทึกลง Audit Log)",
+  "@recurringNotificationDeleteTxConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationRuleDeleted": "ลบรายการประจำ \"{title}\" เรียบร้อยแล้ว",
+  "@recurringNotificationRuleDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationTxDeleted": "ลบรายการ \"{title}\" เรียบร้อยแล้ว",
+  "@recurringNotificationTxDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationEditTransaction": "แก้ไขรายการ",
+  "recurringNotificationDeleteTransaction": "ลบรายการ"
 }

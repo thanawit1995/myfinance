@@ -13,17 +13,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="OURS">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=20261217">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png?v=20261217">
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/png" href="favicon.png?v=20261217"/>
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="screen-orientation" content="portrait">
   <meta name="x5-orientation" content="portrait">
 
   <title>OURS — Our money, our journey.</title>
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="manifest.json?v=20261217">
   <meta name="google-signin-client_id" content="25761984668-bisj0948pdlu6k6s1hvlpvbmqi9bb2r3.apps.googleusercontent.com">
   <style>
     html {
@@ -31,23 +32,19 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      height: 100dvh;
       height: -webkit-fill-available;
+      height: 100dvh;
       overflow: hidden;
       background-color: #FAF8F5;
     }
     body {
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
+      inset: 0;
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
       height: 100dvh;
-      min-height: -webkit-fill-available;
       overflow: hidden;
       overscroll-behavior: none;
       -webkit-overflow-scrolling: auto;
@@ -57,12 +54,14 @@
       -webkit-user-select: none;
       background-color: #FAF8F5;
     }
-    /* Fix for iOS Safari & Standalone PWA Bottom Chin Gap */
-    @supports (-webkit-touch-callout: none) {
-      html, body {
-        height: 100% !important;
-        height: calc(100% + env(safe-area-inset-bottom, 0px)) !important;
-        min-height: calc(100dvh + env(safe-area-inset-bottom, 0px)) !important;
+    /* Fix for iOS Standalone PWA Bottom Chin Gap (only when installed to Home Screen) */
+    @media (display-mode: standalone) {
+      @supports (-webkit-touch-callout: none) {
+        html, body {
+          height: 100% !important;
+          height: calc(100% + env(safe-area-inset-bottom, 0px)) !important;
+          min-height: calc(100dvh + env(safe-area-inset-bottom, 0px)) !important;
+        }
       }
     }
     flutter-view {
@@ -114,22 +113,6 @@
       }
       return 0;
     };
-
-    // Guarantee that Flutter Web engine's query to document.documentElement.clientHeight
-    // does not shortchange the iOS safe area bottom inset
-    try {
-      var origClientHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight').get;
-      Object.defineProperty(document.documentElement, 'clientHeight', {
-        get: function() {
-          var h = origClientHeight.call(this);
-          var safeBottom = window.getSafeAreaBottom ? window.getSafeAreaBottom() : 0;
-          return h + safeBottom;
-        },
-        configurable: true
-      });
-    } catch (e) {
-      console.warn("Could not patch clientHeight:", e);
-    }
 
     // PWA Service Worker Auto-Update: ensure new versions deploy without manual cache clear
     if ('serviceWorker' in navigator) {

@@ -1631,4 +1631,28 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get homeWidgetColorHexHint => 'รหัสสี เช่น #FFEBF3';
+
+  @override
+  String get recurringNotificationDeleteTxTitle => 'ลบรายการนี้?';
+
+  @override
+  String recurringNotificationDeleteTxConfirm(String title) {
+    return 'คุณต้องการลบรายการ \"$title\" ออกจากบัญชีใช่หรือไม่? (การลบจะถูกบันทึกลง Audit Log)';
+  }
+
+  @override
+  String recurringNotificationRuleDeleted(String title) {
+    return 'ลบรายการประจำ \"$title\" เรียบร้อยแล้ว';
+  }
+
+  @override
+  String recurringNotificationTxDeleted(String title) {
+    return 'ลบรายการ \"$title\" เรียบร้อยแล้ว';
+  }
+
+  @override
+  String get recurringNotificationEditTransaction => 'แก้ไขรายการ';
+
+  @override
+  String get recurringNotificationDeleteTransaction => 'ลบรายการ';
 }

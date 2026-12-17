@@ -1627,4 +1627,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeWidgetColorHexHint => 'Hex color e.g. #FFEBF3';
+
+  @override
+  String get recurringNotificationDeleteTxTitle => 'Delete transaction?';
+
+  @override
+  String recurringNotificationDeleteTxConfirm(String title) {
+    return 'Are you sure you want to delete \"$title\" from your ledger? (Recorded in Audit Log)';
+  }
+
+  @override
+  String recurringNotificationRuleDeleted(String title) {
+    return 'Deleted recurring rule \"$title\"';
+  }
+
+  @override
+  String recurringNotificationTxDeleted(String title) {
+    return 'Deleted transaction \"$title\"';
+  }
+
+  @override
+  String get recurringNotificationEditTransaction => 'Edit transaction';
+
+  @override
+  String get recurringNotificationDeleteTransaction => 'Delete transaction';
 }

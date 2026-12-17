@@ -2550,3 +2550,14 @@
 - **ทำแล้ว**: เพิ่มคอลัมน์ `recurring_rule_id` + `occurrence_key` ใน `transactions` (schema v15 + migration `supabase/migrations/phase_4_recurring_link.sql`); การเช็ค "โพสต์แล้ว" ใช้ rule+รอบ (รวมรายการที่ถูกย้ายวัน/แก้ยอด/soft-delete) ก่อนวิธีเดาแบบเดิม; Backfill ลิงก์รายการเก่าเฉพาะที่จับคู่ชัดเจน 1:1 (ไม่แตะ updated_at); Sync ดึง `transactions` ไม่เขียนทับแถวในเครื่องที่ใหม่กว่า; `processDueRules` สร้างย้อนหลังไม่เกิน 3 วัน (เก่ากว่านั้นข้ามและเลื่อนรอบ)
 - **เหลือ**: ผู้ใช้ต้องรัน `phase_4_recurring_link.sql` ใน Supabase 1 ครั้ง และอัปเดตแอปทุกเครื่อง
 - **ปัญหาที่รู้**: ถ้ายังไม่รัน SQL แอปจะ push โดยตัด 2 คอลัมน์ออกอัตโนมัติ (ลิงก์ไม่ซิงก์ข้ามเครื่องจนกว่าจะรัน)
+
+
+## 2026-12-17 — ปรับปรุงมาสคอต Lumi โหมดมืด, แก้การแสดงผล iPhone Safari, ลบ/แก้ไขรายการ Recurring จากกระดิ่ง และแก้แคชไอคอน PWA
+- **ทำแล้ว**:
+  - แปลงภาพ `lumi_mascot_shock_dark` เป็นไฟล์ `.png` ขนาด 512×512 พื้นหลังโปร่งใสขอบเนียนพร้อมลบไฟล์ `.jpeg` ส่วนเกิน
+  - แก้การแสดงผลบน Safari บน iPhone: ปรับ `web/index.html` และ `lib/core/utils/web_safe_area_web.dart` ให้แยกโหมด Safari ปกติกับโหมด Standalone PWA เพื่อตัดช่องว่างส่วนเกินด้านบน/ล่าง, อัปเดตสีพื้นหลัง `<html>` ใน `web_theme_helper_web.dart`, ตั้ง `SafeArea(bottom: false)` ในหน้าหลัก, และปรับแกนกราฟแนวโน้มรายจ่าย (`ExpenseTrendProjectionCard`) ไม่ให้แสดง `1k` ซ้ำหรือเลขแกนนอนทับเส้น
+  - แยกหน้าต่างแจ้งเตือนกระดิ่งเป็น `RecurringNotificationsSheet` รองรับกดค้างเพื่อแก้ไข/ลบ และปัดซ้ายเพื่อลบ (แสดงเฉพาะไอคอนถังขยะพร้อมยืนยันก่อนลบแบบ soft-delete + audit log)
+  - สร้าง `web/icons/apple-touch-icon.png` (180×180) และเติม query string `?v=20261217` ใน `web/index.html` และ `web/manifest.json` เพื่อล้างแคชไอคอน PWA บน Safari
+  - เพิ่ม unit/widget test (`expense_trend_projection_chart_test.dart`, `recurring_notifications_sheet_test.dart`); `flutter analyze` 0 error/0 warning; `flutter test` ผ่าน 454 รายการทั้งหมด
+- **เหลือ**: ผู้ใช้ลบไอคอนหน้าจอโฮมเก่าบน iPhone แล้วกดเพิ่มใหม่ 1 ครั้งหลัง GitHub Pages deploy เสร็จ (ข้อจำกัดของระบบ iOS)
+- **ปัญหาที่รู้**: ไม่มี

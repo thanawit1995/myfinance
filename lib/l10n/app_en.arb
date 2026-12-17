@@ -727,5 +727,32 @@
   "homeWidgetResetDefault": "Reset to Default",
   "homeWidgetUpdatedMessage": "Home widget updated",
   "homeWidgetAndroidOnlyNote": "Home screen widgets run on Android devices; you can still preview and save preferences here.",
-  "homeWidgetColorHexHint": "Hex color e.g. #FFEBF3"
+  "homeWidgetColorHexHint": "Hex color e.g. #FFEBF3",
+  "recurringNotificationDeleteTxTitle": "Delete transaction?",
+  "recurringNotificationDeleteTxConfirm": "Are you sure you want to delete \"{title}\" from your ledger? (Recorded in Audit Log)",
+  "@recurringNotificationDeleteTxConfirm": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationRuleDeleted": "Deleted recurring rule \"{title}\"",
+  "@recurringNotificationRuleDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationTxDeleted": "Deleted transaction \"{title}\"",
+  "@recurringNotificationTxDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "recurringNotificationEditTransaction": "Edit transaction",
+  "recurringNotificationDeleteTransaction": "Delete transaction"
 }

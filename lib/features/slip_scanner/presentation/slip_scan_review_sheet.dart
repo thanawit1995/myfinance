@@ -11,7 +11,6 @@ import '../../../../core/widgets/category_name_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../data/gemini_slip_scanner_service.dart';
 import '../domain/slip_parse_result.dart';
-import 'slip_scanner_settings_screen.dart';
 
 /// Adaptive modal sheet/dialog that scans a Thai bank transfer slip image
 /// via Gemini AI Vision, checks for potential duplicates, displays extracted
@@ -56,7 +55,7 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
   late final GeminiSlipScannerService _scanner;
 
   bool _isScanning = true;
-  bool _isMissingKey = false;
+  bool _isAuthRequired = false;
   bool _isDuplicate = false;
   String? _errorCode;
   SlipParseResult? _result;
@@ -73,7 +72,7 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
   Future<void> _runScan() async {
     setState(() {
       _isScanning = true;
-      _isMissingKey = false;
+      _isAuthRequired = false;
       _errorCode = null;
       _result = null;
       _isDuplicate = false;
@@ -112,7 +111,7 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
       if (!mounted) return;
       setState(() {
         _isScanning = false;
-        _isMissingKey = e.code == SlipScanException.missingApiKey;
+        _isAuthRequired = e.code == SlipScanException.authRequired;
         _errorCode = e.code;
       });
     } catch (_) {
@@ -124,10 +123,8 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
     }
   }
 
-  Future<void> _openSettingsAndRetry() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SlipScannerSettingsScreen()),
-    );
+  Future<void> _signInAndRetry() async {
+    await Navigator.of(context).pushNamed('/login');
     if (mounted) {
       _runScan();
     }
@@ -135,8 +132,10 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
 
   String _resolveErrorMessage(AppLocalizations l10n) {
     switch (_errorCode) {
-      case SlipScanException.invalidApiKey:
-        return l10n.slipScannerErrorInvalidKey;
+      case SlipScanException.serviceUnavailable:
+        return l10n.slipScannerErrorServerUnavailable;
+      case SlipScanException.imageTooLarge:
+        return l10n.slipScannerErrorImageTooLarge;
       case SlipScanException.quotaExceeded:
         return l10n.slipScannerErrorQuota;
       case SlipScanException.notASlip:
@@ -204,27 +203,27 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
                 ],
               ),
             ),
-          ] else if (_isMissingKey) ...[
+          ] else if (_isAuthRequired) ...[
             _buildAlertBox(
               context: context,
-              icon: Icons.vpn_key_outlined,
+              icon: Icons.cloud_outlined,
               color: accent,
-              title: l10n.slipScannerMissingKeyTitle,
-              body: l10n.slipScannerMissingKeyDesc,
+              title: l10n.slipScannerAuthRequiredTitle,
+              body: l10n.slipScannerAuthRequiredDesc,
             ),
             const SizedBox(height: 14),
             Material(
               color: accent,
               borderRadius: BorderRadius.circular(12),
               child: InkWell(
-                key: const Key('slip_open_settings_btn'),
+                key: const Key('slip_sign_in_btn'),
                 borderRadius: BorderRadius.circular(12),
-                onTap: _openSettingsAndRetry,
+                onTap: _signInAndRetry,
                 child: Container(
                   height: 46,
                   alignment: Alignment.center,
                   child: Text(
-                    l10n.slipScannerOpenSettings,
+                    l10n.slipScannerSignInButton,
                     style: TextStyle(
                       fontFamily: VaultTheme.fontFamily,
                       fontSize: 13.5,
@@ -244,42 +243,26 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
               body: _resolveErrorMessage(l10n),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                if (_errorCode == SlipScanException.invalidApiKey) ...[
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _openSettingsAndRetry,
-                      child: Text(l10n.slipScannerOpenSettings),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: Material(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: _runScan,
-                      child: Container(
-                        height: 44,
-                        alignment: Alignment.center,
-                        child: Text(
-                          l10n.slipScannerRetry,
-                          style: TextStyle(
-                            fontFamily: VaultTheme.fontFamily,
-                            fontWeight: FontWeight.w700,
-                            color: isDark
-                                ? const Color(0xFF161311)
-                                : Colors.white,
-                          ),
-                        ),
-                      ),
+            Material(
+              color: accent,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                key: const Key('slip_retry_btn'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: _runScan,
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  child: Text(
+                    l10n.slipScannerRetry,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? const Color(0xFF161311) : Colors.white,
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
           ] else if (_result != null) ...[
             if (_isDuplicate) ...[

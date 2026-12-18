@@ -16,11 +16,10 @@ import 'package:myfinance/core/sync/auth_service.dart'
 import 'package:myfinance/core/theme/app_theme_style.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
-import 'package:myfinance/features/slip_scanner/data/gemini_slip_config.dart';
+import 'package:myfinance/features/settings/presentation/settings_screen.dart';
 import 'package:myfinance/features/slip_scanner/data/gemini_slip_scanner_service.dart';
 import 'package:myfinance/features/slip_scanner/domain/slip_parse_result.dart';
 import 'package:myfinance/features/slip_scanner/presentation/slip_scan_review_sheet.dart';
-import 'package:myfinance/features/slip_scanner/presentation/slip_scanner_settings_screen.dart';
 import 'package:myfinance/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,39 +29,6 @@ class _FakeAuthService implements AuthService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _InMemorySlipConfig extends GeminiSlipConfig {
-  String? _key;
-  String _model;
-
-  _InMemorySlipConfig({String? initialKey, String initialModel = 'gemini-4-hydrogen'})
-      : _key = initialKey,
-        _model = initialModel;
-
-  @override
-  Future<String?> loadApiKey() async => _key;
-
-  @override
-  Future<bool> hasApiKey() async => _key != null && _key!.isNotEmpty;
-
-  @override
-  Future<void> saveApiKey(String apiKey) async {
-    _key = apiKey.trim();
-  }
-
-  @override
-  Future<void> clearApiKey() async {
-    _key = null;
-  }
-
-  @override
-  Future<String> loadModel() async => _model;
-
-  @override
-  Future<void> saveModel(String model) async {
-    _model = model;
-  }
 }
 
 void main() {
@@ -164,104 +130,71 @@ void main() {
         theme: lightTheme,
         darkTheme: darkTheme,
         themeMode: mode,
+        routes: {
+          '/login': (_) => const Scaffold(body: Center(child: Text('LoginStub'))),
+        },
         home: home,
       ),
     );
   }
 
-  group('SlipScannerSettingsScreen widget tests', () {
-    testWidgets('renders cleanly across all 4 color modes and mobile/desktop sizes',
+  group('SettingsScreen API key removal tests', () {
+    testWidgets('hides slip scanner API key menu on Android',
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       final db = await createSeededDb();
       addTearDown(db.close);
 
-      final combos = [
-        (AppThemeStyle.vault, ThemeMode.light),
-        (AppThemeStyle.vault, ThemeMode.dark),
-        (AppThemeStyle.lumi, ThemeMode.light),
-        (AppThemeStyle.lumi, ThemeMode.dark),
-      ];
-      final sizes = [
-        const Size(390, 844),
-        const Size(1280, 900),
-      ];
+      await tester.pumpWidget(
+        wrapApp(
+          db: db,
+          style: AppThemeStyle.vault,
+          mode: ThemeMode.light,
+          home: SettingsScreen(
+            currentLocale: const Locale('th'),
+            onLocaleChanged: (_) {},
+            currentThemeMode: ThemeMode.light,
+            onThemeModeChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-      for (final size in sizes) {
-        for (final (style, mode) in combos) {
-          tester.view.physicalSize = size;
-          tester.view.devicePixelRatio = 1.0;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          final cfg = _InMemorySlipConfig();
-          final svc = GeminiSlipScannerService(
-            config: cfg,
-            httpClient: MockClient((_) async => http.Response('{}', 200)),
-          );
-
-          await tester.pumpWidget(
-            wrapApp(
-              db: db,
-              style: style,
-              mode: mode,
-              home: SlipScannerSettingsScreen(
-                config: cfg,
-                scannerService: svc,
-              ),
-            ),
-          );
-          await tester.pumpAndSettle();
-
-          expect(find.text('สแกนสลิปด้วย AI (Gemini)'), findsOneWidget);
-          expect(find.byKey(const Key('slip_save_key_btn')), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        }
-      }
+      expect(find.byKey(const Key('settings_slip_scanner_tile')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
-    testWidgets('saves, tests, and clears Gemini API key cleanly', (tester) async {
+    testWidgets('hides slip scanner API key menu on Windows desktop',
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+        (tester) async {
       SharedPreferences.setMockInitialValues({});
       final db = await createSeededDb();
       addTearDown(db.close);
-
-      final cfg = _InMemorySlipConfig();
-      final svc = GeminiSlipScannerService(
-        config: cfg,
-        httpClient: MockClient(
-          (_) async => http.Response(jsonEncode({'output_text': 'OK'}), 200),
-        ),
-      );
 
       await tester.pumpWidget(
         wrapApp(
           db: db,
           style: AppThemeStyle.lumi,
-          mode: ThemeMode.light,
-          home: SlipScannerSettingsScreen(config: cfg, scannerService: svc),
+          mode: ThemeMode.dark,
+          home: SettingsScreen(
+            currentLocale: const Locale('th'),
+            onLocaleChanged: (_) {},
+            currentThemeMode: ThemeMode.dark,
+            onThemeModeChanged: (_) {},
+          ),
         ),
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const Key('slip_api_key_field')),
-        'AIzaTestKey12345',
-      );
-      await tester.tap(find.byKey(const Key('slip_test_btn')));
-      await tester.pumpAndSettle();
-
-      expect(await cfg.loadApiKey(), 'AIzaTestKey12345');
-      expect(find.text('ตั้งค่า API Key แล้ว'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('slip_clear_key_btn')));
-      await tester.pumpAndSettle();
-      expect(await cfg.loadApiKey(), isNull);
-      expect(find.text('ยังไม่ได้ตั้งค่า API Key'), findsOneWidget);
+      expect(find.byKey(const Key('settings_slip_scanner_tile')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 
   group('SlipScanReviewSheet widget tests', () {
-    testWidgets('displays extracted slip fields, duplicate warning, and returns SlipParseResult across 4 color modes',
+    testWidgets(
+        'displays extracted slip fields, duplicate warning, and returns SlipParseResult across 4 color modes',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
       final db = await createSeededDb();
@@ -280,9 +213,8 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        final cfg = _InMemorySlipConfig(initialKey: 'valid-test-key');
         final svc = GeminiSlipScannerService(
-          config: cfg,
+          accessTokenProvider: () => 'test-jwt',
           httpClient: MockClient(
             (_) async => http.Response(
               jsonEncode({
@@ -349,6 +281,101 @@ void main() {
         expect(returned!.suggestedCategoryId, 'cat-food');
         expect(tester.takeException(), isNull);
       }
+    });
+
+    testWidgets('prompts sign-in without showing any API key settings when authRequired',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      final svc = GeminiSlipScannerService(
+        accessTokenProvider: () => null,
+        httpClient: MockClient((_) async => http.Response('{}', 200)),
+      );
+
+      await tester.pumpWidget(
+        wrapApp(
+          db: db,
+          style: AppThemeStyle.vault,
+          mode: ThemeMode.light,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => SlipScanReviewSheet.show(
+                    ctx,
+                    imageBytes: png1x1,
+                    mimeType: 'image/png',
+                    scannerService: svc,
+                  ),
+                  child: const Text('OpenReview'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OpenReview'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('slip_sign_in_btn')), findsOneWidget);
+      expect(find.byKey(const Key('slip_open_settings_btn')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows server unavailable message and retry button without API key settings',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      final svc = GeminiSlipScannerService(
+        accessTokenProvider: () => 'test-jwt',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'error_code': 'server_not_configured'}),
+            503,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        wrapApp(
+          db: db,
+          style: AppThemeStyle.lumi,
+          mode: ThemeMode.dark,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => SlipScanReviewSheet.show(
+                    ctx,
+                    imageBytes: png1x1,
+                    mimeType: 'image/png',
+                    scannerService: svc,
+                  ),
+                  child: const Text('OpenReview'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OpenReview'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('slip_retry_btn')), findsOneWidget);
+      expect(find.byKey(const Key('slip_open_settings_btn')), findsNothing);
+      expect(
+        find.textContaining('บริการสแกนสลิปบนเซิร์ฟเวอร์ยังไม่พร้อมใช้งาน'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

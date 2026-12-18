@@ -893,5 +893,10 @@
   "slipScannerShareTip": "Android Tip: After transferring in your bank app, tap Share → OURS to scan immediately.",
   "slipScannerKeyConfigured": "API Key configured",
   "slipScannerKeyNotConfigured": "API Key not set",
-  "slipScannerRetry": "Retry"
+  "slipScannerRetry": "Retry",
+  "slipScannerAuthRequiredTitle": "Sign In Required",
+  "slipScannerAuthRequiredDesc": "Please sign in to your account to use the secure AI slip scanner.",
+  "slipScannerSignInButton": "Sign In",
+  "slipScannerErrorServerUnavailable": "Slip scanner server is unavailable. Please check the Supabase Edge Function setup.",
+  "slipScannerErrorImageTooLarge": "Slip image exceeds 10 MB limit. Please choose a smaller image."
 }

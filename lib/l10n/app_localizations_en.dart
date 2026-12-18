@@ -1989,4 +1989,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get slipScannerRetry => 'Retry';
+
+  @override
+  String get slipScannerAuthRequiredTitle => 'Sign In Required';
+
+  @override
+  String get slipScannerAuthRequiredDesc =>
+      'Please sign in to your account to use the secure AI slip scanner.';
+
+  @override
+  String get slipScannerSignInButton => 'Sign In';
+
+  @override
+  String get slipScannerErrorServerUnavailable =>
+      'Slip scanner server is unavailable. Please check the Supabase Edge Function setup.';
+
+  @override
+  String get slipScannerErrorImageTooLarge =>
+      'Slip image exceeds 10 MB limit. Please choose a smaller image.';
 }

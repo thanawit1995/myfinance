@@ -893,5 +893,10 @@
   "slipScannerShareTip": "เคล็ดลับบน Android: โอนเงินเสร็จในแอปธนาคารแล้วกด 'แชร์' → เลือก 'OURS' เพื่อสแกนทันที",
   "slipScannerKeyConfigured": "ตั้งค่า API Key แล้ว",
   "slipScannerKeyNotConfigured": "ยังไม่ได้ตั้งค่า API Key",
-  "slipScannerRetry": "ลองใหม่"
+  "slipScannerRetry": "ลองใหม่",
+  "slipScannerAuthRequiredTitle": "กรุณาเข้าสู่ระบบก่อนสแกนสลิป",
+  "slipScannerAuthRequiredDesc": "เพื่อความปลอดภัยของระบบ AI กรุณาเข้าสู่ระบบบัญชีของคุณก่อนใช้งานสแกนสลิป",
+  "slipScannerSignInButton": "เข้าสู่ระบบ",
+  "slipScannerErrorServerUnavailable": "บริการสแกนสลิปบนเซิร์ฟเวอร์ยังไม่พร้อมใช้งาน กรุณาตรวจสอบการตั้งค่า Supabase",
+  "slipScannerErrorImageTooLarge": "ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง"
 }

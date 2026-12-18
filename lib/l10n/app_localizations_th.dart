@@ -1996,4 +1996,22 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get slipScannerRetry => 'ลองใหม่';
+
+  @override
+  String get slipScannerAuthRequiredTitle => 'กรุณาเข้าสู่ระบบก่อนสแกนสลิป';
+
+  @override
+  String get slipScannerAuthRequiredDesc =>
+      'เพื่อความปลอดภัยของระบบ AI กรุณาเข้าสู่ระบบบัญชีของคุณก่อนใช้งานสแกนสลิป';
+
+  @override
+  String get slipScannerSignInButton => 'เข้าสู่ระบบ';
+
+  @override
+  String get slipScannerErrorServerUnavailable =>
+      'บริการสแกนสลิปบนเซิร์ฟเวอร์ยังไม่พร้อมใช้งาน กรุณาตรวจสอบการตั้งค่า Supabase';
+
+  @override
+  String get slipScannerErrorImageTooLarge =>
+      'ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง';
 }

@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 5/5 ครบทั้ง 5 เฟส: สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (ย้าย Gemini API Key สแกนสลิปไปหลังบ้าน Supabase Edge Function + เอาเมนูตั้งค่า API Key ออกจากแอป)
+
+- [x] **Supabase Edge Function Slip Scanner Proxy & ซ่อนเมนู API Key (`supabase/functions/slip-scanner-proxy/index.ts`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`, `slip_scanner_unit_test.dart`, `slip_scanner_ui_test.dart`) (18 ธ.ค. 2026)**:
+  - **ย้ายระบบอ่านสลิปไปหลังบ้าน (`supabase/functions/slip-scanner-proxy/index.ts`)**:
+    - สร้าง Supabase Edge Function `slip-scanner-proxy` สำหรับเก็บ `GEMINI_API_KEY` เป็น Secret บนเซิร์ฟเวอร์อย่างปลอดภัย (ไม่มีคีย์หลุดในไฟล์แอปหรือ GitHub) รองรับทั้ง Android, Windows PC และ Web App (PWA)
+    - ตรวจสอบสิทธิ์ผู้ใช้งานด้วย Supabase Auth JWT (`/auth/v1/user`), จำกัดขนาดไฟล์ภาพไม่เกิน 10 MB, เรียก Gemini Interactions API (`gemini-4-hydrogen` พร้อม fallback `gemini-3.5-flash-lite`) และคืนผล JSON ที่ตรวจสคีมาแล้ว
+  - **เอาเมนูตั้งค่า API Key ออกจากแอป (`settings_screen.dart`, `slip_scan_review_sheet.dart`, ลบ `slip_scanner_settings_screen.dart` และ `gemini_slip_config.dart`)**:
+    - ลบเมนู **"สแกนสลิปด้วย AI (Gemini)"** ออกจากหน้า Settings ทุกแพลตฟอร์ม และลบหน้าจอตั้งค่า API Key + ตัวเก็บคีย์บนเครื่องออกทั้งหมด
+    - ปรับ `GeminiSlipScannerService` ให้ส่งภาพไปประมวลผลที่ `/functions/v1/slip-scanner-proxy` พร้อมแนบ Session Token ของผู้ใช้ที่ล็อกอินอยู่ (หากยังไม่ล็อกอิน หน้าตรวจสลิปจะขึ้นปุ่ม **เข้าสู่ระบบ** แทนการให้กรอก API Key)
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **515/515** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.7MB)
 
 - [x] **Phase 5/5 — สแกนสลิปธนาคารไทยอัตโนมัติด้วย Gemini AI + แชร์สลิปเข้าแอป (`AndroidManifest.xml`, `MainActivity.kt`, `share_intent_service.dart`, `slip_parse_result.dart`, `gemini_slip_config.dart`, `gemini_slip_scanner_service.dart`, `slip_scanner_settings_screen.dart`, `slip_scan_review_sheet.dart`, `quick_add_screen.dart`, `settings_screen.dart`, `main_shell.dart`, `app_th.arb`, `app_en.arb`, `slip_scanner_unit_test.dart`, `slip_scanner_ui_test.dart`) (18 ธ.ค. 2026)**:
   - **แชร์สลิปจากแอปธนาคารเข้า OURS ทันทีบน Android (`AndroidManifest.xml`, `MainActivity.kt`, `share_intent_service.dart`, `main_shell.dart`)**:

@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/sync/supabase_config.dart';
 import '../domain/slip_parse_result.dart';
-import 'gemini_slip_config.dart';
 
 /// Typed exception thrown by [GeminiSlipScannerService] for clear user messaging.
 class SlipScanException implements Exception {
-  static const String missingApiKey = 'missing_api_key';
-  static const String invalidApiKey = 'invalid_api_key';
+  static const String authRequired = 'auth_required';
+  static const String serviceUnavailable = 'service_unavailable';
+  static const String imageTooLarge = 'image_too_large';
   static const String quotaExceeded = 'quota_exceeded';
   static const String networkError = 'network_error';
   static const String parseError = 'parse_error';
@@ -23,21 +26,36 @@ class SlipScanException implements Exception {
   String toString() => 'SlipScanException($code): $message';
 }
 
-/// Calls the Gemini Interactions API (`v1beta/interactions`) with inline image
-/// bytes and strict JSON schema output to extract fields from Thai bank slips.
+/// Calls the Supabase Edge Function (`slip-scanner-proxy`), which holds
+/// `GEMINI_API_KEY` securely on the server and parses Thai bank transfer slips
+/// via Gemini AI Vision without storing any API key on client devices.
 class GeminiSlipScannerService {
-  static const String _interactionsEndpoint =
-      'https://generativelanguage.googleapis.com/v1beta/interactions';
-  static const String _fallbackModel = 'gemini-3.5-flash-lite';
+  static const int maxImageBytes = 10 * 1024 * 1024;
+  static const Duration _requestTimeout = Duration(seconds: 35);
 
   final http.Client _httpClient;
-  final GeminiSlipConfig _config;
+  final String _supabaseProjectUrl;
+  final String _supabaseAnonKey;
+  final FutureOr<String?> Function() _accessTokenProvider;
 
   GeminiSlipScannerService({
     http.Client? httpClient,
-    GeminiSlipConfig? config,
+    String? supabaseProjectUrl,
+    String? supabaseAnonKey,
+    FutureOr<String?> Function()? accessTokenProvider,
   })  : _httpClient = httpClient ?? http.Client(),
-        _config = config ?? const GeminiSlipConfig();
+        _supabaseProjectUrl =
+            (supabaseProjectUrl ?? SupabaseConfig.projectUrl).replaceAll(RegExp(r'/+$'), ''),
+        _supabaseAnonKey = supabaseAnonKey ?? SupabaseConfig.anonKey,
+        _accessTokenProvider = accessTokenProvider ?? _defaultAccessToken;
+
+  static Future<String?> _defaultAccessToken() async {
+    try {
+      return Supabase.instance.client.auth.currentSession?.accessToken;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Scans [imageBytes] of a Thai bank transfer slip and matches account & category.
   Future<SlipParseResult> scanSlipImage({
@@ -45,41 +63,57 @@ class GeminiSlipScannerService {
     required String mimeType,
     required List<Account> accounts,
     required List<Category> categories,
-    String? apiKeyOverride,
-    String? modelOverride,
   }) async {
-    final apiKey = (apiKeyOverride ?? await _config.loadApiKey())?.trim();
-    if (apiKey == null || apiKey.isEmpty) {
+    if (imageBytes.lengthInBytes > maxImageBytes) {
       throw const SlipScanException(
-        SlipScanException.missingApiKey,
-        'Gemini API Key is not configured',
+        SlipScanException.imageTooLarge,
+        'Slip image exceeds 10 MB limit',
       );
     }
 
-    final primaryModel = modelOverride ?? await _config.loadModel();
-    final prompt = _buildSlipPrompt(categories);
+    final accessToken = (await _accessTokenProvider())?.trim();
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const SlipScanException(
+        SlipScanException.authRequired,
+        'Sign in required to scan slips',
+      );
+    }
+
     final safeMime = mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
-    final b64Image = base64Encode(imageBytes);
+    final activeCategories = categories
+        .where((c) => c.deletedAt == null && c.isActive)
+        .map(
+          (c) => {
+            'id': c.id,
+            'name_th': c.nameTh,
+            'name_en': c.nameEn,
+            'type': c.categoryType,
+          },
+        )
+        .toList();
 
-    http.Response response = await _postInteraction(
-      apiKey: apiKey,
-      model: primaryModel,
-      input: [
-        {'type': 'text', 'text': prompt},
-        {'type': 'image', 'data': b64Image, 'mime_type': safeMime},
-      ],
-      responseFormat: _slipResponseFormat(),
-    );
-
-    if (response.statusCode == 404 && primaryModel != _fallbackModel) {
-      response = await _postInteraction(
-        apiKey: apiKey,
-        model: _fallbackModel,
-        input: [
-          {'type': 'text', 'text': prompt},
-          {'type': 'image', 'data': b64Image, 'mime_type': safeMime},
-        ],
-        responseFormat: _slipResponseFormat(),
+    final uri = Uri.parse('$_supabaseProjectUrl/functions/v1/slip-scanner-proxy');
+    late final http.Response response;
+    try {
+      response = await _httpClient
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': _supabaseAnonKey,
+              'Authorization': 'Bearer $accessToken',
+            },
+            body: jsonEncode({
+              'image_base64': base64Encode(imageBytes),
+              'mime_type': safeMime,
+              'categories': activeCategories,
+            }),
+          )
+          .timeout(_requestTimeout);
+    } catch (_) {
+      throw const SlipScanException(
+        SlipScanException.networkError,
+        'Network error while calling slip-scanner-proxy',
       );
     }
 
@@ -93,76 +127,40 @@ class GeminiSlipScannerService {
     );
   }
 
-  /// Verifies that [apiKey] can authenticate with Gemini API.
-  Future<void> testConnection({
-    required String apiKey,
-    String? model,
-  }) async {
-    final trimmed = apiKey.trim();
-    if (trimmed.isEmpty) {
-      throw const SlipScanException(
-        SlipScanException.missingApiKey,
-        'API key is empty',
-      );
-    }
-    final targetModel = model ?? await _config.loadModel();
-    http.Response response = await _postInteraction(
-      apiKey: trimmed,
-      model: targetModel,
-      input: 'Reply with OK',
-    );
-    if (response.statusCode == 404 && targetModel != _fallbackModel) {
-      response = await _postInteraction(
-        apiKey: trimmed,
-        model: _fallbackModel,
-        input: 'Reply with OK',
-      );
-    }
-    _throwIfHttpError(response);
-  }
-
-  Future<http.Response> _postInteraction({
-    required String apiKey,
-    required String model,
-    required dynamic input,
-    Map<String, dynamic>? responseFormat,
-  }) async {
-    final body = <String, dynamic>{
-      'model': model,
-      'input': input,
-      'response_format': ?responseFormat,
-    };
-
-    try {
-      return await _httpClient
-          .post(
-            Uri.parse(_interactionsEndpoint),
-            headers: {
-              'x-goog-api-key': apiKey,
-              'Content-Type': 'application/json',
-              'Api-Revision': '2026-05-20',
-            },
-            body: jsonEncode(body),
-          )
-          .timeout(const Duration(seconds: 30));
-    } catch (e) {
-      throw SlipScanException(
-        SlipScanException.networkError,
-        'Network error while calling Gemini API',
-      );
-    }
-  }
-
   void _throwIfHttpError(http.Response response) {
     final status = response.statusCode;
     if (status >= 200 && status < 300) return;
-    if (status == 400 || status == 401 || status == 403) {
+
+    String? errorCode;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        errorCode = decoded['error_code']?.toString();
+      }
+    } catch (_) {}
+
+    if (status == 401 || errorCode == 'auth_required') {
       throw SlipScanException(
-        SlipScanException.invalidApiKey,
-        'Authentication failed (HTTP $status)',
+        SlipScanException.authRequired,
+        'Authentication required (HTTP $status)',
       );
     }
-    if (status == 429) {
+    if (status == 404 ||
+        status == 503 ||
+        errorCode == 'server_not_configured' ||
+        errorCode == 'invalid_api_key') {
+      throw SlipScanException(
+        SlipScanException.serviceUnavailable,
+        'Slip scanner service unavailable (HTTP $status)',
+      );
+    }
+    if (status == 413 || errorCode == 'image_too_large') {
+      throw SlipScanException(
+        SlipScanException.imageTooLarge,
+        'Slip image too large (HTTP $status)',
+      );
+    }
+    if (status == 429 || errorCode == 'quota_exceeded') {
       throw const SlipScanException(
         SlipScanException.quotaExceeded,
         'Rate limit or quota exceeded (HTTP 429)',
@@ -170,11 +168,11 @@ class GeminiSlipScannerService {
     }
     throw SlipScanException(
       SlipScanException.networkError,
-      'Gemini API returned HTTP $status',
+      'Slip scanner proxy returned HTTP $status',
     );
   }
 
-  /// Extracts JSON text from either Interactions API or fallback structures.
+  /// Extracts JSON text from proxy response (`output_text`) or Gemini fallback structures.
   static String extractOutputText(String responseBody) {
     try {
       final decoded = jsonDecode(responseBody);
@@ -213,7 +211,7 @@ class GeminiSlipScannerService {
       if (e is SlipScanException) rethrow;
       throw const SlipScanException(
         SlipScanException.parseError,
-        'Failed to extract text from Gemini response',
+        'Failed to extract text from slip scanner response',
       );
     }
   }
@@ -243,7 +241,7 @@ class GeminiSlipScannerService {
     } catch (_) {
       throw const SlipScanException(
         SlipScanException.parseError,
-        'Invalid JSON returned by Gemini',
+        'Invalid JSON returned by slip scanner',
       );
     }
 
@@ -302,52 +300,5 @@ class GeminiSlipScannerService {
       matchedAccountId: matchedAccount?.id,
       confidence: confidence,
     );
-  }
-
-  static String _buildSlipPrompt(List<Category> categories) {
-    final activeCats = categories
-        .where((c) => c.deletedAt == null && c.isActive)
-        .map((c) => '${c.id}:${c.nameTh}(${c.nameEn})[${c.categoryType}]')
-        .join(', ');
-
-    return '''You are a precise Thai bank transfer slip parser (K PLUS, SCB EASY, Krungthai NEXT, Bualuang, KMA/Kept, ttb touch, MyMo, TrueMoney, PromptPay).
-Read the attached image and extract exact details into JSON:
-- is_bank_slip: true if this is a Thai bank/wallet transfer or payment slip, false otherwise.
-- amount_thb: numeric transfer amount in THB (e.g., 450.50). Never include currency symbols.
-- fee_thb: numeric fee in THB (0 if free/0.00).
-- date_ce: date in Christian Era YYYY-MM-DD (if slip shows Thai Buddhist Era like 2569 or 69, convert to CE like 2026).
-- time_24h: 24-hour time HH:mm.
-- sender_bank: sender/source bank name or short code (e.g., KBANK, SCB, KTB, BBL, BAY, ttb, GSB, TrueMoney).
-- recipient_name: recipient merchant, PromptPay name, or receiver name in Thai/English.
-- memo: user note / description written on the slip if any, otherwise empty string.
-- trans_ref: transaction reference number printed on the slip if visible, otherwise empty string.
-- transaction_type: "expense" (default for payment/transfer out), "income" (if clearly money received), or "transfer" (if transferring to own savings).
-- suggested_category_id: pick the single best matching category ID from this list: [$activeCats], or empty string if unsure.
-- confidence: number between 0 and 1.''';
-  }
-
-  static Map<String, dynamic> _slipResponseFormat() {
-    return {
-      'type': 'text',
-      'mime_type': 'application/json',
-      'schema': {
-        'type': 'object',
-        'properties': {
-          'is_bank_slip': {'type': 'boolean'},
-          'amount_thb': {'type': 'number'},
-          'fee_thb': {'type': 'number'},
-          'date_ce': {'type': 'string'},
-          'time_24h': {'type': 'string'},
-          'sender_bank': {'type': 'string'},
-          'recipient_name': {'type': 'string'},
-          'memo': {'type': 'string'},
-          'trans_ref': {'type': 'string'},
-          'transaction_type': {'type': 'string'},
-          'suggested_category_id': {'type': 'string'},
-          'confidence': {'type': 'number'},
-        },
-        'required': ['is_bank_slip', 'amount_thb'],
-      },
-    };
   }
 }

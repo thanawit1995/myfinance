@@ -3727,6 +3727,36 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ลองใหม่'**
   String get slipScannerRetry;
+
+  /// No description provided for @slipScannerAuthRequiredTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาเข้าสู่ระบบก่อนสแกนสลิป'**
+  String get slipScannerAuthRequiredTitle;
+
+  /// No description provided for @slipScannerAuthRequiredDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'เพื่อความปลอดภัยของระบบ AI กรุณาเข้าสู่ระบบบัญชีของคุณก่อนใช้งานสแกนสลิป'**
+  String get slipScannerAuthRequiredDesc;
+
+  /// No description provided for @slipScannerSignInButton.
+  ///
+  /// In th, this message translates to:
+  /// **'เข้าสู่ระบบ'**
+  String get slipScannerSignInButton;
+
+  /// No description provided for @slipScannerErrorServerUnavailable.
+  ///
+  /// In th, this message translates to:
+  /// **'บริการสแกนสลิปบนเซิร์ฟเวอร์ยังไม่พร้อมใช้งาน กรุณาตรวจสอบการตั้งค่า Supabase'**
+  String get slipScannerErrorServerUnavailable;
+
+  /// No description provided for @slipScannerErrorImageTooLarge.
+  ///
+  /// In th, this message translates to:
+  /// **'ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง'**
+  String get slipScannerErrorImageTooLarge;
 }
 
 class _AppLocalizationsDelegate

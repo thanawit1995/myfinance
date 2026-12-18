@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:myfinance/core/database/app_database.dart';
-import 'package:myfinance/features/slip_scanner/data/gemini_slip_config.dart';
 import 'package:myfinance/features/slip_scanner/data/gemini_slip_scanner_service.dart';
 import 'package:myfinance/features/slip_scanner/domain/slip_parse_result.dart';
 
@@ -166,10 +165,25 @@ void main() {
     });
   });
 
-  group('GeminiSlipScannerService with mock HTTP client', () {
-    test('parses Thai slip JSON from Interactions API output_text', () async {
+  group('GeminiSlipScannerService via Supabase Edge Function proxy', () {
+    test('sends authenticated request to slip-scanner-proxy without client API key and parses result',
+        () async {
+      final imageBytes = Uint8List.fromList([1, 2, 3, 4]);
       final mockClient = MockClient((request) async {
-        expect(request.headers['x-goog-api-key'], 'test-api-key');
+        expect(
+          request.url.toString(),
+          'https://example.supabase.co/functions/v1/slip-scanner-proxy',
+        );
+        expect(request.headers['apikey'], 'test-anon-key');
+        expect(request.headers['Authorization'], 'Bearer user-jwt-token');
+        expect(request.headers['x-goog-api-key'], isNull);
+
+        final reqBody = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(reqBody['image_base64'], base64Encode(imageBytes));
+        expect(reqBody['mime_type'], 'image/jpeg');
+        expect(reqBody['categories'], isA<List>());
+        expect((reqBody['categories'] as List).first['id'], 'cat-food');
+
         final payload = {
           'output_text': jsonEncode({
             'is_bank_slip': true,
@@ -185,22 +199,23 @@ void main() {
             'suggested_category_id': 'cat-food',
             'confidence': 0.98,
           }),
+          'model': 'gemini-4-hydrogen',
         };
         return http.Response(jsonEncode(payload), 200);
       });
 
       final service = GeminiSlipScannerService(
         httpClient: mockClient,
-        config: const GeminiSlipConfig(),
+        supabaseProjectUrl: 'https://example.supabase.co/',
+        supabaseAnonKey: 'test-anon-key',
+        accessTokenProvider: () => 'user-jwt-token',
       );
 
       final result = await service.scanSlipImage(
-        imageBytes: Uint8List.fromList([1, 2, 3, 4]),
+        imageBytes: imageBytes,
         mimeType: 'image/jpeg',
         accounts: sampleAccounts,
         categories: sampleCategories,
-        apiKeyOverride: 'test-api-key',
-        modelOverride: 'gemini-4-hydrogen',
       );
 
       expect(result.amountSatang, 18550);
@@ -213,90 +228,115 @@ void main() {
       expect(result.transactionDate, DateTime(2026, 12, 18, 13, 20));
     });
 
-    test('falls back to gemini-3.5-flash-lite on HTTP 404 and maps error codes', () async {
-      int calls = 0;
-      final fallbackClient = MockClient((request) async {
-        calls++;
-        if (calls == 1) {
-          return http.Response('Model not found', 404);
-        }
-        final decoded = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(decoded['model'], 'gemini-3.5-flash-lite');
-        return http.Response(
-          jsonEncode({
-            'outputs': [
-              {
-                'type': 'text',
-                'text': jsonEncode({
-                  'is_bank_slip': true,
-                  'amount_thb': 300,
-                  'sender_bank': 'SCB',
-                }),
-              },
-            ],
-          }),
-          200,
+    test('throws authRequired immediately without HTTP call when user is not signed in',
+        () async {
+      int httpCalls = 0;
+      final service = GeminiSlipScannerService(
+        httpClient: MockClient((_) async {
+          httpCalls++;
+          return http.Response('{}', 200);
+        }),
+        accessTokenProvider: () => null,
+      );
+
+      await expectLater(
+        () => service.scanSlipImage(
+          imageBytes: Uint8List.fromList([1, 2, 3]),
+          mimeType: 'image/png',
+          accounts: sampleAccounts,
+          categories: sampleCategories,
+        ),
+        throwsA(
+          predicate<SlipScanException>(
+            (e) => e.code == SlipScanException.authRequired,
+          ),
+        ),
+      );
+      expect(httpCalls, 0);
+    });
+
+    test('maps proxy HTTP statuses, oversized images, and non-slip responses cleanly',
+        () async {
+      Future<void> expectError({
+        required int statusCode,
+        required String body,
+        required String expectedCode,
+      }) async {
+        final svc = GeminiSlipScannerService(
+          httpClient: MockClient((_) async => http.Response(body, statusCode)),
+          accessTokenProvider: () => 'jwt-token',
         );
-      });
+        await expectLater(
+          () => svc.scanSlipImage(
+            imageBytes: Uint8List.fromList([1, 2, 3]),
+            mimeType: 'image/jpeg',
+            accounts: sampleAccounts,
+            categories: sampleCategories,
+          ),
+          throwsA(
+            predicate<SlipScanException>((e) => e.code == expectedCode),
+          ),
+        );
+      }
 
-      final service = GeminiSlipScannerService(httpClient: fallbackClient);
-      final res = await service.scanSlipImage(
-        imageBytes: Uint8List.fromList([1, 2, 3]),
-        mimeType: 'image/png',
-        accounts: sampleAccounts,
-        categories: sampleCategories,
-        apiKeyOverride: 'test-key',
-        modelOverride: 'gemini-4-hydrogen',
+      // 401 -> authRequired
+      await expectError(
+        statusCode: 401,
+        body: jsonEncode({'error_code': 'auth_required'}),
+        expectedCode: SlipScanException.authRequired,
       );
-      expect(calls, 2);
-      expect(res.amountSatang, 30000);
-      expect(res.matchedAccountId, 'acc-scb');
 
-      // Verify 401 maps to invalidApiKey
-      final authFailService = GeminiSlipScannerService(
-        httpClient: MockClient((_) async => http.Response('Unauthorized', 401)),
+      // 404 (not deployed) and 503 (secret missing) -> serviceUnavailable
+      await expectError(
+        statusCode: 404,
+        body: 'Function not found',
+        expectedCode: SlipScanException.serviceUnavailable,
+      );
+      await expectError(
+        statusCode: 503,
+        body: jsonEncode({'error_code': 'server_not_configured'}),
+        expectedCode: SlipScanException.serviceUnavailable,
+      );
+
+      // 413 and oversized client image -> imageTooLarge
+      await expectError(
+        statusCode: 413,
+        body: jsonEncode({'error_code': 'image_too_large'}),
+        expectedCode: SlipScanException.imageTooLarge,
+      );
+
+      final oversizedSvc = GeminiSlipScannerService(
+        httpClient: MockClient((_) async => http.Response('{}', 200)),
+        accessTokenProvider: () => 'jwt-token',
       );
       await expectLater(
-        () => authFailService.scanSlipImage(
-          imageBytes: Uint8List.fromList([1]),
+        () => oversizedSvc.scanSlipImage(
+          imageBytes: Uint8List(GeminiSlipScannerService.maxImageBytes + 1),
           mimeType: 'image/jpeg',
           accounts: sampleAccounts,
           categories: sampleCategories,
-          apiKeyOverride: 'bad-key',
-          modelOverride: 'gemini-4-hydrogen',
         ),
         throwsA(
           predicate<SlipScanException>(
-            (e) => e.code == SlipScanException.invalidApiKey,
+            (e) => e.code == SlipScanException.imageTooLarge,
           ),
         ),
       );
 
-      // Verify non-slip maps to notASlip
-      final nonSlipService = GeminiSlipScannerService(
-        httpClient: MockClient(
-          (_) async => http.Response(
-            jsonEncode({
-              'output_text': jsonEncode({'is_bank_slip': false, 'amount_thb': 0}),
-            }),
-            200,
-          ),
-        ),
+      // 429 -> quotaExceeded
+      await expectError(
+        statusCode: 429,
+        body: jsonEncode({'error_code': 'quota_exceeded'}),
+        expectedCode: SlipScanException.quotaExceeded,
       );
-      await expectLater(
-        () => nonSlipService.scanSlipImage(
-          imageBytes: Uint8List.fromList([1]),
-          mimeType: 'image/jpeg',
-          accounts: sampleAccounts,
-          categories: sampleCategories,
-          apiKeyOverride: 'valid-key',
-          modelOverride: 'gemini-4-hydrogen',
-        ),
-        throwsA(
-          predicate<SlipScanException>(
-            (e) => e.code == SlipScanException.notASlip,
-          ),
-        ),
+
+      // is_bank_slip: false -> notASlip
+      await expectError(
+        statusCode: 200,
+        body: jsonEncode({
+          'output_text': jsonEncode({'is_bank_slip': false, 'amount_thb': 0}),
+        }),
+        expectedCode: SlipScanException.notASlip,
       );
     });
   });

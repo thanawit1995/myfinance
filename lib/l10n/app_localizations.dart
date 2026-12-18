@@ -3109,6 +3109,48 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ลบรายการ'**
   String get recurringNotificationDeleteTransaction;
+
+  /// No description provided for @calculatorToggleTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'เครื่องคิดเลข'**
+  String get calculatorToggleTooltip;
+
+  /// No description provided for @calculatorDivideByTwoTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'หารครึ่ง (÷2)'**
+  String get calculatorDivideByTwoTooltip;
+
+  /// No description provided for @calculatorBackspaceTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบทีละตัว'**
+  String get calculatorBackspaceTooltip;
+
+  /// No description provided for @calculatorApplyTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'คำนวณผลลัพธ์ (=)'**
+  String get calculatorApplyTooltip;
+
+  /// No description provided for @calculatorDivByZeroError.
+  ///
+  /// In th, this message translates to:
+  /// **'หารด้วย 0 ไม่ได้'**
+  String get calculatorDivByZeroError;
+
+  /// No description provided for @calculatorInvalidExpression.
+  ///
+  /// In th, this message translates to:
+  /// **'สูตรคำนวณไม่ถูกต้อง'**
+  String get calculatorInvalidExpression;
+
+  /// No description provided for @calculatorPreviewPrefix.
+  ///
+  /// In th, this message translates to:
+  /// **'ผลลัพธ์'**
+  String get calculatorPreviewPrefix;
 }
 
 class _AppLocalizationsDelegate

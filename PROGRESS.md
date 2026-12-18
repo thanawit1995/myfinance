@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 17 ธันวาคม 2026 (Multi-User Cloud Sync Composite PK `(user_id, id)` + iPhone PWA OAuth Hardening)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 1/5: เครื่องคิดเลขในช่องกรอกเงิน Inline Calculator)
+
+- [x] **Phase 1/5 — เครื่องคิดเลขในช่องกรอกเงิน (Inline Calculator) (`amount_expression_evaluator.dart`, `amount_expression_input_formatter.dart`, `calculator_amount_bar.dart`, `quick_add_screen.dart`, `edit_transaction_dialog.dart`, `app_th.arb`, `app_en.arb`, `amount_expression_evaluator_test.dart`, `inline_calculator_widget_test.dart`) (18 ธ.ค. 2026)**:
+  - **เครื่องยนต์คำนวณด้วย `Decimal` แท้ (`amount_expression_evaluator.dart`, `amount_expression_input_formatter.dart`)**:
+    - รองรับ `+`, `−`, `×`, `÷`, วงเล็บ, ลำดับความสำคัญของเครื่องหมาย, จัดรูปแบบจุลภาค (`,`) อัตโนมัติ, ตรวจจับการหารด้วย 0 และปัดเศษเป็นจำนวนเต็มหน่วยสตางค์ (`int`) โดยไม่ใช้ `double`/`float`
+  - **แถบเครื่องคิดเลขในหน้าจดรายการ & แก้ไขรายการ (`calculator_amount_bar.dart`, `quick_add_screen.dart`, `edit_transaction_dialog.dart`)**:
+    - เพิ่มปุ่มเปิด/ปิดเครื่องคิดเลข (🧮) ในหน้า `QuickAddScreen` และ `EditTransactionDialog` พร้อมปุ่ม `+`, `−`, `×`, `÷`, `÷2` (หารครึ่ง), `⌫`, `=` ขนาดสัมผัส ≥ 44px และแถบพรีวิวผลลัพธ์สด รองรับครบ 4 โหมดสี (VAULT/Lumi × กลางวัน/กลางคืน) + โหมดโครงการพิเศษ + กด `บันทึกรายการ` ได้ทันทีโดยคำนวณอัตโนมัติ
+    - อัปเกรดการคำนวณยอดเงินใน `EditTransactionDialog` จาก `double` เป็น `Decimal` / `int` สตางค์ทั้งหมด
+  - **แผนงานที่เหลือในชุด 5 Phase**: Phase 2 (ปฏิทินรายจ่ายรายวัน), Phase 3 (กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง), Phase 4 (แจ้งเตือนจริงบนมือถือ Android), Phase 5 (สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **474/474** tests
 
 - [x] **Multi-User Cloud Sync & iPhone PWA Google OAuth Hardening (`phase_5_multi_user_composite_pk.sql`, `supabase_schema.sql`, `sync_all_missing_tables.sql`, `sync_service.dart`, `time_machine_service.dart`, `auth_service.dart`, `manifest.json`, `index.html`, `multi_user_sync_and_pwa_auth_test.dart`) (17 ธ.ค. 2026)**:
   - **รองรับหลายบัญชีผู้ใช้บน Supabase (`phase_5_multi_user_composite_pk.sql`, `supabase_schema.sql`, `sync_all_missing_tables.sql`)**:

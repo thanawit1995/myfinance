@@ -1655,4 +1655,25 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get recurringNotificationDeleteTransaction => 'ลบรายการ';
+
+  @override
+  String get calculatorToggleTooltip => 'เครื่องคิดเลข';
+
+  @override
+  String get calculatorDivideByTwoTooltip => 'หารครึ่ง (÷2)';
+
+  @override
+  String get calculatorBackspaceTooltip => 'ลบทีละตัว';
+
+  @override
+  String get calculatorApplyTooltip => 'คำนวณผลลัพธ์ (=)';
+
+  @override
+  String get calculatorDivByZeroError => 'หารด้วย 0 ไม่ได้';
+
+  @override
+  String get calculatorInvalidExpression => 'สูตรคำนวณไม่ถูกต้อง';
+
+  @override
+  String get calculatorPreviewPrefix => 'ผลลัพธ์';
 }

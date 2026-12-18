@@ -754,5 +754,12 @@
     }
   },
   "recurringNotificationEditTransaction": "แก้ไขรายการ",
-  "recurringNotificationDeleteTransaction": "ลบรายการ"
+  "recurringNotificationDeleteTransaction": "ลบรายการ",
+  "calculatorToggleTooltip": "เครื่องคิดเลข",
+  "calculatorDivideByTwoTooltip": "หารครึ่ง (÷2)",
+  "calculatorBackspaceTooltip": "ลบทีละตัว",
+  "calculatorApplyTooltip": "คำนวณผลลัพธ์ (=)",
+  "calculatorDivByZeroError": "หารด้วย 0 ไม่ได้",
+  "calculatorInvalidExpression": "สูตรคำนวณไม่ถูกต้อง",
+  "calculatorPreviewPrefix": "ผลลัพธ์"
 }

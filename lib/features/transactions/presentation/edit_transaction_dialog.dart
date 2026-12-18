@@ -7,13 +7,17 @@ import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/amount_expression_evaluator.dart';
 import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../budget/data/special_project_mode_provider.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
+import '../../../../core/widgets/amount_expression_input_formatter.dart';
+import '../../../../core/widgets/calculator_amount_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
@@ -63,6 +67,7 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   List<String> _systemTags = [];
   List<Account> _accounts = [];
   bool _loadingAccounts = true;
+  bool _isCalculatorOpen = false;
 
   @override
   void initState() {
@@ -109,19 +114,20 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
     _tagController = TextEditingController(text: userTags.join(', '));
     _noteController = TextEditingController(text: tx.note ?? '');
 
-    final amountDouble = tx.amountOriginalSatang / 100.0;
     _sourceAmountController = TextEditingController(
-      text: amountDouble.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), ''),
+      text: AmountExpressionEvaluator.formatSatangForInput(tx.amountOriginalSatang),
     );
     _destinationAmountController = TextEditingController();
 
-    final feeDouble = tx.feeThbSatang / 100.0;
     _feeController = TextEditingController(
-      text: feeDouble > 0 ? feeDouble.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '') : '',
+      text: tx.feeThbSatang > 0
+          ? AmountExpressionEvaluator.formatSatangForInput(tx.feeThbSatang)
+          : '',
     );
-    final whtDouble = tx.withholdingTaxSatang / 100.0;
     _whtController = TextEditingController(
-      text: whtDouble > 0 ? whtDouble.toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '') : '',
+      text: tx.withholdingTaxSatang > 0
+          ? AmountExpressionEvaluator.formatSatangForInput(tx.withholdingTaxSatang)
+          : '',
     );
 
     _sourceAmountController.addListener(() => setState(() {}));
@@ -142,14 +148,20 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
         final src = accs.where((a) => a.id == _selectedAccountId).firstOrNull;
         final dst = accs.where((a) => a.id == _selectedDestinationAccountId).firstOrNull;
         if (src?.currencyCode == 'THB' && dst?.currencyCode == 'USD') {
-          _sourceAmountController.text = (tx.amountThbSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
-          _destinationAmountController.text = (tx.amountOriginalSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+          _sourceAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountThbSatang);
+          _destinationAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountOriginalSatang);
         } else if (src?.currencyCode == 'USD' && dst?.currencyCode == 'THB') {
-          _sourceAmountController.text = (tx.amountOriginalSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
-          _destinationAmountController.text = (tx.amountThbSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+          _sourceAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountOriginalSatang);
+          _destinationAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountThbSatang);
         } else {
-          _sourceAmountController.text = (tx.amountOriginalSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
-          _destinationAmountController.text = (tx.amountOriginalSatang / 100.0).toStringAsFixed(2).replaceAll(RegExp(r'\.00$'), '');
+          _sourceAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountOriginalSatang);
+          _destinationAmountController.text =
+              AmountExpressionEvaluator.formatSatangForInput(tx.amountOriginalSatang);
         }
       }
     });
@@ -229,17 +241,26 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   }
 
   String _getCalculatedFxRateText(String srcCurrency, String dstCurrency) {
-    final src = double.tryParse(_sourceAmountController.text.trim()) ?? 0.0;
-    final dst = double.tryParse(_destinationAmountController.text.trim()) ?? 0.0;
-    if (src <= 0 || dst <= 0) return '';
+    final srcEval = AmountExpressionEvaluator.evaluateForPreview(_sourceAmountController.text.trim());
+    final dstEval = AmountExpressionEvaluator.evaluateForPreview(_destinationAmountController.text.trim());
+    if (!srcEval.isValid ||
+        !dstEval.isValid ||
+        srcEval.decimalValue == null ||
+        dstEval.decimalValue == null ||
+        srcEval.decimalValue! <= Decimal.zero ||
+        dstEval.decimalValue! <= Decimal.zero) {
+      return '';
+    }
+    final src = srcEval.decimalValue!;
+    final dst = dstEval.decimalValue!;
     if (srcCurrency == 'THB' && dstCurrency == 'USD') {
-      final rate = src / dst;
+      final rate = (src / dst).toDecimal(scaleOnInfinitePrecision: 6);
       return '1 USD ≈ ${rate.toStringAsFixed(4)} THB';
     } else if (srcCurrency == 'USD' && dstCurrency == 'THB') {
-      final rate = dst / src;
+      final rate = (dst / src).toDecimal(scaleOnInfinitePrecision: 6);
       return '1 USD ≈ ${rate.toStringAsFixed(4)} THB';
     } else {
-      final rate = src / dst;
+      final rate = (src / dst).toDecimal(scaleOnInfinitePrecision: 6);
       return '1 $dstCurrency ≈ ${rate.toStringAsFixed(4)} $srcCurrency';
     }
   }
@@ -261,9 +282,16 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
     String fxRate;
 
     if (_transactionType == 'transfer' && srcCurrency != dstCurrency) {
-      final srcDouble = double.tryParse(_sourceAmountController.text.trim()) ?? 0.0;
-      final dstDouble = double.tryParse(_destinationAmountController.text.trim()) ?? 0.0;
-      if (srcDouble <= 0 || dstDouble <= 0) {
+      final srcEval = AmountExpressionEvaluator.evaluate(_sourceAmountController.text.trim());
+      final dstEval = AmountExpressionEvaluator.evaluate(_destinationAmountController.text.trim());
+      if (!srcEval.isValid ||
+          !dstEval.isValid ||
+          srcEval.satang == null ||
+          dstEval.satang == null ||
+          srcEval.satang! <= 0 ||
+          dstEval.satang! <= 0 ||
+          srcEval.decimalValue == null ||
+          dstEval.decimalValue == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('กรุณาระบุจำนวนเงินทั้งต้นทางและปลายทางให้มากกว่า 0')),
         );
@@ -272,32 +300,42 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
 
       if (srcCurrency == 'THB' && dstCurrency == 'USD') {
         currencyCode = 'USD';
-        amountOriginalSatang = (dstDouble * 100).round();
-        amountThbSatang = (srcDouble * 100).round();
-        final calculatedRate = srcDouble / dstDouble;
-        fxRate = Decimal.parse(calculatedRate.toStringAsFixed(6)).toString();
+        amountOriginalSatang = dstEval.satang!;
+        amountThbSatang = srcEval.satang!;
+        final calculatedRate =
+            (srcEval.decimalValue! / dstEval.decimalValue!).toDecimal(scaleOnInfinitePrecision: 6);
+        fxRate = calculatedRate.toStringAsFixed(6);
       } else if (srcCurrency == 'USD' && dstCurrency == 'THB') {
         currencyCode = 'USD';
-        amountOriginalSatang = (srcDouble * 100).round();
-        amountThbSatang = (dstDouble * 100).round();
-        final calculatedRate = dstDouble / srcDouble;
-        fxRate = Decimal.parse(calculatedRate.toStringAsFixed(6)).toString();
+        amountOriginalSatang = srcEval.satang!;
+        amountThbSatang = dstEval.satang!;
+        final calculatedRate =
+            (dstEval.decimalValue! / srcEval.decimalValue!).toDecimal(scaleOnInfinitePrecision: 6);
+        fxRate = calculatedRate.toStringAsFixed(6);
       } else {
         currencyCode = dstCurrency != 'THB' ? dstCurrency : srcCurrency;
-        amountOriginalSatang = (dstDouble * 100).round();
-        amountThbSatang = (srcDouble * 100).round();
-        final calculatedRate = srcDouble / dstDouble;
-        fxRate = Decimal.parse(calculatedRate.toStringAsFixed(6)).toString();
+        amountOriginalSatang = dstEval.satang!;
+        amountThbSatang = srcEval.satang!;
+        final calculatedRate =
+            (srcEval.decimalValue! / dstEval.decimalValue!).toDecimal(scaleOnInfinitePrecision: 6);
+        fxRate = calculatedRate.toStringAsFixed(6);
       }
     } else {
-      final amountDouble = double.tryParse(_sourceAmountController.text.trim()) ?? 0.0;
-      if (amountDouble <= 0) {
+      final amountEval = AmountExpressionEvaluator.evaluate(_sourceAmountController.text.trim());
+      if (!amountEval.isValid || amountEval.satang == null || amountEval.satang! <= 0) {
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('กรุณาระบุจำนวนเงินที่มากกว่า 0')),
+          SnackBar(
+            content: Text(
+              amountEval.isDivisionByZero
+                  ? (l10n?.calculatorDivByZeroError ?? 'หารด้วย 0 ไม่ได้')
+                  : 'กรุณาระบุจำนวนเงินที่มากกว่า 0',
+            ),
+          ),
         );
         return;
       }
-      amountOriginalSatang = (amountDouble * 100).round();
+      amountOriginalSatang = amountEval.satang!;
       currencyCode = srcCurrency;
       if (currencyCode == 'THB') {
         amountThbSatang = amountOriginalSatang;
@@ -309,8 +347,10 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
       }
     }
 
-    final feeDouble = double.tryParse(_feeController.text.trim()) ?? 0.0;
-    final feeSatang = _transactionType == 'transfer' ? (feeDouble * 100).round() : 0;
+    final feeEval = AmountExpressionEvaluator.evaluate(_feeController.text.trim());
+    final feeSatang = _transactionType == 'transfer' && feeEval.isValid && (feeEval.satang ?? 0) > 0
+        ? feeEval.satang!
+        : 0;
 
     final note = _noteController.text.trim();
     final userEnteredTags = _tagController.text
@@ -338,8 +378,8 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
 
     final finalTag = combinedTags.isEmpty ? null : combinedTags.join(', ');
 
-    final whtDouble = double.tryParse(_whtController.text.trim()) ?? 0.0;
-    final whtSatang = (whtDouble * 100).round();
+    final whtEval = AmountExpressionEvaluator.evaluate(_whtController.text.trim());
+    final whtSatang = whtEval.isValid && (whtEval.satang ?? 0) > 0 ? whtEval.satang! : 0;
 
     final resolvedAccountId = _selectedAccountId ?? widget.transaction.sourceAccountId ?? widget.transaction.destinationAccountId;
 
@@ -822,9 +862,9 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                   Expanded(
                     child: TextFormField(
                       controller: _sourceAmountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      inputFormatters: const [
+                        AmountExpressionInputFormatter(maxDecimalDigits: 2),
                       ],
                       style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w700, color: primaryText),
                       decoration: AdaptiveFormModalShell.inputDecoration(
@@ -834,8 +874,11 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                       ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
-                        final d = double.tryParse(val.trim());
-                        if (d == null || d <= 0) return '> 0';
+                        final eval = AmountExpressionEvaluator.evaluate(val.trim());
+                        if (eval.isDivisionByZero) {
+                          return AppLocalizations.of(context)?.calculatorDivByZeroError ?? 'หารด้วย 0 ไม่ได้';
+                        }
+                        if (!eval.isValid || (eval.satang ?? 0) <= 0) return '> 0';
                         return null;
                       },
                     ),
@@ -844,9 +887,9 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                   Expanded(
                     child: TextFormField(
                       controller: _destinationAmountController,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                      inputFormatters: const [
+                        AmountExpressionInputFormatter(maxDecimalDigits: 2),
                       ],
                       style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w700, color: primaryText),
                       decoration: AdaptiveFormModalShell.inputDecoration(
@@ -856,8 +899,11 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                       ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) return 'กรุณาระบุ';
-                        final d = double.tryParse(val.trim());
-                        if (d == null || d <= 0) return '> 0';
+                        final eval = AmountExpressionEvaluator.evaluate(val.trim());
+                        if (eval.isDivisionByZero) {
+                          return AppLocalizations.of(context)?.calculatorDivByZeroError ?? 'หารด้วย 0 ไม่ได้';
+                        }
+                        if (!eval.isValid || (eval.satang ?? 0) <= 0) return '> 0';
                         return null;
                       },
                     ),
@@ -883,22 +929,60 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
             ] else ...[
               TextFormField(
                 controller: _sourceAmountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                textInputAction: TextInputAction.done,
+                inputFormatters: const [
+                  AmountExpressionInputFormatter(maxDecimalDigits: 2),
                 ],
                 style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
                 decoration: AdaptiveFormModalShell.inputDecoration(
                   context,
                   labelText: 'จำนวนเงิน *',
                   prefixText: (srcAcc?.currencyCode ?? widget.transaction.currencyCode) == 'USD' ? r'$ ' : '฿ ',
+                  suffixIcon: IconButton(
+                    key: const Key('edit_tx_calc_toggle'),
+                    tooltip: AppLocalizations.of(context)?.calculatorToggleTooltip ?? 'เครื่องคิดเลข',
+                    icon: Icon(
+                      _isCalculatorOpen ? Icons.calculate_rounded : Icons.calculate_outlined,
+                      size: 20,
+                      color: (_isCalculatorOpen ||
+                              AmountExpressionEvaluator.hasOperator(_sourceAmountController.text))
+                          ? accent
+                          : secondaryText,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _isCalculatorOpen = !_isCalculatorOpen;
+                      });
+                    },
+                  ),
                 ),
+                onFieldSubmitted: (_) {
+                  if (!AmountExpressionEvaluator.hasOperator(_sourceAmountController.text)) return;
+                  final next = AmountExpressionEvaluator.applyEquals(_sourceAmountController.text);
+                  if (next != _sourceAmountController.text) {
+                    _sourceAmountController.value = TextEditingValue(
+                      text: next,
+                      selection: TextSelection.collapsed(offset: next.length),
+                    );
+                  }
+                },
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) return 'กรุณากรอกจำนวนเงิน';
-                  final d = double.tryParse(val.trim());
-                  if (d == null || d <= 0) return 'จำนวนเงินต้องมากกว่า 0';
+                  final eval = AmountExpressionEvaluator.evaluate(val.trim());
+                  if (eval.isDivisionByZero) {
+                    return AppLocalizations.of(context)?.calculatorDivByZeroError ?? 'หารด้วย 0 ไม่ได้';
+                  }
+                  if (!eval.isValid || (eval.satang ?? 0) <= 0) return 'จำนวนเงินต้องมากกว่า 0';
                   return null;
                 },
+              ),
+              CalculatorAmountBar(
+                controller: _sourceAmountController,
+                currencySymbol:
+                    (srcAcc?.currencyCode ?? widget.transaction.currencyCode) == 'USD' ? r'$' : '฿',
+                isExpanded: _isCalculatorOpen,
+                accentColor: accent,
               ),
               const SizedBox(height: 10),
             ],

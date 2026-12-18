@@ -754,5 +754,12 @@
     }
   },
   "recurringNotificationEditTransaction": "Edit transaction",
-  "recurringNotificationDeleteTransaction": "Delete transaction"
+  "recurringNotificationDeleteTransaction": "Delete transaction",
+  "calculatorToggleTooltip": "Calculator",
+  "calculatorDivideByTwoTooltip": "Split in half (÷2)",
+  "calculatorBackspaceTooltip": "Backspace",
+  "calculatorApplyTooltip": "Calculate result (=)",
+  "calculatorDivByZeroError": "Cannot divide by 0",
+  "calculatorInvalidExpression": "Invalid calculation",
+  "calculatorPreviewPrefix": "Result"
 }

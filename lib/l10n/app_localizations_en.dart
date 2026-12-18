@@ -1651,4 +1651,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recurringNotificationDeleteTransaction => 'Delete transaction';
+
+  @override
+  String get calculatorToggleTooltip => 'Calculator';
+
+  @override
+  String get calculatorDivideByTwoTooltip => 'Split in half (÷2)';
+
+  @override
+  String get calculatorBackspaceTooltip => 'Backspace';
+
+  @override
+  String get calculatorApplyTooltip => 'Calculate result (=)';
+
+  @override
+  String get calculatorDivByZeroError => 'Cannot divide by 0';
+
+  @override
+  String get calculatorInvalidExpression => 'Invalid calculation';
+
+  @override
+  String get calculatorPreviewPrefix => 'Result';
 }

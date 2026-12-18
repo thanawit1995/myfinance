@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/projects_dao.dart';
 import '../../../../core/database/database_provider.dart';
+import '../../../../core/money/amount_expression_evaluator.dart';
 import '../../../../core/money/money.dart';
 import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -13,6 +14,8 @@ import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../budget/data/special_project_mode_provider.dart';
+import '../../../../core/widgets/amount_expression_input_formatter.dart';
+import '../../../../core/widgets/calculator_amount_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../core/widgets/project_icon_helper.dart';
@@ -95,6 +98,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
   final TextEditingController _usdController = TextEditingController();
+  bool _isCalculatorOpen = false;
 
   // Foreign Remittance tracking options
   int _remittanceTaxYearEarned = DateTime.now().year - 1;
@@ -496,18 +500,56 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     );
   }
 
+  void _applyCalculatorIfNeeded() {
+    if (!AmountExpressionEvaluator.hasOperator(_amountController.text)) return;
+    final next = AmountExpressionEvaluator.applyEquals(_amountController.text);
+    if (next != _amountController.text) {
+      setState(() {
+        _amountController.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+        _amountString = next;
+      });
+    }
+  }
+
   Future<void> _submitTransaction() async {
+    final l10n = AppLocalizations.of(context);
     final rawAmountText = _amountController.text.trim();
     final effectiveAmountStr =
-        (rawAmountText.isNotEmpty ? rawAmountText : _amountString).replaceAll(',', '').trim();
-    final parsedMoney = Money.tryParse(effectiveAmountStr);
-    final parsedDecimal = Decimal.tryParse(effectiveAmountStr);
-    if (parsedMoney == null || parsedDecimal == null || parsedMoney.inSatang <= 0) {
+        (rawAmountText.isNotEmpty ? rawAmountText : _amountString).trim();
+    final evalResult = AmountExpressionEvaluator.evaluate(effectiveAmountStr);
+    if (evalResult.isDivisionByZero) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n?.calculatorDivByZeroError ?? 'หารด้วย 0 ไม่ได้'),
+        ),
+      );
+      return;
+    }
+    if (!evalResult.isValid ||
+        evalResult.satang == null ||
+        evalResult.decimalValue == null ||
+        evalResult.satang! <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('กรุณาระบุจำนวนเงินที่มากกว่า 0')),
       );
       return;
     }
+
+    if (AmountExpressionEvaluator.hasOperator(effectiveAmountStr) &&
+        evalResult.formattedAmount != null) {
+      _amountController.value = TextEditingValue(
+        text: evalResult.formattedAmount!,
+        selection: TextSelection.collapsed(
+          offset: evalResult.formattedAmount!.length,
+        ),
+      );
+      _amountString = evalResult.formattedAmount!;
+    }
+
+    final parsedDecimal = evalResult.decimalValue!;
 
     if (_selectedAccountId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -516,7 +558,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
       return;
     }
 
-    final amountSatang = parsedMoney.inSatang;
+    final amountSatang = evalResult.satang!;
     final now = DateTime.now();
 
     final sourceAccount = await ref.read(accountsDaoProvider).getAccountById(_selectedAccountId!);
@@ -1047,7 +1089,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     final srcCurrency = srcAcc?.currencyCode ?? 'THB';
     final srcSymbol = srcCurrency == 'USD' ? '\$ ' : (srcCurrency == 'THB' ? '฿ ' : '$srcCurrency ');
     final amountTextLen = _amountController.text.length;
-    final double dynamicAmountFontSize = amountTextLen > 13 ? 23.0 : (amountTextLen > 10 ? 27.0 : 32.0);
+    final double dynamicAmountFontSize = amountTextLen > 16
+        ? 20.0
+        : (amountTextLen > 13 ? 23.0 : (amountTextLen > 10 ? 27.0 : 32.0));
     final bool canUseProjectMode = _projects.isNotEmpty && widget.initialPolicyId == null;
 
     return Scaffold(
@@ -1243,37 +1287,75 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 100, maxWidth: 320),
-                          child: TextField(
-                            controller: _amountController,
-                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                            inputFormatters: const [
-                              ThousandsSeparatorInputFormatter(maxDecimalDigits: 2),
-                            ],
-                            textAlign: TextAlign.left,
-                            style: VaultTheme.tabular(
+                      Expanded(
+                        child: TextField(
+                          controller: _amountController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                            signed: true,
+                          ),
+                          textInputAction: TextInputAction.done,
+                          inputFormatters: const [
+                            AmountExpressionInputFormatter(maxDecimalDigits: 2),
+                          ],
+                          textAlign: TextAlign.left,
+                          style: VaultTheme.tabular(
+                            fontSize: dynamicAmountFontSize,
+                            fontWeight: FontWeight.bold,
+                            color: amountTextColor,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '0.00',
+                            hintStyle: TextStyle(
                               fontSize: dynamicAmountFontSize,
                               fontWeight: FontWeight.bold,
-                              color: amountTextColor,
+                              color: amountTextColor.withValues(alpha: 0.35),
                             ),
-                            decoration: InputDecoration(
-                              hintText: '0.00',
-                              hintStyle: TextStyle(
-                                fontSize: dynamicAmountFontSize,
-                                fontWeight: FontWeight.bold,
-                                color: amountTextColor.withValues(alpha: 0.35),
-                              ),
-                              border: InputBorder.none,
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            onChanged: (val) {
+                            border: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                          onChanged: (val) {
+                            setState(() {
+                              _amountString = val;
+                            });
+                          },
+                          onSubmitted: (_) => _applyCalculatorIfNeeded(),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Tooltip(
+                        message: l10n?.calculatorToggleTooltip ??
+                            (isThai ? 'เครื่องคิดเลข' : 'Calculator'),
+                        child: Material(
+                          color: (_isCalculatorOpen ||
+                                  AmountExpressionEvaluator.hasOperator(
+                                    _amountController.text,
+                                  ))
+                              ? amountTextColor.withValues(
+                                  alpha: isDark ? 0.24 : 0.14,
+                                )
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            key: const Key('quick_add_calc_toggle'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
                               setState(() {
-                                _amountString = val;
+                                _isCalculatorOpen = !_isCalculatorOpen;
                               });
                             },
+                            child: SizedBox(
+                              width: 44,
+                              height: 44,
+                              child: Icon(
+                                _isCalculatorOpen
+                                    ? Icons.calculate_rounded
+                                    : Icons.calculate_outlined,
+                                size: 22,
+                                color: amountTextColor,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -1281,6 +1363,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   ),
                 ],
               ),
+            ),
+            CalculatorAmountBar(
+              controller: _amountController,
+              currencySymbol: srcSymbol.trim(),
+              isExpanded: _isCalculatorOpen,
+              accentColor: amountTextColor,
+              isSpecialProjectMode: isProjectMode,
+              onChanged: () {
+                setState(() {
+                  _amountString = _amountController.text;
+                });
+              },
             ),
             const SizedBox(height: 12),
 

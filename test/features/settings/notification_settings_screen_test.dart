@@ -14,6 +14,7 @@ import 'package:myfinance/core/theme/app_theme_style.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
 import 'package:myfinance/features/settings/presentation/notification_settings_screen.dart';
+import 'package:myfinance/features/settings/presentation/settings_screen.dart';
 import 'package:myfinance/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -181,6 +182,91 @@ void main() {
       final cfgAfterMasterOff = await NotificationConfig.load();
       expect(cfgAfterMasterOff.enabled, isFalse);
       expect(find.text('ส่งแจ้งเตือนทดสอบ'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('SettingsScreen Android-only menu visibility', () {
+    testWidgets('hides Widget and Notifications tiles on non-Android platforms',
+        variant: TargetPlatformVariant.only(TargetPlatform.windows),
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            authServiceProvider.overrideWithValue(_FakeAuthService()),
+            currentUserProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            locale: const Locale('th'),
+            supportedLocales: const [Locale('th'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: VaultTheme.lightTheme,
+            home: SettingsScreen(
+              currentLocale: const Locale('th'),
+              onLocaleChanged: (_) {},
+              currentThemeMode: ThemeMode.light,
+              onThemeModeChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings_widget_tile')), findsNothing);
+      expect(find.byKey(const Key('settings_notifications_tile')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('shows Widget and Notifications tiles on Android APK',
+        variant: TargetPlatformVariant.only(TargetPlatform.android),
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            authServiceProvider.overrideWithValue(_FakeAuthService()),
+            currentUserProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            locale: const Locale('th'),
+            supportedLocales: const [Locale('th'), Locale('en')],
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: VaultTheme.lightTheme,
+            home: SettingsScreen(
+              currentLocale: const Locale('th'),
+              onLocaleChanged: (_) {},
+              currentThemeMode: ThemeMode.light,
+              onThemeModeChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('settings_widget_tile')), findsOneWidget);
+      expect(
+        find.byKey(const Key('settings_notifications_tile')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

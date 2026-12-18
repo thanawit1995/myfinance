@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/security/auth_provider.dart';
@@ -87,6 +88,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final syncUser = ref.watch(currentUserProvider);
     final syncState = syncUser != null ? ref.watch(syncServiceProvider) : const SyncState();
     final isDark = VaultTheme.isDark(context);
+    final isAndroidApp = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
     final lumiRose = _adaptiveColor(context, const Color(0xFFD9387A), const Color(0xFFFF7EB3));
     final warningColor = _adaptiveColor(context, const Color(0xFFC77700), const Color(0xFFFFB74D));
@@ -186,40 +188,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       if (m != null) widget.onThemeModeChanged(m);
                     },
                   ),
-                  _buildDivider(),
-                  _buildTile(
-                    icon: Icons.widgets_rounded,
-                    iconColor: lumiRose,
-                    title: l10n?.homeWidgetSettingsTitle ?? 'Widget หน้าจอหลัก (Android)',
-                    subtitle: l10n?.homeWidgetSettingsSubtitle ??
-                        'ปรับสีพื้นหลัง ความโปร่งใส และดูตัวอย่างทั้ง 3 ขนาด',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => WidgetSettingsScreen(
-                            themeStyle: widget.currentThemeStyle,
-                            themeMode: widget.currentThemeMode,
+                  if (isAndroidApp) ...[
+                    _buildDivider(),
+                    _buildTile(
+                      tileKey: const Key('settings_widget_tile'),
+                      icon: Icons.widgets_rounded,
+                      iconColor: lumiRose,
+                      title: l10n?.homeWidgetSettingsTitle ?? 'Widget หน้าจอหลัก (Android)',
+                      subtitle: l10n?.homeWidgetSettingsSubtitle ??
+                          'ปรับสีพื้นหลัง ความโปร่งใส และดูตัวอย่างทั้ง 3 ขนาด',
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => WidgetSettingsScreen(
+                              themeStyle: widget.currentThemeStyle,
+                              themeMode: widget.currentThemeMode,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDivider(),
-                  _buildTile(
-                    tileKey: const Key('settings_notifications_tile'),
-                    icon: Icons.notifications_active_rounded,
-                    iconColor: warningColor,
-                    title: l10n?.notificationSettingsTitle ?? 'การแจ้งเตือน',
-                    subtitle: l10n?.notificationSettingsSubtitle ??
-                        'เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย',
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const NotificationSettingsScreen(),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+                    _buildDivider(),
+                    _buildTile(
+                      tileKey: const Key('settings_notifications_tile'),
+                      icon: Icons.notifications_active_rounded,
+                      iconColor: warningColor,
+                      title: l10n?.notificationSettingsTitle ?? 'การแจ้งเตือน',
+                      subtitle: l10n?.notificationSettingsSubtitle ??
+                          'เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย',
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const NotificationSettingsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ]),
 
                 const SizedBox(height: 18),

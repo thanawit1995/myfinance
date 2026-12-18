@@ -20,8 +20,9 @@
     - ใช้ `AndroidScheduleMode.inexactAllowWhileIdle` (ไม่ติดข้อจำกัด Exact Alarm บน Android 14+/OPPO Find X9) และแยกการทำงานให้ Windows/Web/Test ไม่เกิด Error พร้อม Deep Link แตะแจ้งเตือนเพื่อเปิดตรงไปยังหน้าเป้าหมายหลังผ่าน PIN/สแกนนิ้ว
   - **หน้าตั้งค่าแจ้งเตือน & พรีวิวตารางล่วงหน้า (`notification_settings_screen.dart`, `settings_screen.dart`)**:
     - เปิด/ปิดแยกหมวด, เลือกจำนวนวันเตือนล่วงหน้า, เลือกเวลาแจ้งเตือน, ปุ่ม **ส่งแจ้งเตือนทดสอบ**, ปุ่มซิงก์ตารางทันที, และดูตารางแจ้งเตือนล่วงหน้าได้ทันที รองรับครบ 4 โหมดสี
+    - ซ่อนเมนู **Widget หน้าจอหลัก** และ **การแจ้งเตือน** ในหน้า Settings อัตโนมัติเมื่อไม่ได้รันบนแอป Android APK (เช่น บน Windows Desktop หรือ Web PWA) เพื่อไม่ให้ผู้ใช้แพลตฟอร์มอื่นสับสน
   - **แผนงานที่เหลือในชุด 5 Phase**: Phase 5 (สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
-  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **492/492** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.6MB)
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **501/501** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.6MB)
 
 - [x] **Phase 3/5 — กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง (Net Worth Trend) (`net_worth_trend_engine.dart`, `net_worth_trend_screen.dart`, `vault_home_screen.dart`, `financial_overview_card.dart`, `lumi_desktop_layout.dart`, `plan_screen.dart`, `monthly_summary_screen.dart`, `app_th.arb`, `app_en.arb`, `net_worth_trend_engine_test.dart`, `net_worth_trend_screen_test.dart`) (18 ธ.ค. 2026)**:
   - **เครื่องยนต์คำนวณความมั่งคั่งสุทธิย้อนหลัง (`net_worth_trend_engine.dart`)**:

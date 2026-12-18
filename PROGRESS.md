@@ -1,6 +1,20 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (แก้ไขบั๊ก FIFO กองทุนทศนิยม & ระบบซิงก์กู้คืน `investment_sales` K-ATECH / K-SET50)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (อัปเกรดระบบซิงก์ปุ่ม "ซิงค์ตอนนี้" แบบ Safe Manifest Reconciliation กู้คืนรายการที่ตกหล่นข้ามเครื่อง)
+
+- [x] **Safe Manifest Reconciliation Sync & FK Protection (`sync_service.dart`, `backup_restore_screen.dart`, `sync_status_widget.dart`, `full_auto_sync_test.dart`) (18 ธ.ค. 2026)**:
+  - **แก้ปัญหาซิงก์แล้วรายการเก่ายังขาด (`sync_service.dart`)**:
+    - เปลี่ยนปุ่ม **"ซิงค์ตอนนี้"** บนหน้าสำรองข้อมูลและกู้คืน (`backup_restore_screen.dart`) และหน้าสถานะซิงก์ (`sync_status_widget.dart`) จากเดิมที่ดึงเฉพาะ delta (`updated_at > lastSync`) มาเป็น `reconcileAndSyncAll(silent: false)` ซึ่งตรวจสอบเทียบข้อมูลแบบสองทางครบทั้งตารางอ้างอิงและรายการธุรกรรมทั้งหมด
+    - เพิ่ม `TransactionManifestEntry`, `SyncService.computeTransactionReconciliationPlan(...)`, `_reconcileTransactionsWithCloud(...)` เพื่อเทียบ manifest (`id`, `updated_at`, `deleted_at`) ของฝั่งเครื่องกับ Supabase Cloud: รายการที่ active บนเครื่องแต่ขาดบนคลาวด์จะถูกผลักขึ้น, รายการที่ active บนคลาวด์แต่ขาดบนเครื่อง (เช่น รายการวันที่ 7/8/2026) จะถูกดึงลงมาโดยอัตโนมัติ, รายการที่มีการแก้ไขใหม่กว่า (เกิน tolerance 2 วินาที) จะชนะเสมอ และไม่ปลุกคืนรายการที่ถูกลบอย่างตั้งใจ
+    - เพิ่ม `fullSafePull` และตัวกันการเขียนทับข้อมูลที่แก้ไขใหม่กว่าฝั่งเครื่อง (`!cloudUpdated.isAfter(localUpdated)`) ในตารางหลักทั้งหมด (`accounts`, `categories`, `investment_portfolios`, `assets`, `insurance`, `liabilities`, `budgets`, `projects`, `credit_card_installments` และตารางต่อเนื่อง)
+    - เพิ่ม `quickStartupSync` ให้ตรวจสอบ `total_transactions` จาก cloud metadata เพื่อแจ้งเตือน/ตรวจจับความไม่ตรงกันของจำนวนรายการโดยไม่เพิ่ม API request
+  - **ป้องกัน Foreign Key ตกหล่นใน SQLite (`sync_service.dart`)**:
+    - เพิ่ม `SyncService.sanitizeTransactionForeignKeys(...)` และ `_insertPulledTransactionsSafely(...)` สำหรับล้าง reference ที่ปลายทางไม่มีอยู่ (`source_account_id`, `destination_account_id`, `category_id`, `asset_id`, `import_batch_id` -> `null`, และ `currency_code` ที่ไม่รู้จัก -> `'THB'`) พร้อม fallback insert แบบทีละแถวหาก batch มีปัญหา
+  - **การทดสอบและแพ็กไฟล์ (`flutter analyze`, `flutter test`, `flutter build apk --release`)**:
+    - เพิ่ม unit test ครอบคลุม `computeTransactionReconciliationPlan` และ `sanitizeTransactionForeignKeys` ใน `test/core/full_auto_sync_test.dart` (13/13 tests pass)
+    - ผล `flutter analyze`: 0 issues (`No issues found!`)
+    - ผล `flutter test`: ผ่านทั้งหมด 503/503 tests
+    - สร้างไฟล์ Android APK สำเร็จ: `build/app/outputs/flutter-apk/app-release.apk` (47.6MB)
 
 - [x] **FIFO Fractional Mutual Fund Precision & `investment_sales` Sync Recovery (`investments_dao.dart`, `sync_service.dart`, `time_machine_service.dart`, `transactions_dao.dart`, `investments_dao_test.dart`, `full_auto_sync_test.dart`) (18 ธ.ค. 2026)**:
   - **แก้บั๊กคำนวณ FIFO ใหม่ (`investments_dao.dart`)**:

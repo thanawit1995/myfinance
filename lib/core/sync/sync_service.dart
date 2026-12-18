@@ -18,6 +18,16 @@ import 'cloud_vault_snapshot_helper.dart';
 
 // ─── Sync Status ─────────────────────────────────────────────────────────────
 
+class TransactionManifestEntry {
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+
+  const TransactionManifestEntry({
+    required this.updatedAt,
+    this.deletedAt,
+  });
+}
+
 enum SyncStatus { idle, syncing, offline, error }
 
 class SyncState {
@@ -172,6 +182,99 @@ class SyncService extends StateNotifier<SyncState> {
       return false;
     }
     return true;
+  }
+
+  static const int _syncToleranceSeconds = 2;
+
+  /// Computes which transaction IDs need to be pushed to Supabase or pulled down
+  /// by comparing lightweight `(id, updatedAt, deletedAt)` manifests across devices.
+  /// - Missing on cloud (and active locally) -> push
+  /// - Missing locally (and active on cloud) -> pull
+  /// - Present on both -> newer `updatedAt` wins (outside ±2s tolerance)
+  @visibleForTesting
+  static ({List<String> idsToPush, List<String> idsToPull}) computeTransactionReconciliationPlan({
+    required Map<String, TransactionManifestEntry> localManifest,
+    required Map<String, TransactionManifestEntry> cloudManifest,
+    Duration tolerance = const Duration(seconds: _syncToleranceSeconds),
+  }) {
+    final idsToPush = <String>[];
+    final idsToPull = <String>[];
+
+    final allIds = <String>{...localManifest.keys, ...cloudManifest.keys};
+    for (final id in allIds) {
+      final local = localManifest[id];
+      final cloud = cloudManifest[id];
+
+      if (local != null && cloud == null) {
+        if (local.deletedAt == null) {
+          idsToPush.add(id);
+        }
+        continue;
+      }
+
+      if (local == null && cloud != null) {
+        if (cloud.deletedAt == null) {
+          idsToPull.add(id);
+        }
+        continue;
+      }
+
+      if (local != null && cloud != null) {
+        final diff = local.updatedAt.difference(cloud.updatedAt);
+        if (diff > tolerance) {
+          idsToPush.add(id);
+        } else if (diff < -tolerance) {
+          idsToPull.add(id);
+        } else if (local.deletedAt != null && cloud.deletedAt == null) {
+          // Tie within tolerance where cloud is still active: keep active
+          idsToPull.add(id);
+        }
+      }
+    }
+
+    idsToPush.sort();
+    idsToPull.sort();
+    return (idsToPush: idsToPush, idsToPull: idsToPull);
+  }
+
+  /// Nullifies dangling foreign-key references on pulled transaction rows so
+  /// SQLite `PRAGMA foreign_keys = ON` never aborts an entire batch.
+  @visibleForTesting
+  static Map<String, dynamic> sanitizeTransactionForeignKeys(
+    Map<String, dynamic> raw, {
+    required Set<String> validAccountIds,
+    required Set<String> validCategoryIds,
+    required Set<String> validAssetIds,
+    required Set<String> validBatchIds,
+    required Set<String> validCurrencies,
+  }) {
+    final batchId = raw['import_batch_id'] as String?;
+    final srcAccId = raw['source_account_id'] as String?;
+    final dstAccId = raw['destination_account_id'] as String?;
+    final catId = raw['category_id'] as String?;
+    final assetId = raw['asset_id'] as String?;
+    final cur = raw['currency_code'] as String?;
+
+    final badBatch = batchId != null && !validBatchIds.contains(batchId);
+    final badSrc = srcAccId != null && !validAccountIds.contains(srcAccId);
+    final badDst = dstAccId != null && !validAccountIds.contains(dstAccId);
+    final badCat = catId != null && !validCategoryIds.contains(catId);
+    final badAsset = assetId != null && !validAssetIds.contains(assetId);
+    final badCur = cur == null || !validCurrencies.contains(cur);
+
+    if (!badBatch && !badSrc && !badDst && !badCat && !badAsset && !badCur) {
+      return raw;
+    }
+
+    return {
+      ...raw,
+      if (badBatch) 'import_batch_id': null,
+      if (badSrc) 'source_account_id': null,
+      if (badDst) 'destination_account_id': null,
+      if (badCat) 'category_id': null,
+      if (badAsset) 'asset_id': null,
+      if (badCur) 'currency_code': 'THB',
+    };
   }
 
   /// คำนวณว่าหลังซิงค์เสร็จควรแจ้งเตือนหน้าจอให้โหลดข้อมูลใหม่หรือไม่
@@ -565,6 +668,7 @@ class SyncService extends StateNotifier<SyncState> {
     int dedupedRows = 0;
     int postedRecurring = 0;
     bool didAutoForcePull = false;
+    int? cloudTotalTx;
 
     try {
       // Check whether another device performed a Force Push since our last applied reset
@@ -575,9 +679,12 @@ class SyncService extends StateNotifier<SyncState> {
         final localAppliedAt = localAppliedIso != null ? DateTime.tryParse(localAppliedIso) : null;
         final devState = await _supabase
             .from('sync_device_state')
-            .select('active_device_id, force_push_at')
+            .select('active_device_id, force_push_at, total_transactions')
             .eq('user_id', userId)
             .maybeSingle();
+        if (devState != null) {
+          cloudTotalTx = (devState['total_transactions'] as num?)?.toInt();
+        }
         if (devState != null && devState['force_push_at'] != null) {
           final cloudForcePushAt = DateTime.tryParse(devState['force_push_at'] as String);
           final cloudDeviceId = devState['active_device_id'] as String?;
@@ -608,6 +715,25 @@ class SyncService extends StateNotifier<SyncState> {
       _isWritingFromSync = true;
       try {
         pulledRows += await _runTieredSync(userId, lastSync);
+
+        // Zero-extra-request safety check: if cloud device state reports a different
+        // transaction count than local DB, reconcile missing older transactions automatically.
+        final localTxCountNow = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
+                .map((row) => row.read(_db.transactions.id.count()))
+                .getSingle() ??
+            0;
+        if (cloudTotalTx != null && cloudTotalTx > 0 && cloudTotalTx != localTxCountNow) {
+          debugPrint(
+            '[Sync] Transaction count mismatch (local=$localTxCountNow, cloud=$cloudTotalTx) '
+            '-> running manifest reconciliation...',
+          );
+          final rec = await _reconcileTransactionsWithCloud(userId);
+          pulledRows += rec.pulled;
+          if (rec.pulled > 0) {
+            pulledRows += await _syncInvestmentLots(userId, null, pullOnly: true);
+            pulledRows += await _syncInvestmentSales(userId, null, pullOnly: true);
+          }
+        }
       } finally {
         _isWritingFromSync = false;
       }
@@ -687,15 +813,33 @@ class SyncService extends StateNotifier<SyncState> {
       await prefs.setString(_prefLastSync, now.toIso8601String());
 
       final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
-          .map((row) => row.read(_db.transactions.id.count()))
-          .getSingle();
+              .map((row) => row.read(_db.transactions.id.count()))
+              .getSingle() ??
+          0;
+
+      if (pulledRows > 0 ||
+          repairedRows > 0 ||
+          dedupedRows > 0 ||
+          postedRecurring > 0 ||
+          (cloudTotalTx != null && cloudTotalTx != txCount)) {
+        try {
+          final deviceId = await _getOrCreateDeviceId();
+          await _supabase.from('sync_device_state').upsert({
+            'user_id': userId,
+            'active_device_id': deviceId,
+            'active_device_name': _getDeviceDisplayName(),
+            'total_transactions': txCount,
+            'updated_at': now.toUtc().toIso8601String(),
+          });
+        } catch (_) {}
+      }
 
       state = state.copyWith(
         status: SyncStatus.idle,
         isBackgroundSyncing: false,
         lastSyncAt: now,
         masterDeviceName: _getDeviceDisplayName(),
-        totalSynced: txCount ?? 0,
+        totalSynced: txCount,
       );
       debugPrint('[Sync] Quick startup sync completed (pulled=$pulledRows, repaired=$repairedRows, deduped=$dedupedRows, posted=$postedRecurring) at $now.');
     } catch (e) {
@@ -713,6 +857,211 @@ class SyncService extends StateNotifier<SyncState> {
         postedRecurring: postedRecurring,
         didAutoForcePull: didAutoForcePull,
       )) {
+        onSyncCompleted?.call();
+      }
+    }
+  }
+
+  /// ซิงค์แบบตรวจสอบและเติมรายการที่ตกหล่นจากทุกช่วงเวลา (Safe Manifest Reconciliation)
+  /// เทียบรายการทั้งหมดระหว่างเครื่องกับคลาวด์โดยยึดฝั่งที่ใหม่กว่าและไม่ทับข้อมูลที่เพิ่งแก้
+  Future<({int pushed, int pulled, int repaired})> reconcileAndSyncAll({bool silent = false}) async {
+    if (!_auth.isLoggedIn) {
+      if (!silent) {
+        state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนซิงค์');
+      }
+      return (pushed: 0, pulled: 0, repaired: 0);
+    }
+    final ready = await _waitForActiveSyncIfNeeded();
+    if (!ready) {
+      return (pushed: 0, pulled: 0, repaired: 0);
+    }
+
+    final userId = _auth.currentUser!.id;
+    final lastSync = state.lastSyncAt;
+
+    _beginSyncLock();
+    state = silent
+        ? state.copyWith(isBackgroundSyncing: true, errorMessage: null)
+        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, errorMessage: null);
+
+    int txPushed = 0;
+    int totalPulled = 0;
+    int totalRepaired = 0;
+    int dedupedRows = 0;
+    int postedRecurring = 0;
+    bool didAutoForcePull = false;
+
+    try {
+      // Respect cloud Force Push marker if another device reset cloud vault
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final localDeviceId = await _getOrCreateDeviceId();
+        final localAppliedIso = prefs.getString(_prefLastAppliedForcePushAt);
+        final localAppliedAt = localAppliedIso != null ? DateTime.tryParse(localAppliedIso) : null;
+        final devState = await _supabase
+            .from('sync_device_state')
+            .select('active_device_id, force_push_at')
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (devState != null && devState['force_push_at'] != null) {
+          final cloudForcePushAt = DateTime.tryParse(devState['force_push_at'] as String);
+          final cloudDeviceId = devState['active_device_id'] as String?;
+          if (shouldAutoForcePullOnCloudReset(
+            cloudForcePushAt: cloudForcePushAt,
+            localAppliedForcePushAt: localAppliedAt,
+            cloudDeviceId: cloudDeviceId,
+            localDeviceId: localDeviceId,
+          )) {
+            final ok = await _performForcePullCloudToLocal(
+              userId,
+              createSafetyBackup: true,
+              cloudForcePushAt: cloudForcePushAt,
+            );
+            if (ok) {
+              didAutoForcePull = true;
+              final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
+                      .map((row) => row.read(_db.transactions.id.count()))
+                      .getSingle() ??
+                  0;
+              return (pushed: 0, pulled: txCount, repaired: 0);
+            }
+          }
+        }
+      } catch (_) {}
+
+      await _db.creditCardDao.purgeHistoricalSettlements();
+
+      _isWritingFromSync = true;
+      try {
+        final tierRes = await _runTieredSyncWithStats(
+          userId,
+          lastSync,
+          fullSafePull: true,
+          reconcileTransactions: true,
+        );
+        txPushed = tierRes.txPushed;
+        totalPulled = tierRes.pulled;
+      } finally {
+        _isWritingFromSync = false;
+      }
+
+      // Clean recurring posts & duplicates
+      final repairedTxIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
+      totalRepaired += repairedTxIds.length;
+      if (repairedTxIds.isNotEmpty && _auth.isLoggedIn) {
+        const chunkSize = 150;
+        for (var i = 0; i < repairedTxIds.length; i += chunkSize) {
+          final chunk = repairedTxIds.sublist(i, math.min(i + chunkSize, repairedTxIds.length));
+          try {
+            await _supabase
+                .from('transactions')
+                .update({
+                  'deleted_at': DateTime.now().toUtc().toIso8601String(),
+                  'updated_at': DateTime.now().toUtc().toIso8601String(),
+                })
+                .eq('user_id', userId)
+                .inFilter('id', chunk);
+          } catch (_) {}
+        }
+      }
+      try {
+        final restoredTxs = await (_db.select(_db.transactions)
+              ..where((t) =>
+                  t.deletedAt.isNull() &
+                  t.updatedAt.isBiggerThanValue(DateTime.now().subtract(const Duration(minutes: 5))) &
+                  (t.tag.contains('recurring_auto') |
+                      t.tag.contains('recurring_manual_confirmed'))))
+            .get();
+        if (restoredTxs.isNotEmpty) {
+          final payload = restoredTxs.map((tx) => _txToJson(tx, userId)).toList();
+          await _upsertTransactionsPayload(payload);
+        }
+        await _syncRecurring(userId, null, pushOnly: true);
+      } catch (_) {}
+
+      final dupTxIds = await _db.transactionsDao.deduplicateTransactions();
+      dedupedRows = dupTxIds.length;
+      if (dupTxIds.isNotEmpty && _auth.isLoggedIn) {
+        const chunkSize = 150;
+        for (var i = 0; i < dupTxIds.length; i += chunkSize) {
+          final chunk = dupTxIds.sublist(i, math.min(i + chunkSize, dupTxIds.length));
+          try {
+            await _supabase.from('transactions').delete().eq('user_id', userId).inFilter('id', chunk);
+          } catch (_) {}
+        }
+      }
+
+      try {
+        postedRecurring = await _db.recurringTransactionsDao.processDueRules();
+      } catch (_) {}
+
+      totalRepaired += await _healAndReconcileInvestmentsAfterSync(
+        userId,
+        pushFixesToCloud: true,
+      );
+
+      unawaited(TimeMachineService.maybeAutoCheckpoint(
+        db: _db,
+        supabase: _auth.isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+      ));
+
+      final now = DateTime.now();
+      _lastPushAt = now;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefLastSync, now.toIso8601String());
+
+      final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
+              .map((row) => row.read(_db.transactions.id.count()))
+              .getSingle() ??
+          0;
+
+      try {
+        final deviceId = await _getOrCreateDeviceId();
+        await _supabase.from('sync_device_state').upsert({
+          'user_id': userId,
+          'active_device_id': deviceId,
+          'active_device_name': _getDeviceDisplayName(),
+          'total_transactions': txCount,
+          'updated_at': now.toUtc().toIso8601String(),
+        });
+      } catch (_) {}
+
+      state = state.copyWith(
+        status: SyncStatus.idle,
+        isBackgroundSyncing: false,
+        lastSyncAt: now,
+        masterDeviceName: _getDeviceDisplayName(),
+        totalSynced: txCount,
+      );
+
+      debugPrint(
+        '[Sync] Reconcile sync complete (txPushed=$txPushed, pulled=$totalPulled, '
+        'repaired=$totalRepaired, deduped=$dedupedRows, posted=$postedRecurring).',
+      );
+      return (pushed: txPushed, pulled: totalPulled, repaired: totalRepaired);
+    } catch (e, stack) {
+      debugPrint('[Sync] Reconcile sync error: $e\n$stack');
+      state = state.copyWith(
+        status: SyncStatus.error,
+        isBackgroundSyncing: false,
+        errorMessage: e.toString(),
+      );
+      return (pushed: txPushed, pulled: totalPulled, repaired: totalRepaired);
+    } finally {
+      _endSyncLock();
+      if (state.isBackgroundSyncing) {
+        state = state.copyWith(isBackgroundSyncing: false);
+      }
+      if (txPushed > 0 ||
+          shouldNotifyUiAfterSync(
+            pulledRows: totalPulled,
+            repairedRows: totalRepaired,
+            dedupedRows: dedupedRows,
+            postedRecurring: postedRecurring,
+            didAutoForcePull: didAutoForcePull,
+          )) {
         onSyncCompleted?.call();
       }
     }
@@ -1698,10 +2047,37 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
+    bool reconcileTransactions = false,
+    Set<String>? missingCloudTables,
+    Set<String>? missingCloudColumns,
+  }) async {
+    final res = await _runTieredSyncWithStats(
+      userId,
+      lastSync,
+      pushOnly: pushOnly,
+      pullOnly: pullOnly,
+      fullSafePull: fullSafePull,
+      reconcileTransactions: reconcileTransactions,
+      missingCloudTables: missingCloudTables,
+      missingCloudColumns: missingCloudColumns,
+    );
+    return res.pulled;
+  }
+
+  Future<({int pulled, int txPushed, int txPulled})> _runTieredSyncWithStats(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool fullSafePull = false,
+    bool reconcileTransactions = false,
     Set<String>? missingCloudTables,
     Set<String>? missingCloudColumns,
   }) async {
     int totalPulled = 0;
+    int txPushed = 0;
+    int txPulled = 0;
 
     // Tier 1: Independent root tables + custom user preferences
     final tier1Counts = await Future.wait([
@@ -1710,6 +2086,7 @@ class SyncService extends StateNotifier<SyncState> {
         lastSync,
         pushOnly: pushOnly,
         pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
         missingCloudColumns: missingCloudColumns,
       ),
       _syncCategories(
@@ -1717,6 +2094,7 @@ class SyncService extends StateNotifier<SyncState> {
         lastSync,
         pushOnly: pushOnly,
         pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
         missingCloudColumns: missingCloudColumns,
       ),
       _syncInvestmentPortfolios(
@@ -1724,13 +2102,47 @@ class SyncService extends StateNotifier<SyncState> {
         lastSync,
         pushOnly: pushOnly,
         pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
         missingCloudTables: missingCloudTables,
       ),
-      _syncFxRates(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncInsurance(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncProjects(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncTaxResidencyRecords(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncFinancialHealthSettings(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncFxRates(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncInsurance(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+      ),
+      _syncProjects(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+      ),
+      _syncTaxResidencyRecords(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncFinancialHealthSettings(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
     ]);
     for (final c in tier1Counts) {
       totalPulled += c;
@@ -1738,38 +2150,124 @@ class SyncService extends StateNotifier<SyncState> {
 
     // Tier 2: Tables depending on accounts / categories / portfolios
     final tier2Counts = await Future.wait([
-      _syncLiabilities(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+      _syncLiabilities(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+      ),
       _syncAssets(
         userId,
         lastSync,
         pushOnly: pushOnly,
         pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
         missingCloudColumns: missingCloudColumns,
       ),
-      _syncBudgets(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncRecurring(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncBalanceSnapshots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncBudgets(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+      ),
+      _syncRecurring(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+      ),
+      _syncBalanceSnapshots(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
     ]);
     for (final c in tier2Counts) {
       totalPulled += c;
     }
 
     // Tier 3: Transactions and market asset prices
-    final tier3Counts = await Future.wait([
-      _syncTransactions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
-      _syncAssetPrices(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-    ]);
-    for (final c in tier3Counts) {
-      totalPulled += c;
+    if (reconcileTransactions && !pushOnly && !pullOnly) {
+      final results = await Future.wait([
+        _reconcileTransactionsWithCloud(userId),
+        _syncAssetPrices(
+          userId,
+          lastSync,
+          pushOnly: pushOnly,
+          pullOnly: pullOnly,
+          fullSafePull: fullSafePull,
+          missingCloudTables: missingCloudTables,
+        ),
+      ]);
+      final txRes = results[0] as ({int pushed, int pulled});
+      final pricePulled = results[1] as int;
+      txPushed = txRes.pushed;
+      txPulled = txRes.pulled;
+      totalPulled += txPulled + pricePulled;
+    } else {
+      final tier3Counts = await Future.wait([
+        _syncTransactions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly),
+        _syncAssetPrices(
+          userId,
+          lastSync,
+          pushOnly: pushOnly,
+          pullOnly: pullOnly,
+          fullSafePull: fullSafePull,
+          missingCloudTables: missingCloudTables,
+        ),
+      ]);
+      txPulled = tier3Counts[0];
+      totalPulled += tier3Counts[0] + tier3Counts[1];
     }
 
     // Tier 4: Records referencing transactions / assets / accounts
     final tier4Counts = await Future.wait([
-      _syncCreditCardInstallments(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncInvestmentLots(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncInvestmentIncomes(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncTaxDeductions(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
-      _syncForeignRemittances(userId, lastSync, pushOnly: pushOnly, pullOnly: pullOnly, missingCloudTables: missingCloudTables),
+      _syncCreditCardInstallments(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncInvestmentLots(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncInvestmentIncomes(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncTaxDeductions(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
+      _syncForeignRemittances(
+        userId,
+        lastSync,
+        pushOnly: pushOnly,
+        pullOnly: pullOnly,
+        fullSafePull: fullSafePull,
+        missingCloudTables: missingCloudTables,
+      ),
     ]);
     for (final c in tier4Counts) {
       totalPulled += c;
@@ -1781,10 +2279,11 @@ class SyncService extends StateNotifier<SyncState> {
       lastSync,
       pushOnly: pushOnly,
       pullOnly: pullOnly,
+      fullSafePull: fullSafePull,
       missingCloudTables: missingCloudTables,
     );
 
-    return totalPulled;
+    return (pulled: totalPulled, txPushed: txPushed, txPulled: txPulled);
   }
 
   // ─── 1. Accounts ────────────────────────────────────────────────────────────
@@ -1849,6 +2348,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudColumns,
   }) async {
     if (!pullOnly) {
@@ -1888,19 +2388,26 @@ class SyncService extends StateNotifier<SyncState> {
 
     if (pushOnly) return 0;
 
+    final pullLastSync = fullSafePull ? null : lastSync;
     var query = _supabase.from('accounts').select().eq('user_id', userId);
-    if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+    if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
     final cloudRows = await query as List<dynamic>;
 
+    int pulled = 0;
     if (cloudRows.isNotEmpty) {
       final localAccounts = await _db.select(_db.accounts).get();
       final localIconMap = {for (final a in localAccounts) a.id: a.icon};
       final localDefaultMap = {for (final a in localAccounts) a.id: a.isDefault};
+      final localUpdatedMap = {for (final a in localAccounts) a.id: a.updatedAt};
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
           final row = r as Map<String, dynamic>;
           final accountId = row['id'] as String;
+          final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+          final localUpdated = localUpdatedMap[accountId];
+          if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
           if (!row.containsKey('icon')) {
             missingCloudColumns?.add('accounts.icon');
           }
@@ -1911,6 +2418,7 @@ class SyncService extends StateNotifier<SyncState> {
               ? (row['is_default'] as bool? ?? false)
               : (localDefaultMap[accountId] ?? false);
 
+          pulled++;
           batch.insert(
             _db.accounts,
             AccountsCompanion(
@@ -1927,7 +2435,7 @@ class SyncService extends StateNotifier<SyncState> {
               isActive: Value(row['is_active'] as bool? ?? true),
               syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
               createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-              updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+              updatedAt: Value(cloudUpdated),
               deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
             ),
             mode: InsertMode.insertOrReplace,
@@ -1935,7 +2443,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       });
     }
-    return cloudRows.length;
+    return pulled;
   }
 
   // ─── 2. Categories ──────────────────────────────────────────────────────────
@@ -1945,6 +2453,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudColumns,
   }) async {
     if (!pullOnly) {
@@ -1984,20 +2493,27 @@ class SyncService extends StateNotifier<SyncState> {
 
     if (pushOnly) return 0;
 
+    final pullLastSync = fullSafePull ? null : lastSync;
     var query = _supabase.from('categories').select().eq('user_id', userId);
-    if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+    if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
     final cloudRows = await query as List<dynamic>;
 
+    int pulled = 0;
     if (cloudRows.isNotEmpty) {
       final localCategories = await _db.select(_db.categories).get();
       final localIconMap = {for (final c in localCategories) c.id: c.icon};
       final localColorMap = {for (final c in localCategories) c.id: c.color};
       final localExcludeMap = {for (final c in localCategories) c.id: c.excludeFromBudget};
+      final localUpdatedMap = {for (final c in localCategories) c.id: c.updatedAt};
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
           final row = r as Map<String, dynamic>;
           final categoryId = row['id'] as String;
+          final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+          final localUpdated = localUpdatedMap[categoryId];
+          if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
           if (!row.containsKey('icon')) {
             missingCloudColumns?.add('categories.icon');
           }
@@ -2014,6 +2530,7 @@ class SyncService extends StateNotifier<SyncState> {
               ? (row['exclude_from_budget'] as bool? ?? false)
               : (localExcludeMap[categoryId] ?? false);
 
+          pulled++;
           batch.insert(
             _db.categories,
             CategoriesCompanion(
@@ -2031,7 +2548,7 @@ class SyncService extends StateNotifier<SyncState> {
               sortOrder: Value(row['sort_order'] as int? ?? 0),
               syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
               createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-              updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+              updatedAt: Value(cloudUpdated),
               deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
             ),
             mode: InsertMode.insertOrReplace,
@@ -2039,7 +2556,7 @@ class SyncService extends StateNotifier<SyncState> {
         }
       });
     }
-    return cloudRows.length;
+    return pulled;
   }
 
   // ─── 2.5 Investment Portfolios ──────────────────────────────────────────────
@@ -2049,6 +2566,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -2084,26 +2602,35 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       try {
+        final pullLastSync = fullSafePull ? null : lastSync;
         var query = _supabase.from('investment_portfolios').select().eq('user_id', userId);
-        if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
         final cloudRows = await query as List<dynamic>;
 
         if (cloudRows.isNotEmpty) {
-          pulled = cloudRows.length;
+          final existingRows = await _db.select(_db.investmentPortfolios).get();
+          final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
           await _db.batch((batch) {
             for (final r in cloudRows) {
               final row = r as Map<String, dynamic>;
+              final id = row['id'] as String;
+              final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+              final localUpdated = existingUpdated[id];
+              if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+              pulled++;
               batch.insert(
                 _db.investmentPortfolios,
                 InvestmentPortfoliosCompanion(
-                  id: Value(row['id'] as String),
+                  id: Value(id),
                   name: Value(row['name'] as String),
                   description: Value(row['description'] as String?),
                   color: Value(row['color'] as String?),
                   isDefault: Value(row['is_default'] as bool? ?? false),
                   syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
                   createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                  updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                  updatedAt: Value(cloudUpdated),
                   deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
                 ),
                 mode: InsertMode.insertOrReplace,
@@ -2129,6 +2656,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudColumns,
   }) async {
     int pulled = 0;
@@ -2169,20 +2697,25 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('assets').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
-        pulled = cloudRows.length;
         final localAssets = await _db.select(_db.assets).get();
         final localIconMap = {for (final a in localAssets) a.id: a.icon};
         final localPortfolioMap = {for (final a in localAssets) a.id: a.portfolioId};
+        final localUpdatedMap = {for (final a in localAssets) a.id: a.updatedAt};
 
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
             final assetId = row['id'] as String;
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = localUpdatedMap[assetId];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
             if (!row.containsKey('portfolio_id')) {
               missingCloudColumns?.add('assets.portfolio_id');
             }
@@ -2199,6 +2732,7 @@ class SyncService extends StateNotifier<SyncState> {
                     ? cloudPortfolioId
                     : localPortfolioMap[assetId];
 
+            pulled++;
             batch.insert(
               _db.assets,
               AssetsCompanion(
@@ -2214,7 +2748,7 @@ class SyncService extends StateNotifier<SyncState> {
                 note: Value(row['note'] as String?),
                 extraDetailsJson: Value(row['extra_details_json'] as String?),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -2235,6 +2769,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -2275,8 +2810,9 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       try {
+        final pullLastSync = fullSafePull ? null : lastSync;
         var query = _supabase.from('fx_rates').select().eq('user_id', userId);
-        if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
         final cloudRows = await query as List<dynamic>;
 
         if (cloudRows.isNotEmpty) {
@@ -2334,6 +2870,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -2376,8 +2913,9 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       try {
+        final pullLastSync = fullSafePull ? null : lastSync;
         var query = _supabase.from('asset_prices').select().eq('user_id', userId);
-        if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
         final cloudRows = await query as List<dynamic>;
 
         if (cloudRows.isNotEmpty) {
@@ -2434,7 +2972,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 4. Insurance Policies ──────────────────────────────────────────────────
 
-  Future<int> _syncInsurance(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncInsurance(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool fullSafePull = false,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2467,19 +3011,28 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('insurance_policies').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
-        pulled = cloudRows.length;
+        final existingRows = await _db.select(_db.insurancePolicies).get();
+        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
+            final id = row['id'] as String;
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = existingUpdated[id];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+            pulled++;
             batch.insert(
               _db.insurancePolicies,
               InsurancePoliciesCompanion(
-                id: Value(row['id'] as String),
+                id: Value(id),
                 policyName: Value(row['policy_name'] as String),
                 insuranceType: Value(row['insurance_type'] as String),
                 sumInsuredSatang: Value((row['sum_insured_satang'] as num?)?.toInt() ?? 0),
@@ -2492,7 +3045,7 @@ class SyncService extends StateNotifier<SyncState> {
                 note: Value(row['note'] as String?),
                 syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -2508,7 +3061,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 5. Liabilities (Debts) ─────────────────────────────────────────────────
 
-  Future<int> _syncLiabilities(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncLiabilities(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool fullSafePull = false,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2539,19 +3098,28 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('liabilities').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
-        pulled = cloudRows.length;
+        final existingRows = await _db.select(_db.liabilities).get();
+        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
+            final id = row['id'] as String;
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = existingUpdated[id];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+            pulled++;
             batch.insert(
               _db.liabilities,
               LiabilitiesCompanion(
-                id: Value(row['id'] as String),
+                id: Value(id),
                 name: Value(row['name'] as String),
                 liabilityType: Value(row['liability_type'] as String),
                 remainingPrincipalSatang: Value((row['remaining_principal_satang'] as num?)?.toInt() ?? 0),
@@ -2562,7 +3130,7 @@ class SyncService extends StateNotifier<SyncState> {
                 note: Value(row['note'] as String?),
                 syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -2578,7 +3146,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 6. Budgets ─────────────────────────────────────────────────────────────
 
-  Future<int> _syncBudgets(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncBudgets(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool fullSafePull = false,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -2602,24 +3176,39 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('budgets').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
-        pulled = cloudRows.length;
+        final validCategoryIds = (await (_db.selectOnly(_db.categories)..addColumns([_db.categories.id])).get())
+            .map((r) => r.read(_db.categories.id)!)
+            .toSet();
+        final existingRows = await _db.select(_db.budgets).get();
+        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
+            final catId = row['category_id'] as String;
+            if (!validCategoryIds.contains(catId)) continue;
+
+            final id = row['id'] as String;
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = existingUpdated[id];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+            pulled++;
             batch.insert(
               _db.budgets,
               BudgetsCompanion(
-                id: Value(row['id'] as String),
-                categoryId: Value(row['category_id'] as String),
+                id: Value(id),
+                categoryId: Value(catId),
                 limitSatang: Value((row['limit_satang'] as num).toInt()),
                 isActive: Value(row['is_active'] as bool? ?? true),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -2891,6 +3480,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     bool activeOnly = false,
     bool pruneStaleCloudRows = false,
     bool throwOnPushError = false,
@@ -2981,8 +3571,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('recurring_rules').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -3019,7 +3610,13 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 8. Projects ────────────────────────────────────────────────────────────
 
-  Future<int> _syncProjects(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
+  Future<int> _syncProjects(
+    String userId,
+    DateTime? lastSync, {
+    bool pushOnly = false,
+    bool pullOnly = false,
+    bool fullSafePull = false,
+  }) async {
     int pulled = 0;
     try {
       if (!pullOnly) {
@@ -3046,21 +3643,30 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('projects').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
+        final existingRows = await _db.select(_db.projects).get();
+        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
             final rowId = row['id'] as String?;
             if (rowId == null || rowId.startsWith('__')) continue;
+
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = existingUpdated[rowId];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
             pulled++;
             batch.insert(
               _db.projects,
               ProjectsCompanion(
-                id: Value(row['id'] as String),
+                id: Value(rowId),
                 name: Value(row['name'] as String),
                 description: Value(row['description'] as String?),
                 targetBudgetSatang: Value((row['target_budget_satang'] as num?)?.toInt() ?? 0),
@@ -3071,7 +3677,7 @@ class SyncService extends StateNotifier<SyncState> {
                 isActive: Value(row['is_active'] as bool? ?? true),
                 syncVersion: Value((row['sync_version'] as num?)?.toInt() ?? 1),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -3092,6 +3698,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -3122,28 +3729,47 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('credit_card_installments').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
-        pulled = cloudRows.length;
+        final validAccountIds = (await (_db.selectOnly(_db.accounts)..addColumns([_db.accounts.id])).get())
+            .map((r) => r.read(_db.accounts.id)!)
+            .toSet();
+        final validTxIds = (await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id])).get())
+            .map((r) => r.read(_db.transactions.id)!)
+            .toSet();
+        final existingRows = await _db.select(_db.creditCardInstallments).get();
+        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
+            final txId = row['transaction_id'] as String;
+            final accId = row['account_id'] as String;
+            if (!validTxIds.contains(txId) || !validAccountIds.contains(accId)) continue;
+
+            final id = row['id'] as String;
+            final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final localUpdated = existingUpdated[id];
+            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+
+            pulled++;
             batch.insert(
               _db.creditCardInstallments,
               CreditCardInstallmentsCompanion(
-                id: Value(row['id'] as String),
-                transactionId: Value(row['transaction_id'] as String),
-                accountId: Value(row['account_id'] as String),
+                id: Value(id),
+                transactionId: Value(txId),
+                accountId: Value(accId),
                 totalAmountSatang: Value((row['total_amount_satang'] as num).toInt()),
                 monthlyAmountSatang: Value((row['monthly_amount_satang'] as num).toInt()),
                 totalTenorMonths: Value((row['total_tenor_months'] as num).toInt()),
                 remainingTenorMonths: Value((row['remaining_tenor_months'] as num).toInt()),
                 startDate: Value(DateTime.parse(row['start_date'] as String).toLocal()),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
-                updatedAt: Value(DateTime.parse(row['updated_at'] as String).toLocal()),
+                updatedAt: Value(cloudUpdated),
                 deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
               ),
               mode: InsertMode.insertOrReplace,
@@ -3159,6 +3785,157 @@ class SyncService extends StateNotifier<SyncState> {
   }
 
   // ─── 10. Transactions ────────────────────────────────────────────────────────
+
+  Future<int> _insertPulledTransactionsSafely(
+    List<dynamic> rows, {
+    bool checkLocalUpdatedAt = true,
+  }) async {
+    if (rows.isEmpty) return 0;
+
+    final validAccountIds = (await (_db.selectOnly(_db.accounts)..addColumns([_db.accounts.id])).get())
+        .map((r) => r.read(_db.accounts.id)!)
+        .toSet();
+    final validCategoryIds = (await (_db.selectOnly(_db.categories)..addColumns([_db.categories.id])).get())
+        .map((r) => r.read(_db.categories.id)!)
+        .toSet();
+    final validAssetIds = (await (_db.selectOnly(_db.assets)..addColumns([_db.assets.id])).get())
+        .map((r) => r.read(_db.assets.id)!)
+        .toSet();
+    final validBatchIds = (await (_db.selectOnly(_db.importBatches)..addColumns([_db.importBatches.id])).get())
+        .map((r) => r.read(_db.importBatches.id)!)
+        .toSet();
+    final validCurrencies = (await (_db.selectOnly(_db.currencies)..addColumns([_db.currencies.code])).get())
+        .map((r) => r.read(_db.currencies.code)!)
+        .toSet();
+
+    final localUpdatedAt = <String, DateTime>{};
+    if (checkLocalUpdatedAt) {
+      final pageIds = rows.map((r) => (r as Map<String, dynamic>)['id'] as String).toList();
+      for (var i = 0; i < pageIds.length; i += 500) {
+        final ids = pageIds.sublist(i, math.min(i + 500, pageIds.length));
+        final localRows = await (_db.select(_db.transactions)..where((t) => t.id.isIn(ids))).get();
+        for (final r in localRows) {
+          localUpdatedAt[r.id] = r.updatedAt;
+        }
+      }
+    }
+
+    int inserted = 0;
+    await _db.batch((batch) {
+      for (final r in rows) {
+        final map = r as Map<String, dynamic>;
+        if (checkLocalUpdatedAt) {
+          final localTs = localUpdatedAt[map['id'] as String];
+          if (localTs != null && !DateTime.parse(map['updated_at'] as String).toLocal().isAfter(localTs)) {
+            continue;
+          }
+        }
+        final sanitizedMap = sanitizeTransactionForeignKeys(
+          map,
+          validAccountIds: validAccountIds,
+          validCategoryIds: validCategoryIds,
+          validAssetIds: validAssetIds,
+          validBatchIds: validBatchIds,
+          validCurrencies: validCurrencies,
+        );
+        inserted++;
+        batch.insert(
+          _db.transactions,
+          _rowToTxCompanion(sanitizedMap),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+    return inserted;
+  }
+
+  /// Reconciles all transactions between local SQLite and Supabase by comparing
+  /// lightweight `(id, updated_at, deleted_at)` manifests. Recovers missing older
+  /// items in either direction without overwriting newer edits or resurrecting deletions.
+  Future<({int pushed, int pulled})> _reconcileTransactionsWithCloud(String userId) async {
+    final cloudManifest = <String, TransactionManifestEntry>{};
+    const pageSize = 1000;
+    int offset = 0;
+
+    while (true) {
+      final page = await _supabase
+          .from('transactions')
+          .select('id, updated_at, deleted_at')
+          .eq('user_id', userId)
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1) as List<dynamic>;
+      if (page.isEmpty) break;
+
+      for (final raw in page) {
+        final row = raw as Map<String, dynamic>;
+        final id = row['id'] as String?;
+        final updatedStr = row['updated_at'] as String?;
+        if (id == null || updatedStr == null) continue;
+        final deletedStr = row['deleted_at'] as String?;
+        cloudManifest[id] = TransactionManifestEntry(
+          updatedAt: DateTime.parse(updatedStr).toLocal(),
+          deletedAt: deletedStr != null ? DateTime.parse(deletedStr).toLocal() : null,
+        );
+      }
+
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    final localManifestRows = await (_db.selectOnly(_db.transactions)
+          ..addColumns([
+            _db.transactions.id,
+            _db.transactions.updatedAt,
+            _db.transactions.deletedAt,
+          ]))
+        .get();
+    final localManifest = <String, TransactionManifestEntry>{};
+    for (final row in localManifestRows) {
+      final id = row.read(_db.transactions.id);
+      final updatedAt = row.read(_db.transactions.updatedAt);
+      if (id == null || updatedAt == null) continue;
+      localManifest[id] = TransactionManifestEntry(
+        updatedAt: updatedAt,
+        deletedAt: row.read(_db.transactions.deletedAt),
+      );
+    }
+
+    final plan = computeTransactionReconciliationPlan(
+      localManifest: localManifest,
+      cloudManifest: cloudManifest,
+    );
+
+    int pushed = 0;
+    int pulled = 0;
+    const chunkSize = 150;
+
+    for (var i = 0; i < plan.idsToPush.length; i += chunkSize) {
+      final chunk = plan.idsToPush.sublist(i, math.min(i + chunkSize, plan.idsToPush.length));
+      final localRows = await (_db.select(_db.transactions)..where((t) => t.id.isIn(chunk))).get();
+      if (localRows.isNotEmpty) {
+        final payload = localRows.map((tx) => _txToJson(tx, userId)).toList();
+        await _upsertTransactionsPayload(payload);
+        pushed += localRows.length;
+      }
+    }
+
+    for (var i = 0; i < plan.idsToPull.length; i += chunkSize) {
+      final chunk = plan.idsToPull.sublist(i, math.min(i + chunkSize, plan.idsToPull.length));
+      final cloudRows = await _supabase
+          .from('transactions')
+          .select()
+          .eq('user_id', userId)
+          .inFilter('id', chunk) as List<dynamic>;
+      if (cloudRows.isNotEmpty) {
+        pulled += await _insertPulledTransactionsSafely(
+          cloudRows,
+          checkLocalUpdatedAt: false,
+        );
+      }
+    }
+
+    return (pushed: pushed, pulled: pulled);
+  }
 
   Future<int> _syncTransactions(String userId, DateTime? lastSync, {bool pushOnly = false, bool pullOnly = false}) async {
     // 1. PUSH
@@ -3179,7 +3956,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     if (pushOnly) return 0;
 
-    // 2. PULL: with deterministic ordering and batch inserts
+    // 2. PULL: with deterministic ordering, FK sanitization, and safe batch inserts
     int pulled = 0;
     int offset = 0;
     const pageSize = 1000;
@@ -3192,39 +3969,7 @@ class SyncService extends StateNotifier<SyncState> {
       final page = await query.range(offset, offset + pageSize - 1) as List<dynamic>;
       if (page.isEmpty) break;
 
-      final validBatchRows = await _db.select(_db.importBatches).get();
-      final validBatchIds = validBatchRows.map((b) => b.id).toSet();
-
-      final pageIds = page.map((r) => (r as Map<String, dynamic>)['id'] as String).toList();
-      final localUpdatedAt = <String, DateTime>{};
-      for (var i = 0; i < pageIds.length; i += 500) {
-        final ids = pageIds.sublist(i, math.min(i + 500, pageIds.length));
-        final localRows = await (_db.select(_db.transactions)..where((t) => t.id.isIn(ids))).get();
-        for (final r in localRows) {
-          localUpdatedAt[r.id] = r.updatedAt;
-        }
-      }
-
-      pulled += page.length;
-      await _db.batch((batch) {
-        for (final row in page) {
-          final map = row as Map<String, dynamic>;
-          // Never overwrite a local row that is newer than (or as new as) the cloud copy
-          final localTs = localUpdatedAt[map['id'] as String];
-          if (localTs != null && !DateTime.parse(map['updated_at'] as String).toLocal().isAfter(localTs)) {
-            continue;
-          }
-          final batchId = map['import_batch_id'] as String?;
-          final sanitizedMap = (batchId != null && !validBatchIds.contains(batchId))
-              ? {...map, 'import_batch_id': null}
-              : map;
-          batch.insert(
-            _db.transactions,
-            _rowToTxCompanion(sanitizedMap),
-            mode: InsertMode.insertOrReplace,
-          );
-        }
-      });
+      pulled += await _insertPulledTransactionsSafely(page, checkLocalUpdatedAt: true);
 
       if (page.length < pageSize) break;
       offset += pageSize;
@@ -3405,6 +4150,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -3472,7 +4218,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
-      DateTime? effectiveLastSync = lastSync;
+      DateTime? effectiveLastSync = fullSafePull ? null : lastSync;
       if (effectiveLastSync != null) {
         final hasOrphanedBuys = await _hasOrphanedBuyTransactions();
         final hasOrphanedSells = await _hasOrphanedSellTransactions();
@@ -3553,6 +4299,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -3654,7 +4401,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
-      DateTime? effectiveLastSync = lastSync;
+      DateTime? effectiveLastSync = fullSafePull ? null : lastSync;
       if (effectiveLastSync != null && await _hasOrphanedSellTransactions()) {
         // Force full investment_sales pull when active sell transactions are missing sale rows
         effectiveLastSync = null;
@@ -3769,6 +4516,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -3813,8 +4561,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('investment_incomes').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -3881,6 +4630,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -3919,8 +4669,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('tax_deductions').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -3975,6 +4726,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -4022,8 +4774,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('foreign_remittances').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -4097,6 +4850,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -4129,8 +4883,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('tax_residency_records').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -4177,6 +4932,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -4215,8 +4971,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('financial_health_settings').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
@@ -4267,6 +5024,7 @@ class SyncService extends StateNotifier<SyncState> {
     DateTime? lastSync, {
     bool pushOnly = false,
     bool pullOnly = false,
+    bool fullSafePull = false,
     Set<String>? missingCloudTables,
   }) async {
     int pulled = 0;
@@ -4302,8 +5060,9 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      final pullLastSync = fullSafePull ? null : lastSync;
       var query = _supabase.from('balance_snapshots').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {

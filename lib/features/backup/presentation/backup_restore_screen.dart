@@ -995,8 +995,33 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                 onPressed: _isLoading || syncState.status == SyncStatus.syncing
                     ? null
                     : () async {
-                        await ref.read(syncServiceProvider.notifier).quickStartupSync(silent: false);
-                        if (mounted) await _loadStats();
+                        final res = await ref
+                            .read(syncServiceProvider.notifier)
+                            .reconcileAndSyncAll(silent: false);
+                        if (!mounted) return;
+                        await _loadStats();
+                        if (!mounted || !context.mounted) return;
+                        final latestState = ref.read(syncServiceProvider);
+                        if (latestState.status == SyncStatus.error && latestState.errorMessage != null) {
+                          return;
+                        }
+                        final hasDiff = res.pushed > 0 || res.pulled > 0 || res.repaired > 0;
+                        final msg = hasDiff
+                            ? (isThai
+                                ? 'ซิงค์ข้อมูลครบถ้วนแล้ว (ส่งขึ้นคลาวด์ ${res.pushed} · ดึงลงเครื่อง ${res.pulled} รายการ)'
+                                : 'Full sync complete (pushed ${res.pushed}, pulled ${res.pulled})')
+                            : (isThai
+                                ? 'ตรวจสอบแล้ว ข้อมูลตรงกับคลาวด์ครบถ้วน'
+                                : 'Verified: all data is up to date with cloud');
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: VaultTheme.positive(context),
+                            content: Text(
+                              msg,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        );
                       },
                 icon: const Icon(Icons.sync_rounded, size: 20),
                 label: Text(

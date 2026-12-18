@@ -623,5 +623,147 @@ void main() {
       );
       expect(result.bumpUpdatedIds, {'sale-kset50'});
     });
+
+    test(
+        'computeTransactionReconciliationPlan pushes missing local active rows, pulls missing cloud active rows, and respects deletes/timestamps',
+        () {
+      final tOld = DateTime.utc(2026, 8, 7, 9, 0, 0);
+      final tBase = DateTime.utc(2026, 12, 18, 10, 0, 0);
+
+      final localManifest = <String, TransactionManifestEntry>{
+        // Active local row missing from cloud -> push
+        'tx-local-only-active': TransactionManifestEntry(updatedAt: tOld),
+        // Soft-deleted local row missing from cloud -> do not push
+        'tx-local-only-deleted': TransactionManifestEntry(
+          updatedAt: tOld,
+          deletedAt: tOld,
+        ),
+        // Newer local edit (>2s) -> push
+        'tx-local-newer': TransactionManifestEntry(
+          updatedAt: tBase.add(const Duration(seconds: 5)),
+        ),
+        // Newer cloud edit (>2s) -> pull
+        'tx-cloud-newer': TransactionManifestEntry(updatedAt: tBase),
+        // Within 2s tolerance -> skip
+        'tx-within-tolerance': TransactionManifestEntry(updatedAt: tBase),
+        // Intentionally soft-deleted newer on cloud -> pull
+        'tx-cloud-newer-deleted': TransactionManifestEntry(updatedAt: tBase),
+        // Tie within 2s tolerance where local is deleted and cloud is active -> pull
+        'tx-tie-local-deleted-cloud-active': TransactionManifestEntry(
+          updatedAt: tBase,
+          deletedAt: tBase,
+        ),
+      };
+
+      final cloudManifest = <String, TransactionManifestEntry>{
+        // Active cloud row missing locally -> pull
+        'tx-cloud-only-active': TransactionManifestEntry(updatedAt: tOld),
+        // Soft-deleted cloud row missing locally -> do not pull
+        'tx-cloud-only-deleted': TransactionManifestEntry(
+          updatedAt: tOld,
+          deletedAt: tOld,
+        ),
+        'tx-local-newer': TransactionManifestEntry(updatedAt: tBase),
+        'tx-cloud-newer': TransactionManifestEntry(
+          updatedAt: tBase.add(const Duration(seconds: 5)),
+        ),
+        'tx-within-tolerance': TransactionManifestEntry(
+          updatedAt: tBase.add(const Duration(seconds: 1)),
+        ),
+        'tx-cloud-newer-deleted': TransactionManifestEntry(
+          updatedAt: tBase.add(const Duration(seconds: 5)),
+          deletedAt: tBase.add(const Duration(seconds: 5)),
+        ),
+        'tx-tie-local-deleted-cloud-active': TransactionManifestEntry(
+          updatedAt: tBase.add(const Duration(seconds: 1)),
+        ),
+      };
+
+      final plan = SyncService.computeTransactionReconciliationPlan(
+        localManifest: localManifest,
+        cloudManifest: cloudManifest,
+      );
+
+      expect(
+        plan.idsToPush,
+        unorderedEquals(['tx-local-only-active', 'tx-local-newer']),
+      );
+      expect(
+        plan.idsToPull,
+        unorderedEquals([
+          'tx-cloud-only-active',
+          'tx-cloud-newer',
+          'tx-cloud-newer-deleted',
+          'tx-tie-local-deleted-cloud-active',
+        ]),
+      );
+    });
+
+    test(
+        'sanitizeTransactionForeignKeys nullifies dangling FKs, defaults unknown currency_code to THB, and keeps valid rows intact',
+        () {
+      final validRow = <String, dynamic>{
+        'id': 'tx-valid',
+        'source_account_id': 'acc-1',
+        'destination_account_id': 'acc-2',
+        'category_id': 'cat-1',
+        'asset_id': 'asset-1',
+        'import_batch_id': 'batch-1',
+        'currency_code': 'USD',
+        'amount_thb': 330000,
+      };
+
+      final sanitizedValid = SyncService.sanitizeTransactionForeignKeys(
+        validRow,
+        validAccountIds: {'acc-1', 'acc-2'},
+        validCategoryIds: {'cat-1'},
+        validAssetIds: {'asset-1'},
+        validBatchIds: {'batch-1'},
+        validCurrencies: {'THB', 'USD'},
+      );
+      expect(sanitizedValid, validRow);
+
+      final danglingRow = <String, dynamic>{
+        'id': 'tx-dangling',
+        'source_account_id': 'acc-missing',
+        'destination_account_id': 'acc-missing-2',
+        'category_id': 'cat-missing',
+        'asset_id': 'asset-missing',
+        'import_batch_id': 'batch-missing',
+        'currency_code': 'XYZ',
+        'amount_thb': 330000,
+      };
+
+      final sanitizedDangling = SyncService.sanitizeTransactionForeignKeys(
+        danglingRow,
+        validAccountIds: {'acc-1'},
+        validCategoryIds: {'cat-1'},
+        validAssetIds: {'asset-1'},
+        validBatchIds: {'batch-1'},
+        validCurrencies: {'THB', 'USD'},
+      );
+
+      expect(sanitizedDangling['source_account_id'], isNull);
+      expect(sanitizedDangling['destination_account_id'], isNull);
+      expect(sanitizedDangling['category_id'], isNull);
+      expect(sanitizedDangling['asset_id'], isNull);
+      expect(sanitizedDangling['import_batch_id'], isNull);
+      expect(sanitizedDangling['currency_code'], 'THB');
+      expect(sanitizedDangling['amount_thb'], 330000);
+
+      final nullCurrencyRow = <String, dynamic>{
+        'id': 'tx-null-curr',
+        'currency_code': null,
+      };
+      final sanitizedNullCurrency = SyncService.sanitizeTransactionForeignKeys(
+        nullCurrencyRow,
+        validAccountIds: const {},
+        validCategoryIds: const {},
+        validAssetIds: const {},
+        validBatchIds: const {},
+        validCurrencies: {'THB'},
+      );
+      expect(sanitizedNullCurrency['currency_code'], 'THB');
+    });
   });
 }

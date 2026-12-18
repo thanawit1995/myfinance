@@ -820,5 +820,41 @@
   "netWorthTrendBreakdownDebt": "หนี้สินรวม",
   "netWorthTrendMonthlyTable": "สรุปรายเดือน",
   "netWorthTrendLandscapeTooltip": "สลับแนวนอนเต็มจอ",
-  "netWorthTrendEmpty": "ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ"
+  "netWorthTrendEmpty": "ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ",
+  "notificationSettingsTitle": "การแจ้งเตือน",
+  "notificationSettingsSubtitle": "เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย",
+  "notificationMasterToggle": "เปิดใช้งานการแจ้งเตือน",
+  "notificationMasterToggleDesc": "ส่งแจ้งเตือนจริงบนมือถือ Android แม้ไม่ได้เปิดแอป",
+  "notificationAndroidOnlyNote": "การแจ้งเตือนแบบเด้งบนหน้าจอทำงานบนแอป Android (OPPO Find X9) แต่คุณสามารถตั้งค่าและดูตารางแจ้งเตือนล่วงหน้าได้ที่นี่",
+  "notificationCreditCardTitle": "วันครบกำหนดจ่ายบัตรเครดิต",
+  "notificationRecurringTitle": "รายการประจำและบิล",
+  "notificationInsuranceTitle": "วันครบกำหนดชำระเบี้ยประกัน",
+  "notificationDailyTitle": "เตือนจดรายจ่ายประจำวัน",
+  "notificationDailyDesc": "เตือนให้สรุปจดรายรับ-รายจ่ายประจำวัน",
+  "notificationDaysBefore": "เตือนล่วงหน้า {days} วัน",
+  "@notificationDaysBefore": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "notificationSameDayOnly": "วันครบกำหนดเท่านั้น",
+  "notificationReminderTime": "เวลาแจ้งเตือน",
+  "notificationBillTimeTitle": "เวลาเตือนบิลและกำหนดชำระ",
+  "notificationSendTestButton": "ส่งแจ้งเตือนทดสอบ",
+  "notificationTestSent": "ส่งแจ้งเตือนทดสอบแล้ว (ตรวจสอบแถบแจ้งเตือนด้านบน)",
+  "notificationTestAndroidOnly": "ปุ่มทดสอบแจ้งเตือนใช้ได้บนแอป Android เท่านั้น",
+  "notificationResynced": "อัปเดตตารางแจ้งเตือนเรียบร้อยแล้ว ({count} รายการ)",
+  "@notificationResynced": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationUpcomingHeader": "ตารางแจ้งเตือนล่วงหน้า ({count})",
+  "@notificationUpcomingHeader": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationUpcomingEmpty": "ยังไม่มีรายการแจ้งเตือนล่วงหน้าในช่วงนี้",
+  "notificationDailyRepeatLabel": "เตือนซ้ำทุกวัน"
 }

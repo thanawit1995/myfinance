@@ -66,8 +66,10 @@ dependencies:
   printing: ^5.13.3
   share_plus: ^10.1.4
 
-  # Widget
+  # Widget & Local Notifications
   home_widget: ^0.7.0
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
 
   # File Import & Local Backup
   csv: ^6.0.0

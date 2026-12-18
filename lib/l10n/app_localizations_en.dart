@@ -1794,4 +1794,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get netWorthTrendEmpty => 'Not enough data to render trend';
+
+  @override
+  String get notificationSettingsTitle => 'Notifications';
+
+  @override
+  String get notificationSettingsSubtitle =>
+      'Credit card due dates, bills, insurance & daily log';
+
+  @override
+  String get notificationMasterToggle => 'Enable Notifications';
+
+  @override
+  String get notificationMasterToggleDesc =>
+      'Send real alerts on Android even when the app is closed';
+
+  @override
+  String get notificationAndroidOnlyNote =>
+      'Push notifications run on Android devices; you can configure preferences and preview the schedule here.';
+
+  @override
+  String get notificationCreditCardTitle => 'Credit Card Due Dates';
+
+  @override
+  String get notificationRecurringTitle => 'Recurring Bills & Rules';
+
+  @override
+  String get notificationInsuranceTitle => 'Insurance Premium Due Dates';
+
+  @override
+  String get notificationDailyTitle => 'Daily Logging Reminder';
+
+  @override
+  String get notificationDailyDesc => 'Remind to log your daily expenses';
+
+  @override
+  String notificationDaysBefore(int days) {
+    return '${days}d before';
+  }
+
+  @override
+  String get notificationSameDayOnly => 'Due date only';
+
+  @override
+  String get notificationReminderTime => 'Reminder Time';
+
+  @override
+  String get notificationBillTimeTitle => 'Bill & Due Date Alert Time';
+
+  @override
+  String get notificationSendTestButton => 'Send Test Notification';
+
+  @override
+  String get notificationTestSent =>
+      'Test notification sent (check your notification shade)';
+
+  @override
+  String get notificationTestAndroidOnly =>
+      'Test notification is available on Android devices only';
+
+  @override
+  String notificationResynced(int count) {
+    return 'Updated notification schedule ($count alerts)';
+  }
+
+  @override
+  String notificationUpcomingHeader(int count) {
+    return 'Upcoming Schedule ($count)';
+  }
+
+  @override
+  String get notificationUpcomingEmpty => 'No upcoming alerts scheduled';
+
+  @override
+  String get notificationDailyRepeatLabel => 'Repeats daily';
 }

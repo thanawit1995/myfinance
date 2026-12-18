@@ -8,19 +8,24 @@ import 'package:home_widget/home_widget.dart';
 import '../database/database_provider.dart';
 import '../security/app_lock_resume_policy.dart';
 import '../security/auth_provider.dart';
+import '../services/notification_schedule_planner.dart';
+import '../services/notification_service.dart';
 import '../services/widget_service.dart';
 import '../sync/sync_service.dart';
 import '../theme/app_theme_style.dart';
 import '../theme/vault_theme.dart';
 import '../utils/web_safe_area.dart';
 import 'pin_lock_dialog.dart';
+import '../../features/accounts/presentation/credit_card_summary_screen.dart';
 import '../../features/auth/sync_status_widget.dart';
 import '../../features/budget/data/special_project_mode_provider.dart';
 import '../../features/home/presentation/vault_home_screen.dart';
+import '../../features/insurance/presentation/insurance_policies_screen.dart';
 import '../../features/money/presentation/money_screen.dart';
 import '../../features/investments/data/market_price_sync_controller.dart';
 import '../../features/investments/presentation/portfolio_screen.dart';
 import '../../features/plan/presentation/plan_screen.dart';
+import '../../features/recurring/presentation/recurring_rules_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/quick_add_screen.dart';
 import '../../l10n/app_localizations.dart';
@@ -57,8 +62,11 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   DateTime? _lastBackPressTime;
   Timer? _dailySyncTimer;
   StreamSubscription<Uri?>? _widgetClickSub;
+  StreamSubscription<String>? _notificationClickSub;
   bool _pendingWidgetQuickAdd = false;
   bool _isOpeningQuickAddFromWidget = false;
+  String? _pendingNotificationPayload;
+  bool _isHandlingNotificationRoute = false;
 
   @override
   void initState() {
@@ -67,6 +75,8 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
 
     if (!kIsWeb && Platform.isAndroid) {
       _widgetClickSub = HomeWidget.widgetClicked.listen(_handleWidgetLaunchUri);
+      _notificationClickSub =
+          NotificationService.onNotificationTap.listen(_handleNotificationTap);
     }
 
     // Check PIN / Biometrics on app launch and process recurring rules
@@ -80,9 +90,15 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
             _pendingWidgetQuickAdd = true;
           }
         } catch (_) {}
+        final launchPayload = NotificationService.consumeInitialPayload();
+        if (launchPayload != null) {
+          _pendingNotificationPayload = launchPayload;
+        }
       }
       if (_pendingWidgetQuickAdd && mounted) {
         await _maybeOpenQuickAddFromWidget();
+      } else if (_pendingNotificationPayload != null && mounted) {
+        await _maybeRouteNotificationPayload();
       }
 
       try {
@@ -105,6 +121,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       }
 
       await _syncHomeWidget();
+      await _syncNotifications();
 
       // Run once-per-day background market price auto-sync after startup cloud pull settles
       _runDailyAutoMarketPriceSync();
@@ -119,7 +136,84 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
         oldWidget.currentThemeStyle != widget.currentThemeStyle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _syncHomeWidget();
+        if (oldWidget.currentLocale != widget.currentLocale) {
+          _syncNotifications();
+        }
       });
+    }
+  }
+
+  Future<void> _syncNotifications() async {
+    if (!mounted || kIsWeb || !Platform.isAndroid) return;
+    try {
+      await NotificationService.resyncFromDatabase(
+        ref.read(databaseProvider),
+        isThai: widget.currentLocale.languageCode == 'th',
+      );
+    } catch (_) {}
+  }
+
+  void _handleNotificationTap(String payload) {
+    _pendingNotificationPayload = payload;
+    if (mounted) {
+      _maybeRouteNotificationPayload();
+    }
+  }
+
+  Future<void> _maybeRouteNotificationPayload() async {
+    final payload = _pendingNotificationPayload;
+    if (!mounted ||
+        payload == null ||
+        _isHandlingNotificationRoute ||
+        _lockPolicy.isPromptingUnlock) {
+      return;
+    }
+    _pendingNotificationPayload = null;
+    _isHandlingNotificationRoute = true;
+    try {
+      final auth = ref.read(authServiceProvider);
+      final isPinLockOn = await auth.isPinLockEnabled();
+      if (isPinLockOn && !auth.isSessionUnlocked) {
+        if (!mounted) return;
+        await _promptAppUnlock(canCancel: false);
+        if (!auth.isSessionUnlocked) return;
+      }
+      if (!mounted) return;
+
+      Widget? target;
+      switch (payload) {
+        case ScheduledNotificationItem.payloadCreditCards:
+          final accounts = await ref.read(accountsDaoProvider).getActiveAccounts();
+          final firstCc =
+              accounts.where((a) => a.accountType == 'credit_card').firstOrNull;
+          if (firstCc != null) {
+            target = CreditCardSummaryScreen(account: firstCc);
+          } else {
+            await _onTabSelected(1, moneyTabIndex: 1, recordHistory: false);
+          }
+          break;
+        case ScheduledNotificationItem.payloadRecurring:
+          target = const RecurringRulesScreen();
+          break;
+        case ScheduledNotificationItem.payloadInsurance:
+          target = const InsurancePoliciesScreen();
+          break;
+        default:
+          target = const QuickAddScreen(initialType: 'expense');
+          break;
+      }
+
+      if (target != null && mounted) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => target!),
+        );
+      }
+      if (mounted) {
+        await _syncHomeWidget();
+        await _syncNotifications();
+      }
+    } finally {
+      _isHandlingNotificationRoute = false;
     }
   }
 
@@ -198,6 +292,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
   void dispose() {
     _dailySyncTimer?.cancel();
     _widgetClickSub?.cancel();
+    _notificationClickSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -208,11 +303,15 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
       _lockPolicy.onPaused();
     } else if (state == AppLifecycleState.resumed) {
       _checkResumeLock().then((_) {
-        if (mounted && _pendingWidgetQuickAdd) {
+        if (!mounted) return;
+        if (_pendingWidgetQuickAdd) {
           _maybeOpenQuickAddFromWidget();
+        } else if (_pendingNotificationPayload != null) {
+          _maybeRouteNotificationPayload();
         }
       });
       _syncHomeWidget();
+      _syncNotifications();
       try {
         ref.read(syncServiceProvider.notifier).syncOnAppResumed();
       } catch (_) {}

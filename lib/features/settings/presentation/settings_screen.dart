@@ -19,6 +19,7 @@ import '../../reports/presentation/reports_screen.dart';
 import '../../backup/presentation/backup_restore_screen.dart';
 import 'trash_bin_screen.dart';
 import 'widget_settings_screen.dart';
+import 'notification_settings_screen.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -199,6 +200,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             themeStyle: widget.currentThemeStyle,
                             themeMode: widget.currentThemeMode,
                           ),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildDivider(),
+                  _buildTile(
+                    tileKey: const Key('settings_notifications_tile'),
+                    icon: Icons.notifications_active_rounded,
+                    iconColor: warningColor,
+                    title: l10n?.notificationSettingsTitle ?? 'การแจ้งเตือน',
+                    subtitle: l10n?.notificationSettingsSubtitle ??
+                        'เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const NotificationSettingsScreen(),
                         ),
                       );
                     },
@@ -694,6 +711,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildTile({
+    Key? tileKey,
     required IconData icon,
     required Color iconColor,
     required String title,
@@ -702,6 +720,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     VoidCallback? onTap,
   }) {
     return InkWell(
+      key: tileKey,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),

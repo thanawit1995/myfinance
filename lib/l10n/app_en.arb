@@ -820,5 +820,41 @@
   "netWorthTrendBreakdownDebt": "Total Debt",
   "netWorthTrendMonthlyTable": "Monthly Breakdown",
   "netWorthTrendLandscapeTooltip": "Toggle Fullscreen Landscape",
-  "netWorthTrendEmpty": "Not enough data to render trend"
+  "netWorthTrendEmpty": "Not enough data to render trend",
+  "notificationSettingsTitle": "Notifications",
+  "notificationSettingsSubtitle": "Credit card due dates, bills, insurance & daily log",
+  "notificationMasterToggle": "Enable Notifications",
+  "notificationMasterToggleDesc": "Send real alerts on Android even when the app is closed",
+  "notificationAndroidOnlyNote": "Push notifications run on Android devices; you can configure preferences and preview the schedule here.",
+  "notificationCreditCardTitle": "Credit Card Due Dates",
+  "notificationRecurringTitle": "Recurring Bills & Rules",
+  "notificationInsuranceTitle": "Insurance Premium Due Dates",
+  "notificationDailyTitle": "Daily Logging Reminder",
+  "notificationDailyDesc": "Remind to log your daily expenses",
+  "notificationDaysBefore": "{days}d before",
+  "@notificationDaysBefore": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "notificationSameDayOnly": "Due date only",
+  "notificationReminderTime": "Reminder Time",
+  "notificationBillTimeTitle": "Bill & Due Date Alert Time",
+  "notificationSendTestButton": "Send Test Notification",
+  "notificationTestSent": "Test notification sent (check your notification shade)",
+  "notificationTestAndroidOnly": "Test notification is available on Android devices only",
+  "notificationResynced": "Updated notification schedule ({count} alerts)",
+  "@notificationResynced": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationUpcomingHeader": "Upcoming Schedule ({count})",
+  "@notificationUpcomingHeader": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationUpcomingEmpty": "No upcoming alerts scheduled",
+  "notificationDailyRepeatLabel": "Repeats daily"
 }

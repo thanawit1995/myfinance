@@ -3379,6 +3379,132 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ'**
   String get netWorthTrendEmpty;
+
+  /// No description provided for @notificationSettingsTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'การแจ้งเตือน'**
+  String get notificationSettingsTitle;
+
+  /// No description provided for @notificationSettingsSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย'**
+  String get notificationSettingsSubtitle;
+
+  /// No description provided for @notificationMasterToggle.
+  ///
+  /// In th, this message translates to:
+  /// **'เปิดใช้งานการแจ้งเตือน'**
+  String get notificationMasterToggle;
+
+  /// No description provided for @notificationMasterToggleDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งแจ้งเตือนจริงบนมือถือ Android แม้ไม่ได้เปิดแอป'**
+  String get notificationMasterToggleDesc;
+
+  /// No description provided for @notificationAndroidOnlyNote.
+  ///
+  /// In th, this message translates to:
+  /// **'การแจ้งเตือนแบบเด้งบนหน้าจอทำงานบนแอป Android (OPPO Find X9) แต่คุณสามารถตั้งค่าและดูตารางแจ้งเตือนล่วงหน้าได้ที่นี่'**
+  String get notificationAndroidOnlyNote;
+
+  /// No description provided for @notificationCreditCardTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'วันครบกำหนดจ่ายบัตรเครดิต'**
+  String get notificationCreditCardTitle;
+
+  /// No description provided for @notificationRecurringTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการประจำและบิล'**
+  String get notificationRecurringTitle;
+
+  /// No description provided for @notificationInsuranceTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'วันครบกำหนดชำระเบี้ยประกัน'**
+  String get notificationInsuranceTitle;
+
+  /// No description provided for @notificationDailyTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เตือนจดรายจ่ายประจำวัน'**
+  String get notificationDailyTitle;
+
+  /// No description provided for @notificationDailyDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'เตือนให้สรุปจดรายรับ-รายจ่ายประจำวัน'**
+  String get notificationDailyDesc;
+
+  /// No description provided for @notificationDaysBefore.
+  ///
+  /// In th, this message translates to:
+  /// **'เตือนล่วงหน้า {days} วัน'**
+  String notificationDaysBefore(int days);
+
+  /// No description provided for @notificationSameDayOnly.
+  ///
+  /// In th, this message translates to:
+  /// **'วันครบกำหนดเท่านั้น'**
+  String get notificationSameDayOnly;
+
+  /// No description provided for @notificationReminderTime.
+  ///
+  /// In th, this message translates to:
+  /// **'เวลาแจ้งเตือน'**
+  String get notificationReminderTime;
+
+  /// No description provided for @notificationBillTimeTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เวลาเตือนบิลและกำหนดชำระ'**
+  String get notificationBillTimeTitle;
+
+  /// No description provided for @notificationSendTestButton.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งแจ้งเตือนทดสอบ'**
+  String get notificationSendTestButton;
+
+  /// No description provided for @notificationTestSent.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งแจ้งเตือนทดสอบแล้ว (ตรวจสอบแถบแจ้งเตือนด้านบน)'**
+  String get notificationTestSent;
+
+  /// No description provided for @notificationTestAndroidOnly.
+  ///
+  /// In th, this message translates to:
+  /// **'ปุ่มทดสอบแจ้งเตือนใช้ได้บนแอป Android เท่านั้น'**
+  String get notificationTestAndroidOnly;
+
+  /// No description provided for @notificationResynced.
+  ///
+  /// In th, this message translates to:
+  /// **'อัปเดตตารางแจ้งเตือนเรียบร้อยแล้ว ({count} รายการ)'**
+  String notificationResynced(int count);
+
+  /// No description provided for @notificationUpcomingHeader.
+  ///
+  /// In th, this message translates to:
+  /// **'ตารางแจ้งเตือนล่วงหน้า ({count})'**
+  String notificationUpcomingHeader(int count);
+
+  /// No description provided for @notificationUpcomingEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีรายการแจ้งเตือนล่วงหน้าในช่วงนี้'**
+  String get notificationUpcomingEmpty;
+
+  /// No description provided for @notificationDailyRepeatLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'เตือนซ้ำทุกวัน'**
+  String get notificationDailyRepeatLabel;
 }
 
 class _AppLocalizationsDelegate

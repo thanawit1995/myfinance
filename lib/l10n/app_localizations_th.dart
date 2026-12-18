@@ -1799,4 +1799,79 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get netWorthTrendEmpty => 'ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ';
+
+  @override
+  String get notificationSettingsTitle => 'การแจ้งเตือน';
+
+  @override
+  String get notificationSettingsSubtitle =>
+      'เตือนวันจ่ายบัตรเครดิต บิลประจำ ประกัน และจดรายจ่าย';
+
+  @override
+  String get notificationMasterToggle => 'เปิดใช้งานการแจ้งเตือน';
+
+  @override
+  String get notificationMasterToggleDesc =>
+      'ส่งแจ้งเตือนจริงบนมือถือ Android แม้ไม่ได้เปิดแอป';
+
+  @override
+  String get notificationAndroidOnlyNote =>
+      'การแจ้งเตือนแบบเด้งบนหน้าจอทำงานบนแอป Android (OPPO Find X9) แต่คุณสามารถตั้งค่าและดูตารางแจ้งเตือนล่วงหน้าได้ที่นี่';
+
+  @override
+  String get notificationCreditCardTitle => 'วันครบกำหนดจ่ายบัตรเครดิต';
+
+  @override
+  String get notificationRecurringTitle => 'รายการประจำและบิล';
+
+  @override
+  String get notificationInsuranceTitle => 'วันครบกำหนดชำระเบี้ยประกัน';
+
+  @override
+  String get notificationDailyTitle => 'เตือนจดรายจ่ายประจำวัน';
+
+  @override
+  String get notificationDailyDesc => 'เตือนให้สรุปจดรายรับ-รายจ่ายประจำวัน';
+
+  @override
+  String notificationDaysBefore(int days) {
+    return 'เตือนล่วงหน้า $days วัน';
+  }
+
+  @override
+  String get notificationSameDayOnly => 'วันครบกำหนดเท่านั้น';
+
+  @override
+  String get notificationReminderTime => 'เวลาแจ้งเตือน';
+
+  @override
+  String get notificationBillTimeTitle => 'เวลาเตือนบิลและกำหนดชำระ';
+
+  @override
+  String get notificationSendTestButton => 'ส่งแจ้งเตือนทดสอบ';
+
+  @override
+  String get notificationTestSent =>
+      'ส่งแจ้งเตือนทดสอบแล้ว (ตรวจสอบแถบแจ้งเตือนด้านบน)';
+
+  @override
+  String get notificationTestAndroidOnly =>
+      'ปุ่มทดสอบแจ้งเตือนใช้ได้บนแอป Android เท่านั้น';
+
+  @override
+  String notificationResynced(int count) {
+    return 'อัปเดตตารางแจ้งเตือนเรียบร้อยแล้ว ($count รายการ)';
+  }
+
+  @override
+  String notificationUpcomingHeader(int count) {
+    return 'ตารางแจ้งเตือนล่วงหน้า ($count)';
+  }
+
+  @override
+  String get notificationUpcomingEmpty =>
+      'ยังไม่มีรายการแจ้งเตือนล่วงหน้าในช่วงนี้';
+
+  @override
+  String get notificationDailyRepeatLabel => 'เตือนซ้ำทุกวัน';
 }

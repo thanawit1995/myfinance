@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/database/platform_workaround/sqlite_workaround.dart';
+import 'core/services/notification_service.dart';
 import 'core/sync/supabase_config.dart';
 import 'core/theme/app_theme_style.dart';
 import 'core/theme/lumi_theme.dart';
@@ -47,6 +48,11 @@ void main() async {
 
   // Workaround for older Android versions to load sqlite3 cleanly (no-op on Web)
   await applySqliteWorkaround();
+
+  // Initialize local push notifications on Android (safe no-op on Windows/Web)
+  try {
+    await NotificationService.initialize();
+  } catch (_) {}
 
   // Initialize Supabase (safe to call even when offline — will retry on connect)
   await Supabase.initialize(

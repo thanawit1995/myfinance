@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 3/5: กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง Net Worth Trend)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 4/5: แจ้งเตือนจริงบนมือถือ Android Push Notifications)
+
+- [x] **Phase 4/5 — แจ้งเตือนจริงบนมือถือ Android (Local Push Notifications) (`pubspec.yaml`, `build.gradle.kts`, `AndroidManifest.xml`, `notification_config.dart`, `notification_schedule_planner.dart`, `notification_service.dart`, `notification_settings_screen.dart`, `settings_screen.dart`, `main.dart`, `main_shell.dart`, `app_th.arb`, `app_en.arb`, `notification_schedule_planner_test.dart`, `notification_settings_screen_test.dart`) (18 ธ.ค. 2026)**:
+  - **การตั้งค่า Android & แพ็กเกจแจ้งเตือน (`pubspec.yaml`, `build.gradle.kts`, `AndroidManifest.xml`)**:
+    - เพิ่ม `flutter_local_notifications` (`^18.0.1`) และ `timezone` (`^0.10.0`), เปิดใช้งาน `isCoreLibraryDesugaringEnabled = true` (`desugar_jdk_libs:2.1.4`) และเพิ่มสิทธิ์ `POST_NOTIFICATIONS` / `RECEIVE_BOOT_COMPLETED` / `VIBRATE` พร้อม Receiver ให้แจ้งเตือนทำงานต่อได้หลังรีสตาร์ตมือถือ
+  - **ตัววางแผนและระบบแจ้งเตือนข้ามแพลตฟอร์มอย่างปลอดภัย (`notification_config.dart`, `notification_schedule_planner.dart`, `notification_service.dart`)**:
+    - วางแผนแจ้งเตือนครบ 4 หมวด: วันครบกำหนดจ่ายบัตรเครดิต, รายการประจำ/บิล, วันครบกำหนดชำระเบี้ยประกัน, และเตือนจดรายจ่ายประจำวัน (รองรับการปัดวันที่ 31 ในเดือนสั้น/ก.พ. และตั้งเวลาเตือนล่วงหน้าได้)
+    - ใช้ `AndroidScheduleMode.inexactAllowWhileIdle` (ไม่ติดข้อจำกัด Exact Alarm บน Android 14+/OPPO Find X9) และแยกการทำงานให้ Windows/Web/Test ไม่เกิด Error พร้อม Deep Link แตะแจ้งเตือนเพื่อเปิดตรงไปยังหน้าเป้าหมายหลังผ่าน PIN/สแกนนิ้ว
+  - **หน้าตั้งค่าแจ้งเตือน & พรีวิวตารางล่วงหน้า (`notification_settings_screen.dart`, `settings_screen.dart`)**:
+    - เปิด/ปิดแยกหมวด, เลือกจำนวนวันเตือนล่วงหน้า, เลือกเวลาแจ้งเตือน, ปุ่ม **ส่งแจ้งเตือนทดสอบ**, ปุ่มซิงก์ตารางทันที, และดูตารางแจ้งเตือนล่วงหน้าได้ทันที รองรับครบ 4 โหมดสี
+  - **แผนงานที่เหลือในชุด 5 Phase**: Phase 5 (สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **492/492** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.6MB)
 
 - [x] **Phase 3/5 — กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง (Net Worth Trend) (`net_worth_trend_engine.dart`, `net_worth_trend_screen.dart`, `vault_home_screen.dart`, `financial_overview_card.dart`, `lumi_desktop_layout.dart`, `plan_screen.dart`, `monthly_summary_screen.dart`, `app_th.arb`, `app_en.arb`, `net_worth_trend_engine_test.dart`, `net_worth_trend_screen_test.dart`) (18 ธ.ค. 2026)**:
   - **เครื่องยนต์คำนวณความมั่งคั่งสุทธิย้อนหลัง (`net_worth_trend_engine.dart`)**:

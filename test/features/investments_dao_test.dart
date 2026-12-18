@@ -3,6 +3,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfinance/core/database/app_database.dart';
 import 'package:myfinance/core/database/connection/connection.dart';
+import 'package:myfinance/core/database/daos/investments_dao.dart';
 
 void main() {
   late AppDatabase db;
@@ -1237,6 +1238,387 @@ void main() {
       final holding = summary.holdings.firstWhere((h) => h.asset.id == bdmsId);
       expect(holding.totalQuantity, Decimal.parse('50'));
       expect(holding.totalCostThbSatang, 120000);
+    });
+  });
+
+  group('InvestmentsDao - Fractional Mutual Fund FIFO, Atomic Safety & Sales Recovery', () {
+    test('recalculateFifoForAsset handles K-ATECH & K-SET50 4-decimal units and custom notes without crashing', () async {
+      final now = DateTime(2026, 10, 1);
+      const katechId = 'asset-katech';
+      const kset50Id = 'asset-kset50';
+
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: katechId,
+          symbol: 'K-ATECH',
+          name: 'K-ATECH Equity Fund',
+          assetType: 'mutual_fund',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: kset50Id,
+          symbol: 'K-SET50',
+          name: 'K-SET50 Index Fund',
+          assetType: 'mutual_fund',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      // K-ATECH: buy 1322.2609 units for 10,000.00 THB (1,000,000 satang)
+      final katechQty = Decimal.parse('1322.2609');
+      final katechBuyUnitPrice = (Decimal.fromInt(1000000) / (katechQty * Decimal.fromInt(100)))
+          .toDecimal(scaleOnInfinitePrecision: 8);
+      await db.investmentsDao.recordBuyTrade(
+        assetId: katechId,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 8, 1),
+        quantity: katechQty,
+        priceOriginalSatang: (katechBuyUnitPrice * Decimal.fromInt(100)).round().toBigInt().toInt(),
+        pricePerUnitOriginal: katechBuyUnitPrice,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      // Adjust buy lot exact total cost = 1,000,000 satang (10,000.00 THB)
+      await (db.update(db.investmentLots)..where((l) => l.assetId.equals(katechId))).write(
+        const InvestmentLotsCompanion(
+          totalCostThbSatang: Value(1000000),
+          remainingCostThbSatang: Value(1000000),
+        ),
+      );
+
+      // Sell K-ATECH: 1322.2609 units @ 10.999 THB -> proceeds 14,543.55 THB (1,454,355 satang), gain +4,543.55 THB (454,355 satang)
+      await db.investmentsDao.recordSellTrade(
+        assetId: katechId,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 10, 20, 0, 0),
+        quantity: katechQty,
+        priceOriginalSatang: 1100,
+        pricePerUnitOriginal: Decimal.parse('10.999'),
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+        note: 'สับเปลี่ยนกองทุน K-ATECH', // custom note without quantity!
+      );
+
+      // K-SET50: buy 488.7694 units for 15,709.67 THB (1,570,967 satang)
+      final kset50Qty = Decimal.parse('488.7694');
+      final kset50BuyUnitPrice = (Decimal.fromInt(1570967) / (kset50Qty * Decimal.fromInt(100)))
+          .toDecimal(scaleOnInfinitePrecision: 8);
+      await db.investmentsDao.recordBuyTrade(
+        assetId: kset50Id,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 8, 5),
+        quantity: kset50Qty,
+        priceOriginalSatang: (kset50BuyUnitPrice * Decimal.fromInt(100)).round().toBigInt().toInt(),
+        pricePerUnitOriginal: kset50BuyUnitPrice,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await (db.update(db.investmentLots)..where((l) => l.assetId.equals(kset50Id))).write(
+        const InvestmentLotsCompanion(
+          totalCostThbSatang: Value(1570967),
+          remainingCostThbSatang: Value(1570967),
+        ),
+      );
+
+      // Sell K-SET50: 488.7694 units @ 41.18269269 THB -> proceeds 20,128.84 THB (2,012,884 satang), gain +4,419.17 THB (441,917 satang)
+      final kset50SellUnitPrice = InvestmentsDao.resolveUnitSellPriceOriginal(
+        amountOriginalSatang: 2012884,
+        sellQuantity: kset50Qty,
+      );
+      await db.investmentsDao.recordSellTrade(
+        assetId: kset50Id,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 10, 16, 10, 30),
+        quantity: kset50Qty,
+        priceOriginalSatang: 4118,
+        pricePerUnitOriginal: kset50SellUnitPrice,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+
+      // Trigger recalculateFifoForAsset on both assets (previously crashed on repeating decimals!)
+      await db.investmentsDao.recalculateFifoForAsset(katechId);
+      await db.investmentsDao.recalculateFifoForAsset(kset50Id);
+
+      final trades = await db.investmentsDao.getInvestmentTrades();
+      final katechSell = trades.firstWhere((t) => t.asset?.id == katechId && t.tradeType == 'sell');
+      expect(katechSell.quantity, katechQty);
+      expect(katechSell.totalThbSatang, 1454355);
+      expect(katechSell.realizedGainLossThbSatang, 454355);
+
+      final kset50Sell = trades.firstWhere((t) => t.asset?.id == kset50Id && t.tradeType == 'sell');
+      expect(kset50Sell.quantity, kset50Qty);
+      expect(kset50Sell.totalThbSatang, 2012884);
+      expect(kset50Sell.realizedGainLossThbSatang, 441917);
+
+      final katechLots = await db.investmentsDao.getAllLotsForAsset(katechId);
+      expect(katechLots.single.status, 'closed');
+      expect(Decimal.parse(katechLots.single.remainingQuantity), Decimal.zero);
+      final kset50Lots = await db.investmentsDao.getAllLotsForAsset(kset50Id);
+      expect(kset50Lots.single.status, 'closed');
+      expect(Decimal.parse(kset50Lots.single.remainingQuantity), Decimal.zero);
+    });
+
+    test('recalculateFifoForAsset is atomic and does NOT wipe existing sales when buy lots are insufficient', () async {
+      final now = DateTime(2026, 10, 1);
+      const assetId = 'asset-atomic-safe';
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: assetId,
+          symbol: 'ATOM',
+          name: 'Atomic Safety Fund',
+          assetType: 'mutual_fund',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final lotId = await db.investmentsDao.recordBuyTrade(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        tradeDate: now,
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1000,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await db.investmentsDao.recordSellTrade(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 10, 10),
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1500,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+
+      // Simulate missing/soft-deleted buy lot while sale still exists
+      await (db.update(db.investmentLots)..where((l) => l.id.equals(lotId))).write(
+        InvestmentLotsCompanion(deletedAt: Value(now)),
+      );
+
+      // Must NOT throw and must NOT wipe existing investment_sales row
+      await db.investmentsDao.recalculateFifoForAsset(assetId);
+
+      final activeSales = await (db.select(db.investmentSales)..where((s) => s.deletedAt.isNull())).get();
+      expect(activeSales, hasLength(1));
+      expect(activeSales.single.realizedGainLossThbSatang, 50000);
+    });
+
+    test('repairOrphanedSellSalesFromTransactions restores soft-deleted and missing sales and closes lots', () async {
+      final now = DateTime(2026, 10, 1);
+      const assetA = 'asset-repair-soft';
+      const assetB = 'asset-repair-missing';
+
+      for (final entry in [
+        (id: assetA, sym: 'K-SOFT'),
+        (id: assetB, sym: 'K-MISS'),
+      ]) {
+        await db.investmentsDao.createAsset(
+          AssetsCompanion.insert(
+            id: entry.id,
+            symbol: entry.sym,
+            name: entry.sym,
+            assetType: 'mutual_fund',
+            currencyCode: 'THB',
+            defaultAccountId: defaultAccountId,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+
+      // Asset A: soft-deleted investment_sales row + lot accidentally reset to open
+      final lotA = await db.investmentsDao.recordBuyTrade(
+        assetId: assetA,
+        accountId: defaultAccountId,
+        tradeDate: now,
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1000,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await db.investmentsDao.recordSellTrade(
+        assetId: assetA,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 10, 15),
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1250,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await (db.update(db.investmentSales)..where((s) => s.lotId.equals(lotA))).write(
+        InvestmentSalesCompanion(deletedAt: Value(now)),
+      );
+      await (db.update(db.investmentLots)..where((l) => l.id.equals(lotA))).write(
+        const InvestmentLotsCompanion(
+          remainingQuantity: Value('100'),
+          remainingCostThbSatang: Value(100000),
+          status: Value('open'),
+        ),
+      );
+
+      // Asset B: hard-deleted investment_sales row (like Android state before fix)
+      final lotB = await db.investmentsDao.recordBuyTrade(
+        assetId: assetB,
+        accountId: defaultAccountId,
+        tradeDate: now,
+        quantity: Decimal.parse('488.7694'),
+        priceOriginalSatang: 3214,
+        pricePerUnitOriginal: Decimal.parse('32.14127235'),
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await db.investmentsDao.recordSellTrade(
+        assetId: assetB,
+        accountId: defaultAccountId,
+        tradeDate: DateTime(2026, 10, 16),
+        quantity: Decimal.parse('488.7694'),
+        priceOriginalSatang: 4118,
+        pricePerUnitOriginal: Decimal.parse('41.18269269'),
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await (db.delete(db.investmentSales)..where((s) => s.lotId.equals(lotB))).go();
+      await (db.update(db.investmentLots)..where((l) => l.id.equals(lotB))).write(
+        const InvestmentLotsCompanion(
+          remainingQuantity: Value('488.7694'),
+          status: Value('open'),
+        ),
+      );
+
+      // Before repair: getInvestmentTrades returns null P&L instead of misleading +฿0.00
+      final beforeTrades = await db.investmentsDao.getInvestmentTrades();
+      final beforeSellB = beforeTrades.firstWhere((t) => t.asset?.id == assetB && t.tradeType == 'sell');
+      expect(beforeSellB.quantity, Decimal.zero);
+      expect(beforeSellB.realizedGainLossThbSatang, isNull);
+      expect(beforeSellB.costThbSatang, isNull);
+
+      final repaired = await db.investmentsDao.repairOrphanedSellSalesFromTransactions();
+      expect(repaired, 2);
+
+      final afterTrades = await db.investmentsDao.getInvestmentTrades();
+      final afterSellA = afterTrades.firstWhere((t) => t.asset?.id == assetA && t.tradeType == 'sell');
+      expect(afterSellA.quantity, Decimal.parse('100'));
+      expect(afterSellA.realizedGainLossThbSatang, 25000);
+
+      final afterSellB = afterTrades.firstWhere((t) => t.asset?.id == assetB && t.tradeType == 'sell');
+      expect(afterSellB.quantity, Decimal.parse('488.7694'));
+      expect(afterSellB.totalThbSatang, 2012884);
+      expect(afterSellB.realizedGainLossThbSatang, isNotNull);
+
+      final updatedLotA = (await db.investmentsDao.getAllLotsForAsset(assetA)).single;
+      expect(updatedLotA.status, 'closed');
+      expect(Decimal.parse(updatedLotA.remainingQuantity), Decimal.zero);
+
+      final updatedLotB = (await db.investmentsDao.getAllLotsForAsset(assetB)).single;
+      expect(updatedLotB.status, 'closed');
+      expect(Decimal.parse(updatedLotB.remainingQuantity), Decimal.zero);
+    });
+
+    test('deduplicateInvestmentSales keeps original earliest record and reconcileLotsWithActiveSales closes open lot', () async {
+      final oct = DateTime(2026, 10, 20, 9, 0);
+      final dec = DateTime(2026, 12, 18, 9, 0);
+      const assetId = 'asset-dedup-sales';
+
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: assetId,
+          symbol: 'KDUP',
+          name: 'Dedup Sales Fund',
+          assetType: 'mutual_fund',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: oct,
+          updatedAt: oct,
+        ),
+      );
+
+      final lotId = await db.investmentsDao.recordBuyTrade(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        tradeDate: oct,
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1000,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+      await db.investmentsDao.recordSellTrade(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        tradeDate: oct,
+        quantity: Decimal.parse('100'),
+        priceOriginalSatang: 1500,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        feeThbSatang: 0,
+      );
+
+      final originalSale = (await (db.select(db.investmentSales)..where((s) => s.lotId.equals(lotId))).get()).single;
+      // Set original sale to Oct createdAt and insert a later duplicate (Dec)
+      await (db.update(db.investmentSales)..where((s) => s.id.equals(originalSale.id))).write(
+        InvestmentSalesCompanion(createdAt: Value(oct), updatedAt: Value(oct)),
+      );
+      await db.into(db.investmentSales).insert(
+            InvestmentSalesCompanion.insert(
+              id: 'sale-dup-later',
+              sellTransactionId: originalSale.sellTransactionId,
+              lotId: lotId,
+              sellDate: oct,
+              quantitySold: '100',
+              sellPriceThbSatang: 150000,
+              costThbSatang: 100000,
+              realizedGainLossThbSatang: 50000,
+              feeThbSatang: 0,
+              createdAt: dec,
+              updatedAt: dec,
+            ),
+          );
+
+      // Also simulate lot erroneously marked 'open' with newer updatedAt
+      await (db.update(db.investmentLots)..where((l) => l.id.equals(lotId))).write(
+        InvestmentLotsCompanion(
+          remainingQuantity: const Value('100'),
+          remainingCostThbSatang: const Value(100000),
+          status: const Value('open'),
+          updatedAt: Value(dec),
+        ),
+      );
+
+      final removedIds = await db.investmentsDao.deduplicateInvestmentSales();
+      expect(removedIds, ['sale-dup-later']);
+
+      final remainingSales = await (db.select(db.investmentSales)..where((s) => s.deletedAt.isNull())).get();
+      expect(remainingSales.map((s) => s.id).toList(), [originalSale.id]);
+
+      final reconciledCount = await db.investmentsDao.reconcileLotsWithActiveSales();
+      expect(reconciledCount, 1);
+
+      final fixedLot = (await db.investmentsDao.getAllLotsForAsset(assetId)).single;
+      expect(fixedLot.status, 'closed');
+      expect(Decimal.parse(fixedLot.remainingQuantity), Decimal.zero);
+      expect(fixedLot.remainingCostThbSatang, 0);
     });
   });
 }

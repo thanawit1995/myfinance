@@ -519,5 +519,109 @@ void main() {
         isFalse,
       );
     });
+
+    test('shouldForceFullPullInvestmentRecords triggers when either buy or sell transactions lack child rows', () {
+      expect(
+        SyncService.shouldForceFullPullInvestmentRecords(
+          hasOrphanedBuyTxs: false,
+          hasOrphanedSellTxs: false,
+        ),
+        isFalse,
+      );
+      expect(
+        SyncService.shouldForceFullPullInvestmentRecords(
+          hasOrphanedBuyTxs: true,
+          hasOrphanedSellTxs: false,
+        ),
+        isTrue,
+      );
+      expect(
+        SyncService.shouldForceFullPullInvestmentRecords(
+          hasOrphanedBuyTxs: false,
+          hasOrphanedSellTxs: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('shouldPreserveLocalActiveSaleOverCloudSoftDelete blocks cloud delete when parent sell tx is active without replacement', () {
+      expect(
+        SyncService.shouldPreserveLocalActiveSaleOverCloudSoftDelete(
+          localSaleActive: true,
+          cloudSaleDeleted: true,
+          parentSellTxActive: true,
+          cloudHasAnotherActiveSaleForTx: false,
+        ),
+        isTrue,
+      );
+      expect(
+        SyncService.shouldPreserveLocalActiveSaleOverCloudSoftDelete(
+          localSaleActive: true,
+          cloudSaleDeleted: true,
+          parentSellTxActive: true,
+          cloudHasAnotherActiveSaleForTx: true,
+        ),
+        isFalse,
+      );
+      expect(
+        SyncService.shouldPreserveLocalActiveSaleOverCloudSoftDelete(
+          localSaleActive: true,
+          cloudSaleDeleted: true,
+          parentSellTxActive: false,
+          cloudHasAnotherActiveSaleForTx: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('selectMissingCloudSalesToPush picks missing or soft-deleted October sales on iPad without duplicating active cloud sales', () {
+      final oct = DateTime(2026, 10, 20, 0, 0);
+      InvestmentSale makeSale(String id, String txId, String lotId) => InvestmentSale(
+            id: id,
+            sellTransactionId: txId,
+            lotId: lotId,
+            sellDate: oct,
+            quantitySold: '1322.2609',
+            sellPriceThbSatang: 1454355,
+            costThbSatang: 1000000,
+            realizedGainLossThbSatang: 454355,
+            priceGainLossThbSatang: 454355,
+            fxGainLossThbSatang: 0,
+            sellFxRate: '1.000000',
+            buyFxRate: '1.000000',
+            feeThbSatang: 0,
+            createdAt: oct,
+            updatedAt: oct,
+            deletedAt: null,
+          );
+
+      final saleMissingOnCloud = makeSale('sale-katech', 'tx-katech', 'lot-katech');
+      final saleDeletedOnCloud = makeSale('sale-kset50', 'tx-kset50', 'lot-kset50');
+      final saleAlreadyActiveOnCloud = makeSale('sale-scbfp', 'tx-scbfp', 'lot-scbfp');
+      final saleReplacedOnCloud = makeSale('sale-replaced', 'tx-replaced', 'lot-replaced');
+
+      final result = SyncService.selectMissingCloudSalesToPush(
+        activeLocalSales: [
+          saleMissingOnCloud,
+          saleDeletedOnCloud,
+          saleAlreadyActiveOnCloud,
+          saleReplacedOnCloud,
+        ],
+        activeSellTxIds: {'tx-katech', 'tx-kset50', 'tx-scbfp', 'tx-replaced'},
+        cloudSaleIsDeletedById: {
+          'sale-kset50': true,
+          'sale-scbfp': false,
+          'sale-replaced': true,
+        },
+        cloudActiveSellTxIds: {'tx-scbfp', 'tx-replaced'},
+        alreadyQueuedIds: const {},
+      );
+
+      expect(
+        result.toPush.map((s) => s.id).toList(),
+        ['sale-katech', 'sale-kset50'],
+      );
+      expect(result.bumpUpdatedIds, {'sale-kset50'});
+    });
   });
 }

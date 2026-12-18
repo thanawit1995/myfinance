@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 4/5: แจ้งเตือนจริงบนมือถือ Android Push Notifications)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (แก้ไขบั๊ก FIFO กองทุนทศนิยม & ระบบซิงก์กู้คืน `investment_sales` K-ATECH / K-SET50)
+
+- [x] **FIFO Fractional Mutual Fund Precision & `investment_sales` Sync Recovery (`investments_dao.dart`, `sync_service.dart`, `time_machine_service.dart`, `transactions_dao.dart`, `investments_dao_test.dart`, `full_auto_sync_test.dart`) (18 ธ.ค. 2026)**:
+  - **แก้บั๊กคำนวณ FIFO ใหม่ (`investments_dao.dart`)**:
+    - หุ้ม `recordSellTrade` ใน database transaction + บันทึก `assetId` และ `pricePerUnitOriginal` ใน `audit_logs`
+    - เขียน `recalculateFifoForAsset` ใหม่ให้คำนวณในหน่วยความจำจนเสร็จก่อนบันทึกลง DB แบบ Atomic (ถ้า Lot ไม่พอหรืออ่านจำนวนไม่ได้จะไม่ลบข้อมูลการขายเดิมทิ้ง), รองรับหน่วยกองทุนรวมทศนิยม 4 ตำแหน่ง (เช่น K-ATECH `1322.2609`, K-SET50 `488.7694`) ด้วย `scaleOnInfinitePrecision: 8`, ส่ง `pricePerUnitOriginal` เข้า `FifoEngine.processSell`, และใช้ Soft Delete แทนการลบถาวรเพื่อกันซ้ำข้ามอุปกรณ์
+    - เพิ่ม `repairOrphanedSellSalesFromTransactions()`, `deduplicateInvestmentLots()`, `deduplicateInvestmentSales()` (คงรายการต้นฉบับที่สร้างก่อนเป็นหลัก), และ `reconcileLotsWithActiveSales()` พร้อมปรับ `getInvestmentTrades` ให้ไม่โชว์ป้าย `กำไร +฿0.00` เมื่อยังไม่มีแถว `investment_sales`
+  - **อัปเกรดระบบซิงก์คลาวด์และ Time Machine (`sync_service.dart`, `time_machine_service.dart`, `transactions_dao.dart`)**:
+    - ให้เครื่องที่ข้อมูลครบ (เช่น iPad) ส่ง `investment_lots` / `investment_sales` ที่ขาดหายหรือถูกลบบนคลาวด์ขึ้นไปเติมอัตโนมัติ และให้เครื่องที่ข้อมูลหาย (เช่น Android) บังคับดึง `investment_lots` และ `investment_sales` ทั้งหมดจากคลาวด์เมื่อมีรายการซื้อ/ขายที่ขาดข้อมูลลูก พร้อมป้องกันไม่ให้ Soft Delete จากคลาวด์ทับข้อมูลขายที่ยังใช้งานอยู่
+    - เพิ่มการซ่อม/ตัดซ้ำ/ปรับสถานะ Lot อัตโนมัติหลัง `quickStartupSync`, `_executeFullSync`, `_performForcePullCloudToLocal`, และ `TimeMachineService.restoreCheckpoint` รวมทั้งปกป้องธุรกรรมขายใน `TransactionsDao.deduplicateTransactions`
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **499/499** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.6MB)
 
 - [x] **Phase 4/5 — แจ้งเตือนจริงบนมือถือ Android (Local Push Notifications) (`pubspec.yaml`, `build.gradle.kts`, `AndroidManifest.xml`, `notification_config.dart`, `notification_schedule_planner.dart`, `notification_service.dart`, `notification_settings_screen.dart`, `settings_screen.dart`, `main.dart`, `main_shell.dart`, `app_th.arb`, `app_en.arb`, `notification_schedule_planner_test.dart`, `notification_settings_screen_test.dart`) (18 ธ.ค. 2026)**:
   - **การตั้งค่า Android & แพ็กเกจแจ้งเตือน (`pubspec.yaml`, `build.gradle.kts`, `AndroidManifest.xml`)**:

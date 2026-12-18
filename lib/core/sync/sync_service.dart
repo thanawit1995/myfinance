@@ -186,6 +186,60 @@ class SyncService extends StateNotifier<SyncState> {
   }) =>
       didAutoForcePull || (pulledRows + repairedRows + dedupedRows + postedRecurring) > 0;
 
+  /// Determines whether investment sync must bypass the delta timestamp and pull
+  /// all cloud lots/sales because local buy or sell transactions are missing child rows.
+  @visibleForTesting
+  static bool shouldForceFullPullInvestmentRecords({
+    required bool hasOrphanedBuyTxs,
+    required bool hasOrphanedSellTxs,
+  }) =>
+      hasOrphanedBuyTxs || hasOrphanedSellTxs;
+
+  /// Guards an active local [InvestmentSale] from being overwritten by a cloud
+  /// soft-delete when the parent sell transaction is still active and no replacement
+  /// active sale exists on the cloud for that transaction.
+  @visibleForTesting
+  static bool shouldPreserveLocalActiveSaleOverCloudSoftDelete({
+    required bool localSaleActive,
+    required bool cloudSaleDeleted,
+    required bool parentSellTxActive,
+    required bool cloudHasAnotherActiveSaleForTx,
+  }) =>
+      localSaleActive &&
+      cloudSaleDeleted &&
+      parentSellTxActive &&
+      !cloudHasAnotherActiveSaleForTx;
+
+  /// Identifies active local [InvestmentSale] rows whose active parent sell transaction
+  /// currently has no active sale rows on the cloud, so a healthy device (e.g. iPad)
+  /// automatically heals missing or deleted October sales on Supabase during delta sync.
+  @visibleForTesting
+  static ({List<InvestmentSale> toPush, Set<String> bumpUpdatedIds}) selectMissingCloudSalesToPush({
+    required List<InvestmentSale> activeLocalSales,
+    required Set<String> activeSellTxIds,
+    required Map<String, bool> cloudSaleIsDeletedById,
+    required Set<String> cloudActiveSellTxIds,
+    required Set<String> alreadyQueuedIds,
+  }) {
+    final toPush = <InvestmentSale>[];
+    final bumpUpdatedIds = <String>{};
+
+    for (final s in activeLocalSales) {
+      if (alreadyQueuedIds.contains(s.id)) continue;
+      if (!activeSellTxIds.contains(s.sellTransactionId)) continue;
+      if (cloudActiveSellTxIds.contains(s.sellTransactionId)) continue;
+
+      if (!cloudSaleIsDeletedById.containsKey(s.id)) {
+        toPush.add(s);
+      } else if (cloudSaleIsDeletedById[s.id] == true) {
+        toPush.add(s);
+        bumpUpdatedIds.add(s.id);
+      }
+    }
+
+    return (toPush: toPush, bumpUpdatedIds: bumpUpdatedIds);
+  }
+
   static const String multiUserConflictColumns = 'user_id,id';
 
   /// Checks whether a Supabase error indicates a legacy single-column PK `(id)`
@@ -613,12 +667,11 @@ class SyncService extends StateNotifier<SyncState> {
         postedRecurring = await _db.recurringTransactionsDao.processDueRules();
       } catch (_) {}
 
-      // Self-heal any buy transactions whose investment lot is missing or soft-deleted
-      try {
-        repairedRows += await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
-      } catch (e) {
-        debugPrint('[Sync] repairOrphanedBuyLots note: $e');
-      }
+      // Self-heal any orphaned buy lots / sell sales, deduplicate, and reconcile lot states
+      repairedRows += await _healAndReconcileInvestmentsAfterSync(
+        userId,
+        pushFixesToCloud: true,
+      );
 
       // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
       unawaited(TimeMachineService.maybeAutoCheckpoint(
@@ -1092,12 +1145,11 @@ class SyncService extends StateNotifier<SyncState> {
       _isWritingFromSync = false;
     }
 
-    // Reconstruct/restore any buy lots whose investment_buy: transaction exists
-    try {
-      await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
-    } catch (e) {
-      debugPrint('[Sync] Force Pull repairOrphanedBuyLots note: $e');
-    }
+    // Reconstruct/restore any buy lots / sell sales and reconcile lot states locally
+    await _healAndReconcileInvestmentsAfterSync(
+      userId,
+      pushFixesToCloud: false,
+    );
 
     final now = DateTime.now();
     _lastPushAt = now;
@@ -1152,15 +1204,13 @@ class SyncService extends StateNotifier<SyncState> {
       }
 
       // Check whether any active investment_buy: transaction is missing an active investment_lots row
-      final activeBuyTxs = await (_db.select(_db.transactions)
-            ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
-          .get();
-      if (activeBuyTxs.isNotEmpty) {
-        final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
-        final lotTxIds = activeLots.map((l) => l.buyTransactionId).toSet();
-        if (activeBuyTxs.any((tx) => !lotTxIds.contains(tx.id))) {
-          return true;
-        }
+      if (await _hasOrphanedBuyTransactions()) {
+        return true;
+      }
+
+      // Check whether any active investment_sell: transaction is missing active investment_sales rows
+      if (await _hasOrphanedSellTransactions()) {
+        return true;
       }
     } catch (_) {}
     return false;
@@ -1609,12 +1659,11 @@ class SyncService extends StateNotifier<SyncState> {
       }
     }
 
-    // 13. Self-heal any orphaned buy transactions missing investment lots
-    try {
-      await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
-    } catch (e) {
-      debugPrint('[Sync] Full sync repairOrphanedBuyLots note: $e');
-    }
+    // 13. Self-heal any orphaned buy lots / sell sales, deduplicate, and reconcile lot states
+    await _healAndReconcileInvestmentsAfterSync(
+      userId,
+      pushFixesToCloud: !pullOnly,
+    );
 
     // 14. Auto Time Machine checkpoint in background
     unawaited(TimeMachineService.maybeAutoCheckpoint(
@@ -3270,6 +3319,87 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 11. Investment Lots (FIFO) ─────────────────────────────────────────────
 
+  Future<bool> _hasOrphanedBuyTransactions() async {
+    try {
+      final activeBuyTxs = await (_db.select(_db.transactions)
+            ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
+          .get();
+      if (activeBuyTxs.isEmpty) return false;
+      final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
+      final lotTxIds = activeLots.map((l) => l.buyTransactionId).toSet();
+      return activeBuyTxs.any((tx) => !lotTxIds.contains(tx.id));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _hasOrphanedSellTransactions() async {
+    try {
+      final activeSellTxs = await (_db.select(_db.transactions)
+            ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_sell:%')))
+          .get();
+      if (activeSellTxs.isEmpty) return false;
+      final activeSales = await (_db.select(_db.investmentSales)..where((s) => s.deletedAt.isNull())).get();
+      final saleTxIds = activeSales.map((s) => s.sellTransactionId).toSet();
+      return activeSellTxs.any((tx) => !saleTxIds.contains(tx.id));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<int> _healAndReconcileInvestmentsAfterSync(
+    String userId, {
+    required bool pushFixesToCloud,
+  }) async {
+    final repairStart = DateTime.now().subtract(const Duration(seconds: 2));
+    int repairedBuyLots = 0;
+    int dedupedLots = 0;
+    int dedupedSales = 0;
+    int repairedSells = 0;
+    int reconciledLots = 0;
+
+    try {
+      repairedBuyLots = await _db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+    } catch (e) {
+      debugPrint('[Sync] repairOrphanedBuyLots note: $e');
+    }
+
+    try {
+      dedupedLots = (await _db.investmentsDao.deduplicateInvestmentLots()).length;
+    } catch (e) {
+      debugPrint('[Sync] deduplicateInvestmentLots note: $e');
+    }
+
+    try {
+      dedupedSales = (await _db.investmentsDao.deduplicateInvestmentSales()).length;
+    } catch (e) {
+      debugPrint('[Sync] deduplicateInvestmentSales note: $e');
+    }
+
+    try {
+      repairedSells = await _db.investmentsDao.repairOrphanedSellSalesFromTransactions();
+    } catch (e) {
+      debugPrint('[Sync] repairOrphanedSellSales note: $e');
+    }
+
+    try {
+      reconciledLots = await _db.investmentsDao.reconcileLotsWithActiveSales();
+    } catch (e) {
+      debugPrint('[Sync] reconcileLotsWithActiveSales note: $e');
+    }
+
+    final total = repairedBuyLots + dedupedLots + dedupedSales + repairedSells + reconciledLots;
+    if (pushFixesToCloud && total > 0 && _auth.isLoggedIn) {
+      try {
+        await _syncInvestmentLots(userId, repairStart, pushOnly: true);
+        await _syncInvestmentSales(userId, repairStart, pushOnly: true);
+      } catch (e) {
+        debugPrint('[Sync] Push repaired investment records note: $e');
+      }
+    }
+    return total;
+  }
+
   Future<int> _syncInvestmentLots(
     String userId,
     DateTime? lastSync, {
@@ -3282,7 +3412,27 @@ class SyncService extends StateNotifier<SyncState> {
       if (!pullOnly) {
         final q = _db.select(_db.investmentLots);
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
-        final localRows = await q.get();
+        final localRows = (await q.get()).toList();
+
+        // During delta sync, also upload any active local lots missing on Supabase
+        // without overwriting existing cloud lots.
+        if (lastSync != null) {
+          try {
+            final cloudLotRows =
+                await _supabase.from('investment_lots').select('id').eq('user_id', userId) as List<dynamic>;
+            final cloudIds = {
+              for (final r in cloudLotRows) (r as Map<String, dynamic>)['id'] as String,
+            };
+            final queuedIds = {for (final l in localRows) l.id};
+            final activeLocalLots =
+                await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
+            for (final lot in activeLocalLots) {
+              if (!queuedIds.contains(lot.id) && !cloudIds.contains(lot.id)) {
+                localRows.add(lot);
+              }
+            }
+          } catch (_) {}
+        }
 
         if (localRows.isNotEmpty) {
           final payload = localRows.map((l) => {
@@ -3324,16 +3474,14 @@ class SyncService extends StateNotifier<SyncState> {
 
       DateTime? effectiveLastSync = lastSync;
       if (effectiveLastSync != null) {
-        final activeBuyTxs = await (_db.select(_db.transactions)
-              ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_buy:%')))
-            .get();
-        if (activeBuyTxs.isNotEmpty) {
-          final activeLots = await (_db.select(_db.investmentLots)..where((l) => l.deletedAt.isNull())).get();
-          final lotTxIds = activeLots.map((l) => l.buyTransactionId).toSet();
-          if (activeBuyTxs.any((tx) => !lotTxIds.contains(tx.id))) {
-            // Force full lot pull when local has investment_buy transactions without lots
-            effectiveLastSync = null;
-          }
+        final hasOrphanedBuys = await _hasOrphanedBuyTransactions();
+        final hasOrphanedSells = await _hasOrphanedSellTransactions();
+        if (shouldForceFullPullInvestmentRecords(
+          hasOrphanedBuyTxs: hasOrphanedBuys,
+          hasOrphanedSellTxs: hasOrphanedSells,
+        )) {
+          // Force full lot pull when local has investment_buy/sell transactions missing child rows
+          effectiveLastSync = null;
         }
       }
 
@@ -3412,33 +3560,90 @@ class SyncService extends StateNotifier<SyncState> {
       if (!pullOnly) {
         final q = _db.select(_db.investmentSales);
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
-        final localRows = await q.get();
+        final localRows = (await q.get()).toList();
+        final bumpUpdatedIds = <String>{};
+
+        // Heal Supabase if a healthy device (e.g. iPad) has active sales whose
+        // parent sell transaction currently has zero active sales on cloud.
+        if (lastSync != null) {
+          try {
+            final cloudMetaRows = await _supabase
+                .from('investment_sales')
+                .select('id, sell_transaction_id, deleted_at')
+                .eq('user_id', userId) as List<dynamic>;
+
+            final cloudSaleIsDeletedById = <String, bool>{};
+            final cloudActiveSellTxIds = <String>{};
+            for (final raw in cloudMetaRows) {
+              final row = raw as Map<String, dynamic>;
+              final id = row['id'] as String?;
+              final sellTxId = row['sell_transaction_id'] as String?;
+              if (id == null || sellTxId == null) continue;
+              final isDeleted = row['deleted_at'] != null;
+              cloudSaleIsDeletedById[id] = isDeleted;
+              if (!isDeleted) {
+                cloudActiveSellTxIds.add(sellTxId);
+              }
+            }
+
+            final activeLocalSales =
+                await (_db.select(_db.investmentSales)..where((s) => s.deletedAt.isNull())).get();
+            final activeSellTxs = await (_db.select(_db.transactions)
+                  ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_sell:%')))
+                .get();
+            final activeSellTxIds = {for (final tx in activeSellTxs) tx.id};
+            final queuedIds = {for (final s in localRows) s.id};
+
+            final missingOnCloud = selectMissingCloudSalesToPush(
+              activeLocalSales: activeLocalSales,
+              activeSellTxIds: activeSellTxIds,
+              cloudSaleIsDeletedById: cloudSaleIsDeletedById,
+              cloudActiveSellTxIds: cloudActiveSellTxIds,
+              alreadyQueuedIds: queuedIds,
+            );
+            localRows.addAll(missingOnCloud.toPush);
+            bumpUpdatedIds.addAll(missingOnCloud.bumpUpdatedIds);
+          } catch (_) {}
+        }
 
         if (localRows.isNotEmpty) {
+          final pushBumpTime = DateTime.now();
+          final pushBumpIso = pushBumpTime.toUtc().toIso8601String();
           const chunkSize = 150;
           for (var i = 0; i < localRows.length; i += chunkSize) {
             final chunk = localRows.sublist(i, math.min(i + chunkSize, localRows.length));
-            final payload = chunk.map((s) => {
-              'id': s.id,
-              'user_id': userId,
-              'sell_transaction_id': s.sellTransactionId,
-              'lot_id': s.lotId,
-              'sell_date': s.sellDate.toUtc().toIso8601String(),
-              'quantity_sold': s.quantitySold,
-              'sell_price_thb_satang': s.sellPriceThbSatang,
-              'cost_thb_satang': s.costThbSatang,
-              'realized_gain_loss_thb_satang': s.realizedGainLossThbSatang,
-              'price_gain_loss_thb_satang': s.priceGainLossThbSatang,
-              'fx_gain_loss_thb_satang': s.fxGainLossThbSatang,
-              'sell_fx_rate': s.sellFxRate,
-              'buy_fx_rate': s.buyFxRate,
-              'fee_thb_satang': s.feeThbSatang,
-              'created_at': s.createdAt.toUtc().toIso8601String(),
-              'updated_at': s.updatedAt.toUtc().toIso8601String(),
-              'deleted_at': s.deletedAt?.toUtc().toIso8601String(),
+            final payload = chunk.map((s) {
+              final bumped = bumpUpdatedIds.contains(s.id);
+              return {
+                'id': s.id,
+                'user_id': userId,
+                'sell_transaction_id': s.sellTransactionId,
+                'lot_id': s.lotId,
+                'sell_date': s.sellDate.toUtc().toIso8601String(),
+                'quantity_sold': s.quantitySold,
+                'sell_price_thb_satang': s.sellPriceThbSatang,
+                'cost_thb_satang': s.costThbSatang,
+                'realized_gain_loss_thb_satang': s.realizedGainLossThbSatang,
+                'price_gain_loss_thb_satang': s.priceGainLossThbSatang,
+                'fx_gain_loss_thb_satang': s.fxGainLossThbSatang,
+                'sell_fx_rate': s.sellFxRate,
+                'buy_fx_rate': s.buyFxRate,
+                'fee_thb_satang': s.feeThbSatang,
+                'created_at': s.createdAt.toUtc().toIso8601String(),
+                'updated_at': bumped ? pushBumpIso : s.updatedAt.toUtc().toIso8601String(),
+                'deleted_at': s.deletedAt?.toUtc().toIso8601String(),
+              };
             }).toList();
             try {
               await _upsertUserScopedRows('investment_sales', payload);
+              if (bumpUpdatedIds.isNotEmpty) {
+                final chunkBumped = chunk.where((s) => bumpUpdatedIds.contains(s.id)).map((s) => s.id).toList();
+                if (chunkBumped.isNotEmpty) {
+                  await (_db.update(_db.investmentSales)..where((s) => s.id.isIn(chunkBumped))).write(
+                    InvestmentSalesCompanion(updatedAt: Value(pushBumpTime)),
+                  );
+                }
+              }
             } catch (e) {
               _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
               debugPrint('[Sync] investment_sales push note: $e');
@@ -3449,17 +3654,45 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
+      DateTime? effectiveLastSync = lastSync;
+      if (effectiveLastSync != null && await _hasOrphanedSellTransactions()) {
+        // Force full investment_sales pull when active sell transactions are missing sale rows
+        effectiveLastSync = null;
+      }
+
       var query = _supabase.from('investment_sales').select().eq('user_id', userId);
-      if (lastSync != null) query = query.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (effectiveLastSync != null) {
+        query = query.gt('updated_at', effectiveLastSync.toUtc().toIso8601String());
+      }
       final cloudRows = await query as List<dynamic>;
 
       if (cloudRows.isNotEmpty) {
         final validLotIds = (await _db.select(_db.investmentLots).get()).map((l) => l.id).toSet();
-        final validTxIds = (await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id])).get())
-            .map((r) => r.read(_db.transactions.id)!)
-            .toSet();
+        final allLocalTxs = await (_db.selectOnly(_db.transactions)
+              ..addColumns([_db.transactions.id, _db.transactions.deletedAt]))
+            .get();
+        final validTxIds = <String>{};
+        final activeTxIds = <String>{};
+        for (final row in allLocalTxs) {
+          final id = row.read(_db.transactions.id);
+          if (id == null) continue;
+          validTxIds.add(id);
+          if (row.read(_db.transactions.deletedAt) == null) {
+            activeTxIds.add(id);
+          }
+        }
+
         final existingRows = await _db.select(_db.investmentSales).get();
-        final existingUpdated = {for (final r in existingRows) r.id: r.updatedAt};
+        final existingById = {for (final r in existingRows) r.id: r};
+
+        final cloudActiveSellTxIds = <String>{};
+        for (final r in cloudRows) {
+          final row = r as Map<String, dynamic>;
+          if (row['deleted_at'] == null) {
+            final txId = row['sell_transaction_id'] as String?;
+            if (txId != null) cloudActiveSellTxIds.add(txId);
+          }
+        }
 
         await _db.batch((batch) {
           for (final r in cloudRows) {
@@ -3470,8 +3703,31 @@ class SyncService extends StateNotifier<SyncState> {
 
             final id = row['id'] as String;
             final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
-            final localUpdated = existingUpdated[id];
-            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+            final cloudDeletedAt =
+                row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null;
+            final localRow = existingById[id];
+
+            if (localRow != null &&
+                shouldPreserveLocalActiveSaleOverCloudSoftDelete(
+                  localSaleActive: localRow.deletedAt == null,
+                  cloudSaleDeleted: cloudDeletedAt != null,
+                  parentSellTxActive: activeTxIds.contains(sellTxId),
+                  cloudHasAnotherActiveSaleForTx: cloudActiveSellTxIds.contains(sellTxId),
+                )) {
+              continue;
+            }
+
+            final shouldRestoreSoftDeletedLocal =
+                localRow != null &&
+                localRow.deletedAt != null &&
+                cloudDeletedAt == null &&
+                activeTxIds.contains(sellTxId);
+
+            if (localRow != null &&
+                !shouldRestoreSoftDeletedLocal &&
+                !cloudUpdated.isAfter(localRow.updatedAt)) {
+              continue;
+            }
 
             pulled++;
             batch.insert(
@@ -3492,7 +3748,7 @@ class SyncService extends StateNotifier<SyncState> {
                 feeThbSatang: Value((row['fee_thb_satang'] as num?)?.toInt() ?? 0),
                 createdAt: Value(DateTime.parse(row['created_at'] as String).toLocal()),
                 updatedAt: Value(cloudUpdated),
-                deletedAt: Value(row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null),
+                deletedAt: Value(cloudDeletedAt),
               ),
               mode: InsertMode.insertOrReplace,
             );

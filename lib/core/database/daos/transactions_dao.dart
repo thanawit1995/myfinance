@@ -853,7 +853,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
           ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
         .get();
 
-    // Query active buy transaction IDs linked to investment lots to ensure they are NEVER accidentally deduplicated
+    // Query active buy & sell transaction IDs linked to investment lots/sales to ensure they are NEVER accidentally deduplicated
     final linkedLotTxIds = <String>{};
     try {
       final lots = await (attachedDatabase.select(attachedDatabase.investmentLots)
@@ -861,6 +861,12 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
           .get();
       for (final lot in lots) {
         linkedLotTxIds.add(lot.buyTransactionId);
+      }
+      final sales = await (attachedDatabase.select(attachedDatabase.investmentSales)
+            ..where((s) => s.deletedAt.isNull()))
+          .get();
+      for (final sale in sales) {
+        linkedLotTxIds.add(sale.sellTransactionId);
       }
     } catch (_) {}
 

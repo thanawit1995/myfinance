@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:uuid/uuid.dart';
 import '../app_database.dart';
 import '../tables/all_tables.dart';
@@ -531,6 +532,52 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
   // 3. SELL TRADE (FIFO LOT CONSUMPTION)
   // -------------------------------------------------------------
 
+  @visibleForTesting
+  static Decimal? parseSellQuantityFromNote(String? note) {
+    if (note == null || note.trim().isEmpty) return null;
+    final thMatch = RegExp(r'ขาย\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s*หน่วย').firstMatch(note);
+    if (thMatch != null) {
+      final parsed = Decimal.tryParse(thMatch.group(1)!);
+      if (parsed != null && parsed > Decimal.zero) return parsed;
+    }
+    final enMatch = RegExp(
+      r'(?:sell|sold)\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s*units?',
+      caseSensitive: false,
+    ).firstMatch(note);
+    if (enMatch != null) {
+      final parsed = Decimal.tryParse(enMatch.group(1)!);
+      if (parsed != null && parsed > Decimal.zero) return parsed;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  static Decimal? parseUnitPriceFromNote(String? note) {
+    if (note == null || note.trim().isEmpty) return null;
+    final match = RegExp(r'@\s*(?:฿|\$|[A-Z]{3}\s*)?([0-9]+(?:\.[0-9]+)?)').firstMatch(note);
+    if (match == null) return null;
+    final parsed = Decimal.tryParse(match.group(1)!);
+    return (parsed != null && parsed > Decimal.zero) ? parsed : null;
+  }
+
+  @visibleForTesting
+  static Decimal resolveUnitSellPriceOriginal({
+    required int amountOriginalSatang,
+    required Decimal sellQuantity,
+    Decimal? hintedUnitPrice,
+  }) {
+    if (sellQuantity <= Decimal.zero) return Decimal.zero;
+    if (hintedUnitPrice != null && hintedUnitPrice > Decimal.zero) {
+      final reconstructedSatang =
+          (hintedUnitPrice * sellQuantity * Decimal.fromInt(100)).round().toBigInt().toInt();
+      if ((reconstructedSatang - amountOriginalSatang).abs() <= 1) {
+        return hintedUnitPrice;
+      }
+    }
+    return (Decimal.fromInt(amountOriginalSatang) / (sellQuantity * Decimal.fromInt(100)))
+        .toDecimal(scaleOnInfinitePrecision: 8);
+  }
+
   Future<FifoSellResult> recordSellTrade({
     required String assetId,
     required String accountId,
@@ -558,7 +605,11 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
               l.assetId.equals(assetId) &
               l.deletedAt.isNull() &
               l.status.isNotValue('closed'))
-          ..orderBy([(l) => OrderingTerm.asc(l.buyDate), (l) => OrderingTerm.asc(l.createdAt)]))
+          ..orderBy([
+            (l) => OrderingTerm.asc(l.buyDate),
+            (l) => OrderingTerm.asc(l.createdAt),
+            (l) => OrderingTerm.asc(l.id),
+          ]))
         .get();
 
     final openLots = lotRows.map((r) {
@@ -590,103 +641,109 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       sellFeeThbSatang: feeThbSatang,
     );
 
-    // 3. Record FX Rate if not THB
-    if (currencyCode != 'THB' && fxRate != Decimal.one) {
-      await into(fxRates).insert(
-        FxRatesCompanion.insert(
-          id: _uuid.v4(),
-          baseCurrency: currencyCode,
-          targetCurrency: 'THB',
-          rate: fxRate.toString(),
-          effectiveDate: tradeDate,
-          note: Value('Auto-recorded from SELL $symbol trade'),
-          createdAt: now,
-          updatedAt: now,
-        ),
-        mode: InsertMode.insertOrIgnore,
-      );
-    }
-
-    // 4. Record Transaction in ledger (income proceeds into destinationAccountId)
     final amountOriginalSatang = (quantity * unitSellPrice * Decimal.fromInt(100)).round().toBigInt().toInt();
-    final saleCategory = await attachedDatabase.categoriesDao.getOrCreateAssetSaleCategory();
 
-    await into(transactions).insert(
-      TransactionsCompanion.insert(
-        id: txId,
-        transactionType: 'income',
-        categoryId: Value(saleCategory.id),
-        taxCategory: const Value('non_taxable'),
-        amountOriginalSatang: amountOriginalSatang,
-        currencyCode: currencyCode,
-        fxRate: Value(fxRate.toString()),
-        amountThbSatang: sellResult.totalSellPriceThbSatang,
-        feeThbSatang: Value(feeThbSatang),
-        destinationAccountId: Value(accountId),
-        transactionDate: tradeDate,
-        note: Value(note ?? 'ขาย $symbol $quantity หน่วย @ $unitSellPrice $currencyCode'),
-        tag: Value('investment_sell:$assetId'),
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+    // 3-6. Record FX Rate, Transaction, Lot Updates, Investment Sales, and Audit Log atomically
+    await transaction(() async {
+      // 3. Record FX Rate if not THB
+      if (currencyCode != 'THB' && fxRate != Decimal.one) {
+        await into(fxRates).insert(
+          FxRatesCompanion.insert(
+            id: _uuid.v4(),
+            baseCurrency: currencyCode,
+            targetCurrency: 'THB',
+            rate: fxRate.toString(),
+            effectiveDate: tradeDate,
+            note: Value('Auto-recorded from SELL $symbol trade'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+      }
 
-    // 5. Update lots and insert investment_sales
-    for (final consumption in sellResult.consumptions) {
-      final updatedLotState = openLots.firstWhere((l) => l.id == consumption.lotId);
+      // 4. Record Transaction in ledger (income proceeds into destinationAccountId)
+      final saleCategory = await attachedDatabase.categoriesDao.getOrCreateAssetSaleCategory();
 
-      // Update lot in DB
-      await (update(investmentLots)..where((l) => l.id.equals(consumption.lotId))).write(
-        InvestmentLotsCompanion(
-          remainingQuantity: Value(updatedLotState.remainingQuantity.toString()),
-          remainingCostThbSatang: Value(updatedLotState.remainingCostThbSatang),
-          status: Value(updatedLotState.status),
-          updatedAt: Value(now),
-        ),
-      );
-
-      // Record in investment_sales
-      await into(investmentSales).insert(
-        InvestmentSalesCompanion.insert(
-          id: _uuid.v4(),
-          sellTransactionId: txId,
-          lotId: consumption.lotId,
-          sellDate: tradeDate,
-          quantitySold: consumption.quantitySold.toString(),
-          sellPriceThbSatang: consumption.sellPriceThbSatang,
-          costThbSatang: consumption.costThbSatang,
-          realizedGainLossThbSatang: consumption.realizedGainLossThbSatang,
-          priceGainLossThbSatang: Value(consumption.priceGainLossThbSatang),
-          fxGainLossThbSatang: Value(consumption.fxGainLossThbSatang),
-          sellFxRate: Value(consumption.sellFxRate.toString()),
-          buyFxRate: Value(consumption.buyFxRate.toString()),
-          feeThbSatang: consumption.feeThbSatang,
+      await into(transactions).insert(
+        TransactionsCompanion.insert(
+          id: txId,
+          transactionType: 'income',
+          categoryId: Value(saleCategory.id),
+          assetId: Value(assetId),
+          taxCategory: const Value('non_taxable'),
+          amountOriginalSatang: amountOriginalSatang,
+          currencyCode: currencyCode,
+          fxRate: Value(fxRate.toString()),
+          amountThbSatang: sellResult.totalSellPriceThbSatang,
+          feeThbSatang: Value(feeThbSatang),
+          destinationAccountId: Value(accountId),
+          transactionDate: tradeDate,
+          note: Value(note ?? 'ขาย $symbol $quantity หน่วย @ $unitSellPrice $currencyCode'),
+          tag: Value('investment_sell:$assetId'),
           createdAt: now,
           updatedAt: now,
         ),
       );
-    }
 
-    // 6. Audit Log
-    await into(auditLogs).insert(
-      AuditLogsCompanion.insert(
-        id: _uuid.v4(),
-        entityTable: 'investment_sales',
-        entityId: txId,
-        action: 'EXECUTE_FIFO_SELL',
-        afterDataJson: Value(jsonEncode({
-          'assetId': assetId,
-          'sellTransactionId': txId,
-          'quantitySold': quantity.toString(),
-          'totalRealizedGainLossThb': sellResult.totalRealizedGainLossThbSatang,
-          'totalPriceGainLossThb': sellResult.totalPriceGainLossThbSatang,
-          'totalFxGainLossThb': sellResult.totalFxGainLossThbSatang,
-        })),
-        changeTimestamp: now,
-        createdAt: now,
-        updatedAt: now,
-      ),
-    );
+      // 5. Update lots and insert investment_sales
+      for (final consumption in sellResult.consumptions) {
+        final updatedLotState = openLots.firstWhere((l) => l.id == consumption.lotId);
+
+        // Update lot in DB
+        await (update(investmentLots)..where((l) => l.id.equals(consumption.lotId))).write(
+          InvestmentLotsCompanion(
+            remainingQuantity: Value(updatedLotState.remainingQuantity.toString()),
+            remainingCostThbSatang: Value(updatedLotState.remainingCostThbSatang),
+            status: Value(updatedLotState.status),
+            updatedAt: Value(now),
+          ),
+        );
+
+        // Record in investment_sales
+        await into(investmentSales).insert(
+          InvestmentSalesCompanion.insert(
+            id: _uuid.v4(),
+            sellTransactionId: txId,
+            lotId: consumption.lotId,
+            sellDate: tradeDate,
+            quantitySold: consumption.quantitySold.toString(),
+            sellPriceThbSatang: consumption.sellPriceThbSatang,
+            costThbSatang: consumption.costThbSatang,
+            realizedGainLossThbSatang: consumption.realizedGainLossThbSatang,
+            priceGainLossThbSatang: Value(consumption.priceGainLossThbSatang),
+            fxGainLossThbSatang: Value(consumption.fxGainLossThbSatang),
+            sellFxRate: Value(consumption.sellFxRate.toString()),
+            buyFxRate: Value(consumption.buyFxRate.toString()),
+            feeThbSatang: consumption.feeThbSatang,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+
+      // 6. Audit Log
+      await into(auditLogs).insert(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          entityTable: 'investment_sales',
+          entityId: txId,
+          action: 'EXECUTE_FIFO_SELL',
+          afterDataJson: Value(jsonEncode({
+            'assetId': assetId,
+            'sellTransactionId': txId,
+            'quantitySold': quantity.toString(),
+            'pricePerUnitOriginal': unitSellPrice.toString(),
+            'totalRealizedGainLossThb': sellResult.totalRealizedGainLossThbSatang,
+            'totalPriceGainLossThb': sellResult.totalPriceGainLossThbSatang,
+            'totalFxGainLossThb': sellResult.totalFxGainLossThbSatang,
+          })),
+          changeTimestamp: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    });
 
     return sellResult;
   }
@@ -696,89 +753,231 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
   // -------------------------------------------------------------
 
   Future<void> recalculateFifoForAsset(String assetId) async {
-    final now = DateTime.now();
+    await transaction(() async {
+      final now = DateTime.now();
 
-    // 1. Reset all non-deleted lots for this asset
-    final allLots = await (select(investmentLots)
-          ..where((l) => l.assetId.equals(assetId) & l.deletedAt.isNull())
-          ..orderBy([(l) => OrderingTerm.asc(l.buyDate), (l) => OrderingTerm.asc(l.createdAt)]))
-        .get();
+      final allLots = await (select(investmentLots)
+            ..where((l) => l.assetId.equals(assetId) & l.deletedAt.isNull())
+            ..orderBy([
+              (l) => OrderingTerm.asc(l.buyDate),
+              (l) => OrderingTerm.asc(l.createdAt),
+              (l) => OrderingTerm.asc(l.id),
+            ]))
+          .get();
 
-    for (final lot in allLots) {
-      await (update(investmentLots)..where((l) => l.id.equals(lot.id))).write(
-        InvestmentLotsCompanion(
-          remainingQuantity: Value(lot.quantity),
-          remainingCostThbSatang: Value(lot.totalCostThbSatang),
-          status: const Value('open'),
-          updatedAt: Value(now),
-        ),
-      );
-    }
+      final allAssetLots = await (select(investmentLots)..where((l) => l.assetId.equals(assetId))).get();
+      final lotIds = allAssetLots.map((l) => l.id).toList();
 
-    // 2. Delete all investment_sales records linked to this asset's lots (both active and soft-deleted)
-    final allAssetLots = await (select(investmentLots)..where((l) => l.assetId.equals(assetId))).get();
-    final lotIds = allAssetLots.map((l) => l.id).toList();
-    if (lotIds.isNotEmpty) {
-      await (delete(investmentSales)..where((s) => s.lotId.isIn(lotIds))).go();
-    }
+      final sellTransactions = await (select(transactions)
+            ..where((t) =>
+                t.tag.equals('investment_sell:$assetId') &
+                t.deletedAt.isNull())
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.transactionDate),
+              (t) => OrderingTerm.asc(t.createdAt),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+          .get();
+      final sellTxIds = sellTransactions.map((t) => t.id).toList();
 
-    // 3. Find all active sell transactions for this asset
-    final sellTransactions = await (select(transactions)
-          ..where((t) =>
-              t.tag.equals('investment_sell:$assetId') &
-              t.deletedAt.isNull())
-          ..orderBy([(t) => OrderingTerm.asc(t.transactionDate), (t) => OrderingTerm.asc(t.createdAt)]))
-        .get();
+      final List<InvestmentSale> existingActiveSales;
+      if (lotIds.isEmpty && sellTxIds.isEmpty) {
+        existingActiveSales = const [];
+      } else {
+        existingActiveSales = await (select(investmentSales)
+              ..where((s) =>
+                  s.deletedAt.isNull() &
+                  ((lotIds.isNotEmpty ? s.lotId.isIn(lotIds) : const Constant(false)) |
+                      (sellTxIds.isNotEmpty ? s.sellTransactionId.isIn(sellTxIds) : const Constant(false))))
+              ..orderBy([(s) => OrderingTerm.asc(s.createdAt), (s) => OrderingTerm.asc(s.id)]))
+            .get();
+      }
 
-    // Prepare in-memory lots
-    final openLots = allLots.map((r) {
-      return LotState(
-        id: r.id,
-        assetId: r.assetId,
-        buyDate: r.buyDate,
-        createdAt: r.createdAt,
-        quantity: Decimal.parse(r.quantity),
-        remainingQuantity: Decimal.parse(r.quantity),
-        costPerUnitOriginalSatang: r.costPerUnitOriginalSatang,
-        pricePerUnitOriginal: r.pricePerUnitOriginal != null ? Decimal.tryParse(r.pricePerUnitOriginal!) : null,
-        fxRate: Decimal.parse(r.fxRate),
-        costPerUnitThbSatang: r.costPerUnitThbSatang,
-        feeThbSatang: r.feeThbSatang,
-        totalCostThbSatang: r.totalCostThbSatang,
-        remainingCostThbSatang: r.totalCostThbSatang,
-        status: 'open',
-      );
-    }).toList();
+      final existingSalesByTxId = <String, List<InvestmentSale>>{};
+      for (final s in existingActiveSales) {
+        existingSalesByTxId.putIfAbsent(s.sellTransactionId, () => []).add(s);
+      }
 
-    // 4. Re-play each sell transaction in chronological order
-    for (final stx in sellTransactions) {
-      final fx = Decimal.parse(stx.fxRate);
-      final priceOriginal = (Decimal.fromInt(stx.amountOriginalSatang) / Decimal.parse(stx.note?.split(' ')[2] ?? '1')).toDecimal().round().toBigInt().toInt();
-      // Parse quantity from note or derive
-      final qtyMatch = RegExp(r'ขาย\s+\S+\s+([0-9\.]+)\s+หน่วย').firstMatch(stx.note ?? '');
-      final sellQty = qtyMatch != null ? Decimal.parse(qtyMatch.group(1)!) : Decimal.one;
+      final sellAudits = await (select(auditLogs)
+            ..where((a) => a.entityTable.equals('investment_sales') & a.action.equals('EXECUTE_FIFO_SELL'))
+            ..orderBy([(a) => OrderingTerm.desc(a.changeTimestamp)]))
+          .get();
+      final auditDataBySellTxId = <String, Map<String, dynamic>>{};
+      for (final log in sellAudits) {
+        if (auditDataBySellTxId.containsKey(log.entityId) || log.afterDataJson == null) continue;
+        try {
+          final decoded = jsonDecode(log.afterDataJson!);
+          if (decoded is Map<String, dynamic>) {
+            auditDataBySellTxId[log.entityId] = decoded;
+          }
+        } catch (_) {}
+      }
 
-      final res = FifoEngine.processSell(
-        openLots: openLots,
-        sellQuantity: sellQty,
-        sellPriceOriginalSatang: priceOriginal > 0 ? priceOriginal : stx.amountOriginalSatang,
-        sellFxRate: fx,
-        sellFeeThbSatang: stx.feeThbSatang,
-      );
+      // Prepare in-memory lots (pure in-memory computation before any DB mutation)
+      final openLots = allLots.map((r) {
+        return LotState(
+          id: r.id,
+          assetId: r.assetId,
+          buyDate: r.buyDate,
+          createdAt: r.createdAt,
+          quantity: Decimal.parse(r.quantity),
+          remainingQuantity: Decimal.parse(r.quantity),
+          costPerUnitOriginalSatang: r.costPerUnitOriginalSatang,
+          pricePerUnitOriginal: r.pricePerUnitOriginal != null ? Decimal.tryParse(r.pricePerUnitOriginal!) : null,
+          fxRate: Decimal.parse(r.fxRate),
+          costPerUnitThbSatang: r.costPerUnitThbSatang,
+          feeThbSatang: r.feeThbSatang,
+          totalCostThbSatang: r.totalCostThbSatang,
+          remainingCostThbSatang: r.totalCostThbSatang,
+          status: 'open',
+        );
+      }).toList();
 
-      // Re-insert investment_sales
-      for (final consumption in res.consumptions) {
-        final lotState = openLots.firstWhere((l) => l.id == consumption.lotId);
+      final plannedSales = <({Transaction stx, LotConsumption consumption})>[];
 
-        await (update(investmentLots)..where((l) => l.id.equals(consumption.lotId))).write(
-          InvestmentLotsCompanion(
-            remainingQuantity: Value(lotState.remainingQuantity.toString()),
-            remainingCostThbSatang: Value(lotState.remainingCostThbSatang),
-            status: Value(lotState.status),
+      // Re-play each sell transaction chronologically in memory
+      for (final stx in sellTransactions) {
+        Decimal? sellQty;
+        final existingForTx = existingSalesByTxId[stx.id];
+        if (existingForTx != null && existingForTx.isNotEmpty) {
+          var sumQty = Decimal.zero;
+          for (final s in existingForTx) {
+            sumQty += Decimal.tryParse(s.quantitySold) ?? Decimal.zero;
+          }
+          if (sumQty > Decimal.zero) {
+            sellQty = sumQty;
+          }
+        }
+
+        final auditData = auditDataBySellTxId[stx.id];
+        if (sellQty == null && auditData != null) {
+          final auditQty = Decimal.tryParse('${auditData['quantitySold']}');
+          if (auditQty != null && auditQty > Decimal.zero) {
+            sellQty = auditQty;
+          }
+        }
+
+        sellQty ??= parseSellQuantityFromNote(stx.note);
+
+        if (sellQty == null || sellQty <= Decimal.zero) {
+          debugPrint('[FIFO] Aborting recalculate for $assetId: cannot resolve quantity for sell tx ${stx.id}');
+          return;
+        }
+
+        final Decimal? hintedPrice = (auditData != null
+                ? Decimal.tryParse('${auditData['pricePerUnitOriginal']}')
+                : null) ??
+            parseUnitPriceFromNote(stx.note);
+
+        final unitSellPrice = resolveUnitSellPriceOriginal(
+          amountOriginalSatang: stx.amountOriginalSatang,
+          sellQuantity: sellQty,
+          hintedUnitPrice: hintedPrice,
+        );
+        final priceOriginalSatang =
+            (unitSellPrice * Decimal.fromInt(100)).round().toBigInt().toInt();
+        final fx = Decimal.tryParse(stx.fxRate) ?? Decimal.one;
+
+        final FifoSellResult res;
+        try {
+          res = FifoEngine.processSell(
+            openLots: openLots,
+            sellQuantity: sellQty,
+            sellPriceOriginalSatang: priceOriginalSatang > 0 ? priceOriginalSatang : stx.amountOriginalSatang,
+            pricePerUnitOriginal: unitSellPrice,
+            sellFxRate: fx,
+            sellFeeThbSatang: stx.feeThbSatang,
+          );
+        } on InsufficientQuantityException catch (e) {
+          debugPrint('[FIFO] Skipping recalculate for $assetId without wiping existing sales: $e');
+          return;
+        }
+
+        for (final consumption in res.consumptions) {
+          plannedSales.add((stx: stx, consumption: consumption));
+        }
+      }
+
+      // Check if DB already matches the computed lots and sales (avoid unnecessary writes/timestamp churn)
+      bool lotsIdentical = allLots.length == openLots.length;
+      if (lotsIdentical) {
+        for (int i = 0; i < allLots.length; i++) {
+          final dbLot = allLots[i];
+          final memLot = openLots[i];
+          if (Decimal.parse(dbLot.remainingQuantity) != memLot.remainingQuantity ||
+              dbLot.remainingCostThbSatang != memLot.remainingCostThbSatang ||
+              dbLot.status != memLot.status) {
+            lotsIdentical = false;
+            break;
+          }
+        }
+      }
+
+      bool salesIdentical = existingActiveSales.length == plannedSales.length;
+      if (salesIdentical) {
+        final existingByKey = <String, InvestmentSale>{};
+        for (final s in existingActiveSales) {
+          final key = '${s.sellTransactionId}|${s.lotId}';
+          if (existingByKey.containsKey(key)) {
+            salesIdentical = false;
+            break;
+          }
+          existingByKey[key] = s;
+        }
+        if (salesIdentical) {
+          for (final item in plannedSales) {
+            final key = '${item.stx.id}|${item.consumption.lotId}';
+            final existing = existingByKey[key];
+            if (existing == null ||
+                Decimal.parse(existing.quantitySold) != item.consumption.quantitySold ||
+                existing.sellPriceThbSatang != item.consumption.sellPriceThbSatang ||
+                existing.costThbSatang != item.consumption.costThbSatang ||
+                existing.realizedGainLossThbSatang != item.consumption.realizedGainLossThbSatang ||
+                existing.priceGainLossThbSatang != item.consumption.priceGainLossThbSatang ||
+                existing.fxGainLossThbSatang != item.consumption.fxGainLossThbSatang ||
+                existing.feeThbSatang != item.consumption.feeThbSatang) {
+              salesIdentical = false;
+              break;
+            }
+          }
+        }
+      }
+
+      if (lotsIdentical && salesIdentical) {
+        return;
+      }
+
+      // Commit atomically: update lots, soft-delete superseded sales, insert recomputed sales
+      for (int i = 0; i < allLots.length; i++) {
+        final dbLot = allLots[i];
+        final lotState = openLots[i];
+        if (Decimal.parse(dbLot.remainingQuantity) != lotState.remainingQuantity ||
+            dbLot.remainingCostThbSatang != lotState.remainingCostThbSatang ||
+            dbLot.status != lotState.status) {
+          await (update(investmentLots)..where((l) => l.id.equals(lotState.id))).write(
+            InvestmentLotsCompanion(
+              remainingQuantity: Value(lotState.remainingQuantity.toString()),
+              remainingCostThbSatang: Value(lotState.remainingCostThbSatang),
+              status: Value(lotState.status),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+
+      if (existingActiveSales.isNotEmpty) {
+        final oldIds = existingActiveSales.map((s) => s.id).toList();
+        await (update(investmentSales)..where((s) => s.id.isIn(oldIds))).write(
+          InvestmentSalesCompanion(
+            deletedAt: Value(now),
             updatedAt: Value(now),
           ),
         );
+      }
 
+      for (final item in plannedSales) {
+        final stx = item.stx;
+        final consumption = item.consumption;
         await into(investmentSales).insert(
           InvestmentSalesCompanion.insert(
             id: _uuid.v4(),
@@ -799,7 +998,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           ),
         );
       }
-    }
+    });
   }
 
   /// Updates an existing buy lot and its associated financial transaction, then re-runs FIFO calculation.
@@ -1130,6 +1329,238 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     }
 
     return repairedCount;
+  }
+
+  /// Repairs or reconstructs missing [InvestmentSales] when active `investment_sell:`
+  /// transactions exist without active [InvestmentSales] rows (e.g. after partial sync
+  /// or an interrupted FIFO recalculation).
+  Future<int> repairOrphanedSellSalesFromTransactions() async {
+    final now = DateTime.now();
+    final activeSellTxs = await (select(transactions)
+          ..where((t) => t.deletedAt.isNull() & t.tag.like('investment_sell:%')))
+        .get();
+    if (activeSellTxs.isEmpty) return 0;
+
+    final allSales = await select(investmentSales).get();
+    final activeSalesByTxId = <String, List<InvestmentSale>>{};
+    final deletedSalesByTxId = <String, List<InvestmentSale>>{};
+    for (final s in allSales) {
+      if (s.deletedAt == null) {
+        activeSalesByTxId.putIfAbsent(s.sellTransactionId, () => []).add(s);
+      } else {
+        deletedSalesByTxId.putIfAbsent(s.sellTransactionId, () => []).add(s);
+      }
+    }
+
+    final activeLots = await (select(investmentLots)..where((l) => l.deletedAt.isNull())).get();
+    final activeLotIds = {for (final l in activeLots) l.id};
+
+    final restoredAssetIds = <String>{};
+    final reconstructAssetIds = <String>{};
+    final orphanedSellTxIdsByAsset = <String, Set<String>>{};
+    int repairedCount = 0;
+
+    for (final stx in activeSellTxs) {
+      if (activeSalesByTxId.containsKey(stx.id)) continue;
+
+      final tagAssetId = stx.tag!.substring('investment_sell:'.length).trim();
+      final assetId = tagAssetId.isNotEmpty ? tagAssetId : (stx.assetId ?? '');
+      if (assetId.isEmpty) continue;
+
+      final deletedRows = deletedSalesByTxId[stx.id];
+      if (deletedRows != null &&
+          deletedRows.isNotEmpty &&
+          deletedRows.every((s) => activeLotIds.contains(s.lotId))) {
+        final idsToRestore = deletedRows.map((s) => s.id).toList();
+        await (update(investmentSales)..where((s) => s.id.isIn(idsToRestore))).write(
+          InvestmentSalesCompanion(
+            deletedAt: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+        restoredAssetIds.add(assetId);
+        repairedCount++;
+      } else {
+        reconstructAssetIds.add(assetId);
+        orphanedSellTxIdsByAsset.putIfAbsent(assetId, () => <String>{}).add(stx.id);
+      }
+    }
+
+    if (restoredAssetIds.isNotEmpty) {
+      await reconcileLotsWithActiveSales(assetIds: restoredAssetIds);
+    }
+
+    for (final assetId in reconstructAssetIds) {
+      await recalculateFifoForAsset(assetId);
+      final targetTxIds = orphanedSellTxIdsByAsset[assetId] ?? const <String>{};
+      if (targetTxIds.isNotEmpty) {
+        final nowActiveSales = await (select(investmentSales)
+              ..where((s) => s.deletedAt.isNull() & s.sellTransactionId.isIn(targetTxIds.toList())))
+            .get();
+        final recoveredTxIds = nowActiveSales.map((s) => s.sellTransactionId).toSet();
+        repairedCount += recoveredTxIds.length;
+      }
+    }
+
+    return repairedCount;
+  }
+
+  /// Soft-deletes duplicate active [InvestmentLots] sharing the same `buyTransactionId`,
+  /// preferring lots referenced by active [InvestmentSales] and then the earliest created lot.
+  Future<List<String>> deduplicateInvestmentLots() async {
+    final activeLots = await (select(investmentLots)
+          ..where((l) => l.deletedAt.isNull())
+          ..orderBy([(l) => OrderingTerm.asc(l.createdAt), (l) => OrderingTerm.asc(l.id)]))
+        .get();
+    if (activeLots.length <= 1) return const [];
+
+    final byBuyTx = <String, List<InvestmentLot>>{};
+    for (final lot in activeLots) {
+      byBuyTx.putIfAbsent(lot.buyTransactionId, () => []).add(lot);
+    }
+
+    final duplicateGroups = byBuyTx.values.where((g) => g.length > 1).toList();
+    if (duplicateGroups.isEmpty) return const [];
+
+    final activeSales = await (select(investmentSales)..where((s) => s.deletedAt.isNull())).get();
+    final referencedLotIds = {for (final s in activeSales) s.lotId};
+
+    final now = DateTime.now();
+    final removedIds = <String>[];
+    for (final group in duplicateGroups) {
+      group.sort((a, b) {
+        final aRef = referencedLotIds.contains(a.id) ? 0 : 1;
+        final bRef = referencedLotIds.contains(b.id) ? 0 : 1;
+        if (aRef != bRef) return aRef.compareTo(bRef);
+        final createdCmp = a.createdAt.compareTo(b.createdAt);
+        if (createdCmp != 0) return createdCmp;
+        return a.id.compareTo(b.id);
+      });
+      for (int i = 1; i < group.length; i++) {
+        removedIds.add(group[i].id);
+      }
+    }
+
+    if (removedIds.isNotEmpty) {
+      await (update(investmentLots)..where((l) => l.id.isIn(removedIds))).write(
+        InvestmentLotsCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+    return removedIds;
+  }
+
+  /// Soft-deletes duplicate active [InvestmentSales] for the same `(sellTransactionId, lotId)`,
+  /// keeping the earliest created record (e.g. original iPad record over later reconstructions).
+  Future<List<String>> deduplicateInvestmentSales() async {
+    final activeSales = await (select(investmentSales)
+          ..where((s) => s.deletedAt.isNull())
+          ..orderBy([(s) => OrderingTerm.asc(s.createdAt), (s) => OrderingTerm.asc(s.id)]))
+        .get();
+    if (activeSales.length <= 1) return const [];
+
+    final byKey = <String, List<InvestmentSale>>{};
+    for (final sale in activeSales) {
+      byKey.putIfAbsent('${sale.sellTransactionId}|${sale.lotId}', () => []).add(sale);
+    }
+
+    final duplicateGroups = byKey.values.where((g) => g.length > 1).toList();
+    if (duplicateGroups.isEmpty) return const [];
+
+    final now = DateTime.now();
+    final removedIds = <String>[];
+    for (final group in duplicateGroups) {
+      group.sort((a, b) {
+        final createdCmp = a.createdAt.compareTo(b.createdAt);
+        if (createdCmp != 0) return createdCmp;
+        return a.id.compareTo(b.id);
+      });
+      for (int i = 1; i < group.length; i++) {
+        removedIds.add(group[i].id);
+      }
+    }
+
+    if (removedIds.isNotEmpty) {
+      await (update(investmentSales)..where((s) => s.id.isIn(removedIds))).write(
+        InvestmentSalesCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+    }
+    return removedIds;
+  }
+
+  /// Ensures active [InvestmentLots] that already have active [InvestmentSales] accurately
+  /// reflect `remainingQuantity`, `remainingCostThbSatang`, and `status` (`closed`/`partially_closed`).
+  /// Never re-opens lots that have zero active sales (preserving safety when sales are missing).
+  Future<int> reconcileLotsWithActiveSales({Set<String>? assetIds}) async {
+    final lotQuery = select(investmentLots)..where((l) => l.deletedAt.isNull());
+    if (assetIds != null && assetIds.isNotEmpty) {
+      lotQuery.where((l) => l.assetId.isIn(assetIds.toList()));
+    }
+    final activeLots = await lotQuery.get();
+    if (activeLots.isEmpty) return 0;
+
+    final lotIds = activeLots.map((l) => l.id).toList();
+    final activeSales = await (select(investmentSales)
+          ..where((s) => s.deletedAt.isNull() & s.lotId.isIn(lotIds)))
+        .get();
+    if (activeSales.isEmpty) return 0;
+
+    final salesByLotId = <String, List<InvestmentSale>>{};
+    for (final sale in activeSales) {
+      salesByLotId.putIfAbsent(sale.lotId, () => []).add(sale);
+    }
+
+    final now = DateTime.now();
+    int correctedCount = 0;
+
+    for (final lot in activeLots) {
+      final sales = salesByLotId[lot.id];
+      if (sales == null || sales.isEmpty) continue;
+
+      final lotQty = Decimal.parse(lot.quantity);
+      var soldQty = Decimal.zero;
+      int soldCost = 0;
+      for (final s in sales) {
+        soldQty += Decimal.parse(s.quantitySold);
+        soldCost += s.costThbSatang;
+      }
+
+      final remQty = lotQty - soldQty;
+      final Decimal expectedRemQty;
+      final int expectedRemCost;
+      final String expectedStatus;
+
+      if (remQty <= Decimal.zero) {
+        expectedRemQty = Decimal.zero;
+        expectedRemCost = 0;
+        expectedStatus = 'closed';
+      } else {
+        expectedRemQty = remQty;
+        expectedRemCost = (lot.totalCostThbSatang - soldCost).clamp(0, lot.totalCostThbSatang);
+        expectedStatus = 'partially_closed';
+      }
+
+      if (Decimal.parse(lot.remainingQuantity) != expectedRemQty ||
+          lot.remainingCostThbSatang != expectedRemCost ||
+          lot.status != expectedStatus) {
+        await (update(investmentLots)..where((l) => l.id.equals(lot.id))).write(
+          InvestmentLotsCompanion(
+            remainingQuantity: Value(expectedRemQty.toString()),
+            remainingCostThbSatang: Value(expectedRemCost),
+            status: Value(expectedStatus),
+            updatedAt: Value(now),
+          ),
+        );
+        correctedCount++;
+      }
+    }
+
+    return correctedCount;
   }
 
   // -------------------------------------------------------------
@@ -1873,19 +2304,21 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         }
       } else if (isSell) {
         final sales = salesByTxMap[tx.id] ?? [];
-        int sumCost = 0;
-        int sumRealized = 0;
-        for (final s in sales) {
-          qty += Decimal.parse(s.quantitySold);
-          sumCost += s.costThbSatang;
-          sumRealized += s.realizedGainLossThbSatang;
-        }
-        costThbSatang = sumCost;
-        realizedGainLoss = sumRealized;
-        if (qty > Decimal.zero) {
-          final priceDec = (Decimal.fromInt(tx.amountOriginalSatang) / qty).toDecimal(scaleOnInfinitePrecision: 2);
-          priceOriginalSatang = priceDec.round().toBigInt().toInt();
-          pricePerUnitOriginal = (Decimal.fromInt(tx.amountOriginalSatang) / (qty * Decimal.fromInt(100))).toDecimal(scaleOnInfinitePrecision: 4);
+        if (sales.isNotEmpty) {
+          int sumCost = 0;
+          int sumRealized = 0;
+          for (final s in sales) {
+            qty += Decimal.parse(s.quantitySold);
+            sumCost += s.costThbSatang;
+            sumRealized += s.realizedGainLossThbSatang;
+          }
+          costThbSatang = sumCost;
+          realizedGainLoss = sumRealized;
+          if (qty > Decimal.zero) {
+            final priceDec = (Decimal.fromInt(tx.amountOriginalSatang) / qty).toDecimal(scaleOnInfinitePrecision: 2);
+            priceOriginalSatang = priceDec.round().toBigInt().toInt();
+            pricePerUnitOriginal = (Decimal.fromInt(tx.amountOriginalSatang) / (qty * Decimal.fromInt(100))).toDecimal(scaleOnInfinitePrecision: 4);
+          }
         }
       }
 

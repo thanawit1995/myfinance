@@ -433,11 +433,15 @@ class TimeMachineService {
     final ok = await CloudVaultSnapshotHelper.unpackCompressedBase64ToDatabase(payload, db);
     if (!ok) return false;
 
-    // 3. Self-heal any orphaned investment buy lots
+    // 3. Self-heal any orphaned investment buy lots, sell sales, duplicates, and lot states
     try {
       await db.investmentsDao.repairOrphanedBuyLotsFromTransactions();
+      await db.investmentsDao.deduplicateInvestmentLots();
+      await db.investmentsDao.deduplicateInvestmentSales();
+      await db.investmentsDao.repairOrphanedSellSalesFromTransactions();
+      await db.investmentsDao.reconcileLotsWithActiveSales();
     } catch (e) {
-      debugPrint('[TimeMachine] repairOrphanedBuyLots note: $e');
+      debugPrint('[TimeMachine] repairOrphanedBuyLots/Sells note: $e');
     }
 
     // 4. Push restored state to cloud if logged in

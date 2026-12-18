@@ -761,5 +761,43 @@
   "calculatorApplyTooltip": "คำนวณผลลัพธ์ (=)",
   "calculatorDivByZeroError": "หารด้วย 0 ไม่ได้",
   "calculatorInvalidExpression": "สูตรคำนวณไม่ถูกต้อง",
-  "calculatorPreviewPrefix": "ผลลัพธ์"
+  "calculatorPreviewPrefix": "ผลลัพธ์",
+  "spendingCalendarTitle": "ปฏิทินรายจ่าย",
+  "spendingCalendarTooltip": "ปฏิทินรายจ่ายรายวัน",
+  "spendingCalendarTotalExpense": "รายจ่ายรวม",
+  "spendingCalendarTotalIncome": "รายรับรวม",
+  "spendingCalendarDailyAvg": "เฉลี่ย/วัน",
+  "spendingCalendarNoSpendDays": "วันไม่ใช้เงิน",
+  "spendingCalendarDaysUnit": "{count} วัน",
+  "@spendingCalendarDaysUnit": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "spendingCalendarExcludeFixCost": "ตัด Fix Cost",
+  "spendingCalendarExcludedNote": "ซ่อน Fix Cost/โครงการ {amount}",
+  "@spendingCalendarExcludedNote": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "spendingCalendarAddOnDay": "จดรายการวันนี้",
+  "spendingCalendarNoTransactions": "ไม่มีรายการในวันนี้",
+  "spendingCalendarNoSpendBadge": "วันไม่ใช้เงิน ✨",
+  "spendingCalendarHeatLegendLow": "น้อย",
+  "spendingCalendarHeatLegendHigh": "หนัก",
+  "spendingCalendarTodayChip": "วันนี้",
+  "spendingCalendarDayItemsCount": "{count} รายการ",
+  "@spendingCalendarDayItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "spendingCalendarHighestDay": "วันจ่ายหนักสุด: วันที่ {day} ({amount})",
+  "@spendingCalendarHighestDay": {
+    "placeholders": {
+      "day": { "type": "int" },
+      "amount": { "type": "String" }
+    }
+  }
 }

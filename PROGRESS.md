@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 1/5: เครื่องคิดเลขในช่องกรอกเงิน Inline Calculator)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 2/5: ปฏิทินรายจ่ายรายวัน Spending Calendar)
+
+- [x] **Phase 2/5 — ปฏิทินรายจ่ายรายวัน (Spending Calendar) (`spending_calendar_engine.dart`, `spending_calendar_screen.dart`, `transaction_list_screen.dart`, `monthly_summary_screen.dart`, `quick_add_screen.dart`, `app_th.arb`, `app_en.arb`, `spending_calendar_engine_test.dart`, `spending_calendar_screen_test.dart`) (18 ธ.ค. 2026)**:
+  - **เครื่องยนต์สรุปรายจ่ายรายวัน (`spending_calendar_engine.dart`)**:
+    - สรุปยอดรายวันตรงจากตาราง `transactions` ด้วยจำนวนเต็มหน่วยสตางค์ (`int`) โดยไม่สร้างตารางแยกเดือน/ปี, แยกความเข้มสี Heat-map 4 ระดับเทียบกับงบเฉลี่ยต่อวัน, นับ **วันไม่ใช้เงิน (No-Spend Day)** เฉพาะวันที่ผ่านมาแล้วถึงวันนี้, รองรับตัวกรอง **ตัด Fix Cost/โครงการพิเศษ**, ระบุวันจ่ายหนักสุด และจัดการเดือนกุมภาพันธ์ปีอธิกสุรทิน (29 วัน)
+  - **หน้าจอปฏิทินแบบ Responsive (`spending_calendar_screen.dart`)**:
+    - รองรับครบ 4 โหมดสี (VAULT/Lumi × กลางวัน/กลางคืน) แสดงปี ค.ศ. ตามกฎ, ปัดซ้าย-ขวาเปลี่ยนเดือนได้, มือถือ (OPPO Find X9) แสดงแนวตั้งพร้อมรายการของวันที่เลือกด้านล่าง และ PC/Tablet (≥ 840px) แสดงแบบ 2 คอลัมน์คู่กัน
+    - แตะปุ่ม **จดรายการวันนี้** เพื่อเปิด `QuickAddScreen` โดยตั้งวันที่ (`initialDate`) ให้ตรงกับวันที่เลือกบนปฏิทินอัตโนมัติ และแตะรายการเดิมเพื่อแก้ไขได้ทันที
+  - **จุดเข้าถึง 2 จุด**: ปุ่มไอคอนปฏิทิน 📅 บนแถบเครื่องมือหน้า **รายการธุรกรรม (`TransactionListScreen`)** และบนแถบหัวข้อหน้า **สรุปภาพรวม (`MonthlySummaryScreen`)**
+  - **แผนงานที่เหลือในชุด 5 Phase**: Phase 3 (กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง), Phase 4 (แจ้งเตือนจริงบนมือถือ Android), Phase 5 (สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **480/480** tests
 
 - [x] **Phase 1/5 — เครื่องคิดเลขในช่องกรอกเงิน (Inline Calculator) (`amount_expression_evaluator.dart`, `amount_expression_input_formatter.dart`, `calculator_amount_bar.dart`, `quick_add_screen.dart`, `edit_transaction_dialog.dart`, `app_th.arb`, `app_en.arb`, `amount_expression_evaluator_test.dart`, `inline_calculator_widget_test.dart`) (18 ธ.ค. 2026)**:
   - **เครื่องยนต์คำนวณด้วย `Decimal` แท้ (`amount_expression_evaluator.dart`, `amount_expression_input_formatter.dart`)**:

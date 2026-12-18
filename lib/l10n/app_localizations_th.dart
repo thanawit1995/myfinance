@@ -1676,4 +1676,63 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get calculatorPreviewPrefix => 'ผลลัพธ์';
+
+  @override
+  String get spendingCalendarTitle => 'ปฏิทินรายจ่าย';
+
+  @override
+  String get spendingCalendarTooltip => 'ปฏิทินรายจ่ายรายวัน';
+
+  @override
+  String get spendingCalendarTotalExpense => 'รายจ่ายรวม';
+
+  @override
+  String get spendingCalendarTotalIncome => 'รายรับรวม';
+
+  @override
+  String get spendingCalendarDailyAvg => 'เฉลี่ย/วัน';
+
+  @override
+  String get spendingCalendarNoSpendDays => 'วันไม่ใช้เงิน';
+
+  @override
+  String spendingCalendarDaysUnit(int count) {
+    return '$count วัน';
+  }
+
+  @override
+  String get spendingCalendarExcludeFixCost => 'ตัด Fix Cost';
+
+  @override
+  String spendingCalendarExcludedNote(String amount) {
+    return 'ซ่อน Fix Cost/โครงการ $amount';
+  }
+
+  @override
+  String get spendingCalendarAddOnDay => 'จดรายการวันนี้';
+
+  @override
+  String get spendingCalendarNoTransactions => 'ไม่มีรายการในวันนี้';
+
+  @override
+  String get spendingCalendarNoSpendBadge => 'วันไม่ใช้เงิน ✨';
+
+  @override
+  String get spendingCalendarHeatLegendLow => 'น้อย';
+
+  @override
+  String get spendingCalendarHeatLegendHigh => 'หนัก';
+
+  @override
+  String get spendingCalendarTodayChip => 'วันนี้';
+
+  @override
+  String spendingCalendarDayItemsCount(int count) {
+    return '$count รายการ';
+  }
+
+  @override
+  String spendingCalendarHighestDay(int day, String amount) {
+    return 'วันจ่ายหนักสุด: วันที่ $day ($amount)';
+  }
 }

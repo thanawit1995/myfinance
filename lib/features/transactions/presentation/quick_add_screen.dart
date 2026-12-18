@@ -37,6 +37,7 @@ class QuickAddScreen extends ConsumerStatefulWidget {
   final String? initialPolicyId;
   final int? initialAmountSatang;
   final String? initialNote;
+  final DateTime? initialDate;
 
   const QuickAddScreen({
     super.key,
@@ -47,6 +48,7 @@ class QuickAddScreen extends ConsumerStatefulWidget {
     this.initialPolicyId,
     this.initialAmountSatang,
     this.initialNote,
+    this.initialDate,
   });
 
   @override
@@ -115,8 +117,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _accruedWorkPeriod = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+    if (widget.initialDate != null) {
+      _transactionDate = widget.initialDate!;
+    }
+    _accruedWorkPeriod =
+        '${_transactionDate.year}-${_transactionDate.month.toString().padLeft(2, '0')}';
     if (widget.initialType != null) {
       _transactionType = widget.initialType!.toLowerCase();
     }

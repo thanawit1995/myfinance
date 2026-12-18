@@ -761,5 +761,43 @@
   "calculatorApplyTooltip": "Calculate result (=)",
   "calculatorDivByZeroError": "Cannot divide by 0",
   "calculatorInvalidExpression": "Invalid calculation",
-  "calculatorPreviewPrefix": "Result"
+  "calculatorPreviewPrefix": "Result",
+  "spendingCalendarTitle": "Spending Calendar",
+  "spendingCalendarTooltip": "Daily Spending Calendar",
+  "spendingCalendarTotalExpense": "Total Expense",
+  "spendingCalendarTotalIncome": "Total Income",
+  "spendingCalendarDailyAvg": "Daily Avg",
+  "spendingCalendarNoSpendDays": "No-Spend Days",
+  "spendingCalendarDaysUnit": "{count}d",
+  "@spendingCalendarDaysUnit": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "spendingCalendarExcludeFixCost": "Exclude Fix Cost",
+  "spendingCalendarExcludedNote": "Hidden Fix Cost/Projects {amount}",
+  "@spendingCalendarExcludedNote": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "spendingCalendarAddOnDay": "Add on This Day",
+  "spendingCalendarNoTransactions": "No transactions on this day",
+  "spendingCalendarNoSpendBadge": "No-Spend Day ✨",
+  "spendingCalendarHeatLegendLow": "Low",
+  "spendingCalendarHeatLegendHigh": "High",
+  "spendingCalendarTodayChip": "Today",
+  "spendingCalendarDayItemsCount": "{count} items",
+  "@spendingCalendarDayItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "spendingCalendarHighestDay": "Peak day: Day {day} ({amount})",
+  "@spendingCalendarHighestDay": {
+    "placeholders": {
+      "day": { "type": "int" },
+      "amount": { "type": "String" }
+    }
+  }
 }

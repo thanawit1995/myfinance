@@ -11,6 +11,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../domain/summary_report_engine.dart';
 import 'period_comparison_screen.dart';
+import 'spending_calendar_screen.dart';
 
 export '../domain/summary_report_engine.dart' show ReportGranularity;
 
@@ -207,6 +208,24 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            key: const Key('summary_appbar_calendar_btn'),
+            icon: Icon(
+              Icons.calendar_month_rounded,
+              size: 21,
+              color: VaultTheme.primaryText(context),
+            ),
+            tooltip: l10n.spendingCalendarTooltip,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SpendingCalendarScreen(
+                    initialMonth: _cursorDate,
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             key: const Key('summary_appbar_compare_btn'),
             icon: Icon(

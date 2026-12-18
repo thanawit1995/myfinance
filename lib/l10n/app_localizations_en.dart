@@ -1672,4 +1672,63 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calculatorPreviewPrefix => 'Result';
+
+  @override
+  String get spendingCalendarTitle => 'Spending Calendar';
+
+  @override
+  String get spendingCalendarTooltip => 'Daily Spending Calendar';
+
+  @override
+  String get spendingCalendarTotalExpense => 'Total Expense';
+
+  @override
+  String get spendingCalendarTotalIncome => 'Total Income';
+
+  @override
+  String get spendingCalendarDailyAvg => 'Daily Avg';
+
+  @override
+  String get spendingCalendarNoSpendDays => 'No-Spend Days';
+
+  @override
+  String spendingCalendarDaysUnit(int count) {
+    return '${count}d';
+  }
+
+  @override
+  String get spendingCalendarExcludeFixCost => 'Exclude Fix Cost';
+
+  @override
+  String spendingCalendarExcludedNote(String amount) {
+    return 'Hidden Fix Cost/Projects $amount';
+  }
+
+  @override
+  String get spendingCalendarAddOnDay => 'Add on This Day';
+
+  @override
+  String get spendingCalendarNoTransactions => 'No transactions on this day';
+
+  @override
+  String get spendingCalendarNoSpendBadge => 'No-Spend Day ✨';
+
+  @override
+  String get spendingCalendarHeatLegendLow => 'Low';
+
+  @override
+  String get spendingCalendarHeatLegendHigh => 'High';
+
+  @override
+  String get spendingCalendarTodayChip => 'Today';
+
+  @override
+  String spendingCalendarDayItemsCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String spendingCalendarHighestDay(int day, String amount) {
+    return 'Peak day: Day $day ($amount)';
+  }
 }

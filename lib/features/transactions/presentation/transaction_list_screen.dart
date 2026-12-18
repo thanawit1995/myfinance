@@ -11,6 +11,7 @@ import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../investments/presentation/portfolio_screen.dart';
+import '../../summary/presentation/spending_calendar_screen.dart';
 import 'edit_transaction_dialog.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
@@ -209,6 +210,25 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                         ),
                       ),
                       const SizedBox(width: 4),
+                      // Spending Calendar shortcut
+                      IconButton(
+                        key: const Key('tx_list_calendar_btn'),
+                        icon: Icon(
+                          Icons.calendar_month_rounded,
+                          color: VaultTheme.secondaryText(context),
+                          size: 21,
+                        ),
+                        tooltip: l10n?.spendingCalendarTooltip ??
+                            (isThai ? 'ปฏิทินรายจ่ายรายวัน' : 'Daily Spending Calendar'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const SpendingCalendarScreen(),
+                            ),
+                          );
+                        },
+                      ),
                       // Search toggle
                       IconButton(
                         icon: Icon(

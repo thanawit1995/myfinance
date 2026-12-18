@@ -3151,6 +3151,108 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ผลลัพธ์'**
   String get calculatorPreviewPrefix;
+
+  /// No description provided for @spendingCalendarTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ปฏิทินรายจ่าย'**
+  String get spendingCalendarTitle;
+
+  /// No description provided for @spendingCalendarTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'ปฏิทินรายจ่ายรายวัน'**
+  String get spendingCalendarTooltip;
+
+  /// No description provided for @spendingCalendarTotalExpense.
+  ///
+  /// In th, this message translates to:
+  /// **'รายจ่ายรวม'**
+  String get spendingCalendarTotalExpense;
+
+  /// No description provided for @spendingCalendarTotalIncome.
+  ///
+  /// In th, this message translates to:
+  /// **'รายรับรวม'**
+  String get spendingCalendarTotalIncome;
+
+  /// No description provided for @spendingCalendarDailyAvg.
+  ///
+  /// In th, this message translates to:
+  /// **'เฉลี่ย/วัน'**
+  String get spendingCalendarDailyAvg;
+
+  /// No description provided for @spendingCalendarNoSpendDays.
+  ///
+  /// In th, this message translates to:
+  /// **'วันไม่ใช้เงิน'**
+  String get spendingCalendarNoSpendDays;
+
+  /// No description provided for @spendingCalendarDaysUnit.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} วัน'**
+  String spendingCalendarDaysUnit(int count);
+
+  /// No description provided for @spendingCalendarExcludeFixCost.
+  ///
+  /// In th, this message translates to:
+  /// **'ตัด Fix Cost'**
+  String get spendingCalendarExcludeFixCost;
+
+  /// No description provided for @spendingCalendarExcludedNote.
+  ///
+  /// In th, this message translates to:
+  /// **'ซ่อน Fix Cost/โครงการ {amount}'**
+  String spendingCalendarExcludedNote(String amount);
+
+  /// No description provided for @spendingCalendarAddOnDay.
+  ///
+  /// In th, this message translates to:
+  /// **'จดรายการวันนี้'**
+  String get spendingCalendarAddOnDay;
+
+  /// No description provided for @spendingCalendarNoTransactions.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่มีรายการในวันนี้'**
+  String get spendingCalendarNoTransactions;
+
+  /// No description provided for @spendingCalendarNoSpendBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'วันไม่ใช้เงิน ✨'**
+  String get spendingCalendarNoSpendBadge;
+
+  /// No description provided for @spendingCalendarHeatLegendLow.
+  ///
+  /// In th, this message translates to:
+  /// **'น้อย'**
+  String get spendingCalendarHeatLegendLow;
+
+  /// No description provided for @spendingCalendarHeatLegendHigh.
+  ///
+  /// In th, this message translates to:
+  /// **'หนัก'**
+  String get spendingCalendarHeatLegendHigh;
+
+  /// No description provided for @spendingCalendarTodayChip.
+  ///
+  /// In th, this message translates to:
+  /// **'วันนี้'**
+  String get spendingCalendarTodayChip;
+
+  /// No description provided for @spendingCalendarDayItemsCount.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} รายการ'**
+  String spendingCalendarDayItemsCount(int count);
+
+  /// No description provided for @spendingCalendarHighestDay.
+  ///
+  /// In th, this message translates to:
+  /// **'วันจ่ายหนักสุด: วันที่ {day} ({amount})'**
+  String spendingCalendarHighestDay(int day, String amount);
 }
 
 class _AppLocalizationsDelegate

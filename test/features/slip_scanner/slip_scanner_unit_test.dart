@@ -330,6 +330,16 @@ void main() {
         expectedCode: SlipScanException.quotaExceeded,
       );
 
+      // 502 upstream_error -> upstreamError (NOT networkError)
+      await expectError(
+        statusCode: 502,
+        body: jsonEncode({
+          'error_code': 'upstream_error',
+          'error': 'Gemini response contained no output text',
+        }),
+        expectedCode: SlipScanException.upstreamError,
+      );
+
       // is_bank_slip: false -> notASlip
       await expectError(
         statusCode: 200,
@@ -338,6 +348,44 @@ void main() {
         }),
         expectedCode: SlipScanException.notASlip,
       );
+    });
+
+    test('extractOutputText parses May 2026 Interactions API steps format and ignores thoughts',
+        () {
+      final rawStepsResponse = jsonEncode({
+        'id': 'int_abc123',
+        'steps': [
+          {
+            'type': 'user_input',
+            'content': [
+              {'type': 'text', 'text': 'ignore user input'},
+            ],
+          },
+          {
+            'type': 'model_output',
+            'content': [
+              {'type': 'thought', 'text': 'internal reasoning'},
+              {
+                'type': 'text',
+                'text': jsonEncode({
+                  'is_bank_slip': true,
+                  'amount_thb': 250.0,
+                  'sender_bank': 'KBANK',
+                }),
+              },
+            ],
+          },
+        ],
+      });
+
+      final extracted = GeminiSlipScannerService.extractOutputText(rawStepsResponse);
+      final parsed = GeminiSlipScannerService.parseApiResponseJson(
+        extracted,
+        accounts: sampleAccounts,
+        categories: sampleCategories,
+      );
+      expect(parsed.amountSatang, 25000);
+      expect(parsed.matchedAccountId, 'acc-kbank');
     });
   });
 }

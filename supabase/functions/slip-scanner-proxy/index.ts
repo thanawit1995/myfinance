@@ -62,30 +62,60 @@ function stripCodeFences(raw: string): string {
 }
 
 function extractOutputText(decoded: Record<string, unknown>): string | null {
+  // 1. Modern Interactions API (Api-Revision: 2026-05-20) returns `steps`.
+  const steps = decoded.steps;
+  if (Array.isArray(steps) && steps.length > 0) {
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const step = steps[i] as Record<string, unknown> | null;
+      if (!step || step.type === 'user_input') continue;
+
+      const content = step.content;
+      if (Array.isArray(content)) {
+        for (let j = content.length - 1; j >= 0; j--) {
+          const part = content[j] as Record<string, unknown> | null;
+          if (!part || part.type === 'thought') continue;
+          if (typeof part.text === 'string' && part.text.trim().length > 0) {
+            return stripCodeFences(part.text);
+          }
+        }
+      }
+
+      if (step.type !== 'thought' && typeof step.text === 'string' && step.text.trim().length > 0) {
+        return stripCodeFences(step.text);
+      }
+    }
+  }
+
+  // 2. SDK sugar / direct property.
   const direct = decoded.output_text;
   if (typeof direct === 'string' && direct.trim().length > 0) {
     return stripCodeFences(direct);
   }
 
+  // 3. Legacy Interactions `outputs` array.
   const outputs = decoded.outputs;
   if (Array.isArray(outputs) && outputs.length > 0) {
     for (let i = outputs.length - 1; i >= 0; i--) {
       const item = outputs[i] as Record<string, unknown> | null;
-      if (item && typeof item.text === 'string' && item.text.trim().length > 0) {
+      if (!item || item.type === 'thought') continue;
+      if (typeof item.text === 'string' && item.text.trim().length > 0) {
         return stripCodeFences(item.text);
       }
     }
   }
 
+  // 4. Classic generateContent `candidates` fallback.
   const candidates = decoded.candidates;
   if (Array.isArray(candidates) && candidates.length > 0) {
     const first = candidates[0] as Record<string, unknown> | null;
     const content = first?.content as Record<string, unknown> | null;
     const parts = content?.parts;
     if (Array.isArray(parts) && parts.length > 0) {
-      const firstPart = parts[0] as Record<string, unknown> | null;
-      if (firstPart && typeof firstPart.text === 'string' && firstPart.text.trim().length > 0) {
-        return stripCodeFences(firstPart.text);
+      for (let j = parts.length - 1; j >= 0; j--) {
+        const part = parts[j] as Record<string, unknown> | null;
+        if (part && part.thought !== true && typeof part.text === 'string' && part.text.trim().length > 0) {
+          return stripCodeFences(part.text);
+        }
       }
     }
   }
@@ -149,6 +179,21 @@ function slipResponseFormat(): Record<string, unknown> {
   };
 }
 
+function extractSafeErrorMessage(rawText: string, apiKey: string): string {
+  let msg = rawText;
+  try {
+    const parsed = JSON.parse(rawText);
+    const errObj = Array.isArray(parsed) ? parsed[0]?.error : (parsed?.error ?? parsed);
+    if (errObj && typeof errObj.message === 'string') {
+      msg = errObj.message;
+    }
+  } catch {
+    // keep raw text snippet
+  }
+  const clean = apiKey ? msg.split(apiKey).join('[redacted]') : msg;
+  return clean.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
 async function verifyCallerSession(req: Request): Promise<boolean> {
   const allowAnon = (Deno.env.get('ALLOW_ANON_SCAN')?.trim().toLowerCase() ?? '') === 'true';
   if (allowAnon) return true;
@@ -184,7 +229,21 @@ async function callGeminiInteractions(params: {
   prompt: string;
   imageBase64: string;
   mimeType: string;
+  useLowThinking?: boolean;
 }): Promise<Response> {
+  const payload: Record<string, unknown> = {
+    model: params.model,
+    input: [
+      { type: 'text', text: params.prompt },
+      { type: 'image', data: params.imageBase64, mime_type: params.mimeType },
+    ],
+    response_format: slipResponseFormat(),
+  };
+
+  if (params.useLowThinking !== false) {
+    payload.generation_config = { thinking_level: 'low' };
+  }
+
   return await fetch(INTERACTIONS_ENDPOINT, {
     method: 'POST',
     headers: {
@@ -192,14 +251,7 @@ async function callGeminiInteractions(params: {
       'Content-Type': 'application/json',
       'Api-Revision': '2026-05-20',
     },
-    body: JSON.stringify({
-      model: params.model,
-      input: [
-        { type: 'text', text: params.prompt },
-        { type: 'image', data: params.imageBase64, mime_type: params.mimeType },
-      ],
-      response_format: slipResponseFormat(),
-    }),
+    body: JSON.stringify(payload),
   });
 }
 
@@ -265,43 +317,48 @@ Deno.serve(async (req: Request): Promise<Response> => {
       prompt,
       imageBase64: rawBase64,
       mimeType: safeMime,
+      useLowThinking: true,
     });
 
-    if (geminiResp.status === 404 && usedModel !== FALLBACK_MODEL) {
-      usedModel = FALLBACK_MODEL;
-      geminiResp = await callGeminiInteractions({
-        apiKey: geminiApiKey,
-        model: usedModel,
-        prompt,
-        imageBase64: rawBase64,
-        mimeType: safeMime,
-      });
+    if (!geminiResp.ok) {
+      const firstErrBody = await geminiResp.text();
+      const firstErrMsg = extractSafeErrorMessage(firstErrBody, geminiApiKey);
+      const shouldFallback =
+        geminiResp.status === 404 ||
+        (geminiResp.status === 400 &&
+          (firstErrMsg.toLowerCase().includes('thinking_level') ||
+            firstErrMsg.toLowerCase().includes('model')));
+
+      if (shouldFallback && usedModel !== FALLBACK_MODEL) {
+        usedModel = FALLBACK_MODEL;
+        geminiResp = await callGeminiInteractions({
+          apiKey: geminiApiKey,
+          model: usedModel,
+          prompt,
+          imageBase64: rawBase64,
+          mimeType: safeMime,
+          useLowThinking: false,
+        });
+      } else {
+        return mapGeminiErrorResponse(geminiResp.status, firstErrBody, firstErrMsg);
+      }
     }
 
     if (!geminiResp.ok) {
-      if (geminiResp.status === 400 || geminiResp.status === 401 || geminiResp.status === 403) {
-        return jsonResponse(
-          { error_code: 'invalid_api_key', error: 'Upstream Gemini API key error' },
-          503,
-        );
-      }
-      if (geminiResp.status === 429) {
-        return jsonResponse(
-          { error_code: 'quota_exceeded', error: 'Gemini API quota exceeded' },
-          429,
-        );
-      }
-      return jsonResponse(
-        { error_code: 'upstream_error', error: `Gemini API returned HTTP ${geminiResp.status}` },
-        502,
-      );
+      const errBody = await geminiResp.text();
+      const errMsg = extractSafeErrorMessage(errBody, geminiApiKey);
+      return mapGeminiErrorResponse(geminiResp.status, errBody, errMsg);
     }
 
     const decoded = (await geminiResp.json()) as Record<string, unknown>;
     const outputText = extractOutputText(decoded);
     if (!outputText) {
+      const keys = Object.keys(decoded).join(',');
       return jsonResponse(
-        { error_code: 'upstream_error', error: 'Gemini response contained no output text' },
+        {
+          error_code: 'upstream_error',
+          error: `Gemini response contained no output text (keys: ${keys})`,
+        },
         502,
       );
     }
@@ -317,3 +374,27 @@ Deno.serve(async (req: Request): Promise<Response> => {
     );
   }
 });
+
+function mapGeminiErrorResponse(status: number, rawBody: string, safeMsg: string): Response {
+  const isApiKeyErr =
+    status === 401 ||
+    status === 403 ||
+    (status === 400 && (rawBody.includes('API_KEY') || safeMsg.includes('API key')));
+
+  if (isApiKeyErr) {
+    return jsonResponse(
+      { error_code: 'invalid_api_key', error: `Upstream Gemini API key error: ${safeMsg}` },
+      503,
+    );
+  }
+  if (status === 429) {
+    return jsonResponse(
+      { error_code: 'quota_exceeded', error: 'Gemini API quota exceeded' },
+      429,
+    );
+  }
+  return jsonResponse(
+    { error_code: 'upstream_error', error: `Gemini HTTP ${status}: ${safeMsg}` },
+    502,
+  );
+}

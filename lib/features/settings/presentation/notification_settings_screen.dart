@@ -8,10 +8,8 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 
-/// Settings screen for managing Android Local Push Notifications:
-/// master switch, credit card due reminders, recurring bill alerts,
-/// insurance premium reminders, daily expense logging reminder,
-/// test notification button, and live upcoming schedule preview.
+/// Minimal, compact settings screen for managing Android Local Push
+/// Notifications with inline dropdown lead times and a 3-item capped schedule preview.
 class NotificationSettingsScreen extends ConsumerStatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -22,10 +20,13 @@ class NotificationSettingsScreen extends ConsumerStatefulWidget {
 
 class _NotificationSettingsScreenState
     extends ConsumerState<NotificationSettingsScreen> {
+  static const int _defaultPreviewLimit = 3;
+
   NotificationConfig _config = const NotificationConfig();
   List<ScheduledNotificationItem> _upcoming = const [];
   bool _isLoading = true;
   bool _isSyncing = false;
+  bool _showAllUpcoming = false;
   bool _didInit = false;
 
   @override
@@ -119,53 +120,13 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Future<void> _resyncNow() async {
-    final l10n = AppLocalizations.of(context)!;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    setState(() => _isSyncing = true);
-    final db = ref.read(databaseProvider);
-    final count = await NotificationService.resyncFromDatabase(
-      db,
-      isThai: isThai,
-      configOverride: _config,
-      requestPermissionIfEnabled: true,
-    );
-    final items = await NotificationService.loadUpcomingPreview(
-      db,
-      isThai: isThai,
-      configOverride: _config,
-    );
-    if (!mounted) return;
-    setState(() {
-      _upcoming = items;
-      _isSyncing = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.notificationResynced(count))),
-    );
-  }
-
   String _formatTime(int h, int m) {
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
 
-  String _formatScheduleDate(DateTime dt, bool isThai) {
+  String _formatCompactDate(DateTime dt, bool isThai) {
     final month = DateFormat.MMM(isThai ? 'th' : 'en').format(dt);
-    final time = _formatTime(dt.hour, dt.minute);
-    return '${dt.day} $month ${dt.year} • $time';
-  }
-
-  IconData _categoryIcon(String category) {
-    switch (category) {
-      case ScheduledNotificationItem.categoryCreditCard:
-        return Icons.credit_card_rounded;
-      case ScheduledNotificationItem.categoryRecurring:
-        return Icons.event_repeat_rounded;
-      case ScheduledNotificationItem.categoryInsurance:
-        return Icons.shield_outlined;
-      default:
-        return Icons.edit_notifications_outlined;
-    }
+    return '${dt.day} $month • ${_formatTime(dt.hour, dt.minute)}';
   }
 
   Color _categoryColor(BuildContext context, String category) {
@@ -191,6 +152,10 @@ class _NotificationSettingsScreenState
     final isDark = VaultTheme.isDark(context);
     final isAndroid = NotificationService.isSupportedPlatform;
 
+    final visibleUpcoming = _showAllUpcoming
+        ? _upcoming
+        : _upcoming.take(_defaultPreviewLimit).toList();
+
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
       appBar: AppBar(
@@ -201,12 +166,51 @@ class _NotificationSettingsScreenState
           l10n.notificationSettingsTitle,
           style: TextStyle(
             fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
+            fontSize: 16.5,
             fontWeight: FontWeight.w700,
             color: VaultTheme.primaryText(context),
             height: 1.3,
           ),
         ),
+        actions: [
+          if (_isSyncing)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Center(
+                child: SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.8,
+                    color: accent,
+                  ),
+                ),
+              ),
+            ),
+          if (_config.enabled)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: TextButton.icon(
+                key: const Key('notif_test_btn'),
+                onPressed: _sendTestNotification,
+                style: TextButton.styleFrom(
+                  foregroundColor: accent,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(44, 38),
+                ),
+                icon: const Icon(Icons.notifications_none_rounded, size: 17),
+                label: Text(
+                  l10n.notificationTestShort,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: accent,
+                  ),
+                ),
+              ),
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Divider(height: 1, thickness: 0.75, color: border),
@@ -218,91 +222,72 @@ class _NotificationSettingsScreenState
             ? Center(child: CircularProgressIndicator(color: accent))
             : Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 920),
+                  constraints: const BoxConstraints(maxWidth: 720),
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                     children: [
                       if (!isAndroid) ...[
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.35),
-                              width: 0.8,
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8, left: 2, right: 2),
+                          child: Text(
+                            l10n.notificationAndroidOnlyNote,
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontSize: 11.5,
+                              color: VaultTheme.mutedText(context),
+                              height: 1.35,
                             ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(Icons.info_outline_rounded,
-                                  size: 18, color: accent),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  l10n.notificationAndroidOnlyNote,
-                                  style: TextStyle(
-                                    fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 12.5,
-                                    color: VaultTheme.primaryText(context),
-                                    height: 1.35,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                        const SizedBox(height: 12),
                       ],
 
-                      // 1. Master Toggle Card
+                      // 1. Minimal Master Toggle
                       _buildCard(
                         context,
                         children: [
-                          SwitchListTile.adaptive(
-                            key: const Key('notif_master_switch'),
-                            value: _config.enabled,
-                            activeTrackColor: accent,
-                            title: Text(
-                              l10n.notificationMasterToggle,
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: VaultTheme.primaryText(context),
-                              ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
                             ),
-                            subtitle: Text(
-                              l10n.notificationMasterToggleDesc,
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 12,
-                                color: VaultTheme.secondaryText(context),
-                                height: 1.3,
-                              ),
-                            ),
-                            onChanged: (val) => _updateConfig(
-                              _config.copyWith(enabled: val),
-                              askPermission: val,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l10n.notificationMasterToggle,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: VaultTheme.primaryText(context),
+                                    ),
+                                  ),
+                                ),
+                                Switch.adaptive(
+                                  key: const Key('notif_master_switch'),
+                                  value: _config.enabled,
+                                  activeTrackColor: accent,
+                                  onChanged: (val) => _updateConfig(
+                                    _config.copyWith(enabled: val),
+                                    askPermission: val,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
 
                       if (_config.enabled) ...[
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
 
-                        // 2. Category Schedules
+                        // 2. Compact Notification Rules
                         _buildCard(
                           context,
                           children: [
-                            // Credit Cards
-                            _buildCategoryRow(
+                            _buildCompactCategoryRow(
                               context: context,
                               switchKey: const Key('notif_cc_switch'),
-                              icon: Icons.credit_card_rounded,
-                              iconColor: VaultTheme.negative(context),
                               title: l10n.notificationCreditCardTitle,
                               enabled: _config.creditCardEnabled,
                               onToggle: (v) => _updateConfig(
@@ -315,16 +300,14 @@ class _NotificationSettingsScreenState
                               ),
                               l10n: l10n,
                             ),
-                            Divider(height: 1, color: border),
-
-                            // Recurring Bills
-                            _buildCategoryRow(
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.7),
+                            ),
+                            _buildCompactCategoryRow(
                               context: context,
                               switchKey: const Key('notif_recurring_switch'),
-                              icon: Icons.event_repeat_rounded,
-                              iconColor: isDark
-                                  ? const Color(0xFF60A5FA)
-                                  : const Color(0xFF2563EB),
                               title: l10n.notificationRecurringTitle,
                               enabled: _config.recurringEnabled,
                               onToggle: (v) => _updateConfig(
@@ -337,14 +320,14 @@ class _NotificationSettingsScreenState
                               ),
                               l10n: l10n,
                             ),
-                            Divider(height: 1, color: border),
-
-                            // Insurance Policies
-                            _buildCategoryRow(
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.7),
+                            ),
+                            _buildCompactCategoryRow(
                               context: context,
                               switchKey: const Key('notif_insurance_switch'),
-                              icon: Icons.shield_outlined,
-                              iconColor: VaultTheme.positive(context),
                               title: l10n.notificationInsuranceTitle,
                               enabled: _config.insuranceEnabled,
                               onToggle: (v) => _updateConfig(
@@ -357,28 +340,14 @@ class _NotificationSettingsScreenState
                               ),
                               l10n: l10n,
                             ),
-                            Divider(height: 1, color: border),
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.7),
+                            ),
 
-                            // Bill & Due Date Time
-                            ListTile(
-                              leading: Icon(Icons.schedule_rounded,
-                                  color: VaultTheme.secondaryText(context)),
-                              title: Text(
-                                l10n.notificationBillTimeTitle,
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: VaultTheme.primaryText(context),
-                                ),
-                              ),
-                              trailing: _buildTimeBadge(
-                                context,
-                                _formatTime(
-                                  _config.billReminderHour,
-                                  _config.billReminderMinute,
-                                ),
-                              ),
+                            // Bill & Due Date Time (single minimal row)
+                            InkWell(
                               onTap: () => _pickTime(
                                 initialHour: _config.billReminderHour,
                                 initialMinute: _config.billReminderMinute,
@@ -389,289 +358,223 @@ class _NotificationSettingsScreenState
                                   ),
                                 ),
                               ),
-                            ),
-                            Divider(height: 1, color: border),
-
-                            // Daily Expense Logging Reminder
-                            SwitchListTile.adaptive(
-                              key: const Key('notif_daily_switch'),
-                              value: _config.dailyReminderEnabled,
-                              activeTrackColor: accent,
-                              secondary: Icon(
-                                Icons.edit_notifications_outlined,
-                                color: accent,
-                              ),
-                              title: Text(
-                                l10n.notificationDailyTitle,
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: VaultTheme.primaryText(context),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
                                 ),
-                              ),
-                              subtitle: Text(
-                                l10n.notificationDailyDesc,
-                                style: TextStyle(
-                                  fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 12,
-                                  color: VaultTheme.secondaryText(context),
-                                ),
-                              ),
-                              onChanged: (v) => _updateConfig(
-                                _config.copyWith(dailyReminderEnabled: v),
-                              ),
-                            ),
-                            if (_config.dailyReminderEnabled)
-                              ListTile(
-                                contentPadding: const EdgeInsets.only(
-                                  left: 56,
-                                  right: 16,
-                                  bottom: 4,
-                                ),
-                                title: Text(
-                                  l10n.notificationReminderTime,
-                                  style: TextStyle(
-                                    fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 13,
-                                    color: VaultTheme.secondaryText(context),
-                                  ),
-                                ),
-                                trailing: _buildTimeBadge(
-                                  context,
-                                  _formatTime(
-                                    _config.dailyReminderHour,
-                                    _config.dailyReminderMinute,
-                                  ),
-                                ),
-                                onTap: () => _pickTime(
-                                  initialHour: _config.dailyReminderHour,
-                                  initialMinute: _config.dailyReminderMinute,
-                                  onPicked: (h, m) => _updateConfig(
-                                    _config.copyWith(
-                                      dailyReminderHour: h,
-                                      dailyReminderMinute: m,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        // 3. Action Buttons (Test + Resync)
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Material(
-                                color: accent,
-                                borderRadius: BorderRadius.circular(12),
-                                child: InkWell(
-                                  key: const Key('notif_test_btn'),
-                                  borderRadius: BorderRadius.circular(12),
-                                  onTap: _sendTestNotification,
-                                  child: Container(
-                                    height: 46,
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12),
-                                    alignment: Alignment.center,
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.notifications_active_outlined,
-                                          size: 18,
-                                          color: isDark
-                                              ? const Color(0xFF161311)
-                                              : Colors.white,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        l10n.notificationBillTimeTitle,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: VaultTheme.primaryText(context),
                                         ),
-                                        const SizedBox(width: 6),
-                                        Flexible(
-                                          child: Text(
-                                            l10n.notificationSendTestButton,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontFamily: VaultTheme.fontFamily,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w700,
-                                              color: isDark
-                                                  ? const Color(0xFF161311)
-                                                  : Colors.white,
+                                      ),
+                                    ),
+                                    _buildInlineTimeChip(
+                                      context,
+                                      _formatTime(
+                                        _config.billReminderHour,
+                                        _config.billReminderMinute,
+                                      ),
+                                      accent,
+                                      isDark,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.7),
+                            ),
+
+                            // Daily Expense Logging Reminder (single compact row)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          l10n.notificationDailyTitle,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: VaultTheme.primaryText(
+                                              context,
                                             ),
                                           ),
                                         ),
+                                        if (_config.dailyReminderEnabled) ...[
+                                          const SizedBox(height: 2),
+                                          InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            onTap: () => _pickTime(
+                                              initialHour:
+                                                  _config.dailyReminderHour,
+                                              initialMinute:
+                                                  _config.dailyReminderMinute,
+                                              onPicked: (h, m) => _updateConfig(
+                                                _config.copyWith(
+                                                  dailyReminderHour: h,
+                                                  dailyReminderMinute: m,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                vertical: 2,
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '${l10n.notificationReminderTime} ${_formatTime(_config.dailyReminderHour, _config.dailyReminderMinute)}',
+                                                    style: VaultTheme.tabular(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: accent,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 2),
+                                                  Icon(
+                                                    Icons
+                                                        .keyboard_arrow_down_rounded,
+                                                    size: 15,
+                                                    color: accent,
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Material(
-                              color: VaultTheme.surface(context),
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                key: const Key('notif_resync_btn'),
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: _isSyncing ? null : _resyncNow,
-                                child: Container(
-                                  height: 46,
-                                  width: 48,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: border),
+                                  Switch.adaptive(
+                                    key: const Key('notif_daily_switch'),
+                                    value: _config.dailyReminderEnabled,
+                                    activeTrackColor: accent,
+                                    onChanged: (v) => _updateConfig(
+                                      _config.copyWith(
+                                        dailyReminderEnabled: v,
+                                      ),
+                                    ),
                                   ),
-                                  child: _isSyncing
-                                      ? SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: accent,
-                                          ),
-                                        )
-                                      : Icon(Icons.sync_rounded,
-                                          size: 20, color: accent),
-                                ),
+                                ],
                               ),
                             ),
                           ],
                         ),
 
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 10),
 
-                        // 4. Upcoming Schedule Preview
+                        // 3. Capped & Minimal Upcoming Schedule Preview
                         _buildCard(
                           context,
                           children: [
                             Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                              padding: const EdgeInsets.fromLTRB(
+                                14,
+                                10,
+                                14,
+                                8,
+                              ),
                               child: Text(
-                                l10n.notificationUpcomingHeader(_upcoming.length),
+                                l10n.notificationUpcomingHeader(
+                                  _upcoming.length,
+                                ),
                                 style: TextStyle(
                                   fontFamily: VaultTheme.fontFamily,
-                                  fontSize: 13.5,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: VaultTheme.primaryText(context),
+                                  color: VaultTheme.secondaryText(context),
                                 ),
                               ),
                             ),
-                            Divider(height: 1, color: border),
-                            if (_upcoming.isEmpty)
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.7),
+                            ),
+                            if (visibleUpcoming.isEmpty)
                               Padding(
-                                padding: const EdgeInsets.all(20),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 14,
+                                ),
                                 child: Text(
                                   l10n.notificationUpcomingEmpty,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontFamily: VaultTheme.fontFamily,
-                                    fontSize: 13,
-                                    color: VaultTheme.secondaryText(context),
+                                    fontSize: 12.5,
+                                    color: VaultTheme.mutedText(context),
                                   ),
                                 ),
                               )
                             else
-                              for (int i = 0; i < _upcoming.length; i++) ...[
-                                Builder(
-                                  builder: (context) {
-                                    final item = _upcoming[i];
-                                    final col = _categoryColor(
-                                      context,
-                                      item.category,
-                                    );
-                                    return Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 10,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Container(
-                                            width: 34,
-                                            height: 34,
-                                            decoration: BoxDecoration(
-                                              color: col.withValues(
-                                                alpha: isDark ? 0.22 : 0.12,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: Icon(
-                                              _categoryIcon(item.category),
-                                              size: 18,
-                                              color: col,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  item.title,
-                                                  style: TextStyle(
-                                                    fontFamily:
-                                                        VaultTheme.fontFamily,
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w600,
-                                                    color:
-                                                        VaultTheme.primaryText(
-                                                      context,
-                                                    ),
-                                                    height: 1.3,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  item.body,
-                                                  style: TextStyle(
-                                                    fontFamily:
-                                                        VaultTheme.fontFamily,
-                                                    fontSize: 12,
-                                                    color:
-                                                        VaultTheme.secondaryText(
-                                                      context,
-                                                    ),
-                                                    height: 1.3,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  item.repeatsDaily
-                                                      ? '${_formatScheduleDate(item.scheduledAt, isThai)} • ${l10n.notificationDailyRepeatLabel}'
-                                                      : _formatScheduleDate(
-                                                          item.scheduledAt,
-                                                          isThai,
-                                                        ),
-                                                  style: VaultTheme.tabular(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: col,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
+                              for (int i = 0; i < visibleUpcoming.length; i++) ...[
+                                _buildMinimalUpcomingRow(
+                                  context: context,
+                                  item: visibleUpcoming[i],
+                                  isThai: isThai,
                                 ),
-                                if (i < _upcoming.length - 1)
+                                if (i < visibleUpcoming.length - 1)
                                   Divider(
                                     height: 1,
-                                    color: border.withValues(alpha: 0.65),
+                                    thickness: 0.6,
+                                    color: border.withValues(alpha: 0.5),
                                   ),
                               ],
+                            if (_upcoming.length > _defaultPreviewLimit) ...[
+                              Divider(
+                                height: 1,
+                                thickness: 0.6,
+                                color: border.withValues(alpha: 0.7),
+                              ),
+                              InkWell(
+                                key: const Key('notif_toggle_all_upcoming'),
+                                onTap: () => setState(
+                                  () => _showAllUpcoming = !_showAllUpcoming,
+                                ),
+                                child: Container(
+                                  height: 40,
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _showAllUpcoming
+                                        ? l10n.notificationShowLessUpcoming
+                                        : l10n.notificationShowAllUpcoming(
+                                            _upcoming.length,
+                                          ),
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -687,8 +590,8 @@ class _NotificationSettingsScreenState
     return Material(
       color: VaultTheme.surface(context),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: VaultTheme.border(context), width: 0.9),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: VaultTheme.border(context), width: 0.8),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -698,20 +601,22 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildTimeBadge(BuildContext context, String label) {
-    final accent = VaultTheme.accent(context);
-    final isDark = VaultTheme.isDark(context);
+  Widget _buildInlineTimeChip(
+    BuildContext context,
+    String label,
+    Color accent,
+    bool isDark,
+  ) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: isDark ? 0.20 : 0.11),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accent.withValues(alpha: 0.35), width: 0.7),
+        color: accent.withValues(alpha: isDark ? 0.18 : 0.10),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         label,
         style: VaultTheme.tabular(
-          fontSize: 13,
+          fontSize: 12.5,
           fontWeight: FontWeight.w700,
           color: accent,
         ),
@@ -719,11 +624,9 @@ class _NotificationSettingsScreenState
     );
   }
 
-  Widget _buildCategoryRow({
+  Widget _buildCompactCategoryRow({
     required BuildContext context,
     required Key switchKey,
-    required IconData icon,
-    required Color iconColor,
     required String title,
     required bool enabled,
     required ValueChanged<bool> onToggle,
@@ -733,66 +636,138 @@ class _NotificationSettingsScreenState
     required AppLocalizations l10n,
   }) {
     final accent = VaultTheme.accent(context);
-    final isDark = VaultTheme.isDark(context);
+    final selectedLabel = selectedDays == 0
+        ? l10n.notificationSameDayOnly
+        : l10n.notificationDaysBefore(selectedDays);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SwitchListTile.adaptive(
-          key: switchKey,
-          value: enabled,
-          activeTrackColor: accent,
-          secondary: Icon(icon, color: iconColor),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontFamily: VaultTheme.fontFamily,
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: VaultTheme.primaryText(context),
-            ),
-          ),
-          onChanged: onToggle,
-        ),
-        if (enabled)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(56, 0, 14, 12),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: daysOptions.map((d) {
-                final isSelected = d == selectedDays;
-                final label = d == 0
-                    ? l10n.notificationSameDayOnly
-                    : l10n.notificationDaysBefore(d);
-                return ChoiceChip(
-                  selected: isSelected,
-                  label: Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: VaultTheme.fontFamily,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: isSelected
-                          ? accent
-                          : VaultTheme.secondaryText(context),
-                      height: 1.2,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: VaultTheme.fontFamily,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: VaultTheme.primaryText(context),
+                  ),
+                ),
+                if (enabled) ...[
+                  const SizedBox(height: 2),
+                  PopupMenuButton<int>(
+                    initialValue: selectedDays,
+                    onSelected: onSelectDays,
+                    padding: EdgeInsets.zero,
+                    itemBuilder: (_) => daysOptions
+                        .map(
+                          (d) => PopupMenuItem<int>(
+                            value: d,
+                            child: Text(
+                              d == 0
+                                  ? l10n.notificationSameDayOnly
+                                  : l10n.notificationDaysBefore(d),
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 13,
+                                fontWeight: d == selectedDays
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              selectedLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 15,
+                            color: accent,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  selectedColor: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-                  side: BorderSide(
-                    color: isSelected
-                        ? accent.withValues(alpha: 0.65)
-                        : VaultTheme.border(context),
-                  ),
-                  backgroundColor: VaultTheme.background(context),
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) => onSelectDays(d),
-                );
-              }).toList(),
+                ],
+              ],
             ),
           ),
-      ],
+          Switch.adaptive(
+            key: switchKey,
+            value: enabled,
+            activeTrackColor: accent,
+            onChanged: onToggle,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMinimalUpcomingRow({
+    required BuildContext context,
+    required ScheduledNotificationItem item,
+    required bool isThai,
+  }) {
+    final col = _categoryColor(context, item.category);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: col, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: VaultTheme.primaryText(context),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _formatCompactDate(item.scheduledAt, isThai),
+            style: VaultTheme.tabular(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: VaultTheme.mutedText(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

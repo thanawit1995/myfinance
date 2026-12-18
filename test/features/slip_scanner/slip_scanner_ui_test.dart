@@ -377,5 +377,53 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('shows AI failure message instead of no-internet when proxy returns 502 upstream_error',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      final svc = GeminiSlipScannerService(
+        accessTokenProvider: () => 'test-jwt',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({'error_code': 'upstream_error'}),
+            502,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        wrapApp(
+          db: db,
+          style: AppThemeStyle.vault,
+          mode: ThemeMode.dark,
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => SlipScanReviewSheet.show(
+                    ctx,
+                    imageBytes: png1x1,
+                    mimeType: 'image/png',
+                    scannerService: svc,
+                  ),
+                  child: const Text('OpenReview'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('OpenReview'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('ไม่สามารถอ่านสลิปได้ชั่วคราว'), findsOneWidget);
+      expect(find.textContaining('ไม่มีอินเทอร์เน็ต'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

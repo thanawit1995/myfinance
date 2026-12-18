@@ -134,6 +134,9 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
     switch (_errorCode) {
       case SlipScanException.serviceUnavailable:
         return l10n.slipScannerErrorServerUnavailable;
+      case SlipScanException.upstreamError:
+      case SlipScanException.parseError:
+        return l10n.slipScannerErrorAiFailed;
       case SlipScanException.imageTooLarge:
         return l10n.slipScannerErrorImageTooLarge;
       case SlipScanException.quotaExceeded:

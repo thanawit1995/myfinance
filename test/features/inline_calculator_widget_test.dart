@@ -93,7 +93,7 @@ void main() {
   }
 
   group('CalculatorAmountBar widget tests', () {
-    testWidgets('supports +, ÷2, =, backspace, and division-by-zero warning',
+    testWidgets('omits ÷2 and preview row so height never shifts during expression entry',
         (tester) async {
       final controller = TextEditingController(text: '840');
       addTearDown(controller.dispose);
@@ -116,27 +116,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap ÷2 -> "840÷2" and preview "= ฿420"
-      await tester.tap(find.text('÷2'));
+      expect(find.text('÷2'), findsNothing);
+      for (final op in ['+', '−', '×', '÷', '=']) {
+        expect(find.text(op), findsOneWidget);
+      }
+      expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
+
+      final heightBefore =
+          tester.getSize(find.byType(CalculatorAmountBar)).height;
+
+      await tester.tap(find.text('÷'));
       await tester.pumpAndSettle();
-      expect(controller.text, '840÷2');
-      expect(find.textContaining('= ฿420'), findsOneWidget);
+      expect(controller.text, '840÷');
+
+      controller.text = '840÷2';
+      await tester.pumpAndSettle();
+
+      // No shifting preview banner
+      expect(find.textContaining('ผลลัพธ์'), findsNothing);
+      final heightAfter =
+          tester.getSize(find.byType(CalculatorAmountBar)).height;
+      expect(heightAfter, heightBefore);
 
       // Tap = -> applies "420"
       await tester.tap(find.text('='));
       await tester.pumpAndSettle();
       expect(controller.text, '420');
 
-      // Tap + then type 0 -> check division by zero message
-      controller.text = '420÷0';
-      await tester.pumpAndSettle();
-      expect(find.text('หารด้วย 0 ไม่ได้'), findsOneWidget);
-
-      // Tap backspace -> "420÷" -> preview safely shows 420
+      // Backspace works cleanly
       await tester.tap(find.byIcon(Icons.backspace_outlined));
       await tester.pumpAndSettle();
-      expect(controller.text, '420÷');
-      expect(find.textContaining('= ฿420'), findsOneWidget);
+      expect(controller.text, '42');
     });
 
     testWidgets('renders cleanly across all 4 color states and 2 screen sizes',
@@ -178,7 +188,8 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          expect(find.textContaining('= ฿1,950'), findsOneWidget);
+          expect(find.text('÷2'), findsNothing);
+          expect(find.text('='), findsOneWidget);
           expect(tester.takeException(), isNull);
           controller.dispose();
         }
@@ -217,19 +228,14 @@ void main() {
       // Open calculator bar via toggle icon
       await tester.tap(find.byKey(const Key('quick_add_calc_toggle')));
       await tester.pumpAndSettle();
-      expect(find.text('÷2'), findsOneWidget);
+      expect(find.text('+'), findsOneWidget);
+      expect(find.text('÷2'), findsNothing);
 
-      // Enter 840+60 and tap ÷2 -> evaluates to 900÷2 (preview = ฿450)
+      // Enter 840+60 and verify bar evaluates directly on Save
       final amountField = find.byType(TextField).first;
       await tester.enterText(amountField, '840+60');
       await tester.pumpAndSettle();
-      expect(find.textContaining('= ฿900'), findsOneWidget);
 
-      await tester.tap(find.text('÷2'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('= ฿450'), findsOneWidget);
-
-      // Tap Save directly without pressing '=' -> should auto-evaluate to 45,000 satang
       final saveBtn = find.text('บันทึกรายการ');
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
@@ -237,8 +243,8 @@ void main() {
 
       final saved = await db.select(db.transactions).get();
       expect(saved.length, 1);
-      expect(saved.first.amountOriginalSatang, 45000);
-      expect(saved.first.amountThbSatang, 45000);
+      expect(saved.first.amountOriginalSatang, 90000);
+      expect(saved.first.amountThbSatang, 90000);
       expect(tester.takeException(), isNull);
     });
 
@@ -293,11 +299,16 @@ void main() {
 
       await tester.tap(find.byKey(const Key('edit_tx_calc_toggle')));
       await tester.pumpAndSettle();
-      expect(find.text('÷2'), findsOneWidget);
+      expect(find.text('÷2'), findsNothing);
+      expect(find.text('÷'), findsOneWidget);
 
-      await tester.tap(find.text('÷2'));
+      await tester.tap(find.text('÷'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('= ฿250'), findsOneWidget);
+
+      final amountField = find.widgetWithText(TextFormField, '500÷');
+      expect(amountField, findsOneWidget);
+      await tester.enterText(amountField, '500÷2');
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('='));
       await tester.pumpAndSettle();

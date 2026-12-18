@@ -3757,6 +3757,30 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง'**
   String get slipScannerErrorImageTooLarge;
+
+  /// No description provided for @slipScannerErrorAiFailed.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่สามารถอ่านสลิปได้ชั่วคราว กรุณาลองใหม่อีกครั้ง'**
+  String get slipScannerErrorAiFailed;
+
+  /// No description provided for @notificationTestShort.
+  ///
+  /// In th, this message translates to:
+  /// **'ทดสอบ'**
+  String get notificationTestShort;
+
+  /// No description provided for @notificationShowAllUpcoming.
+  ///
+  /// In th, this message translates to:
+  /// **'ดูทั้งหมด ({count})'**
+  String notificationShowAllUpcoming(int count);
+
+  /// No description provided for @notificationShowLessUpcoming.
+  ///
+  /// In th, this message translates to:
+  /// **'ย่อรายการ'**
+  String get notificationShowLessUpcoming;
 }
 
 class _AppLocalizationsDelegate

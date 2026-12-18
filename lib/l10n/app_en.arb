@@ -898,5 +898,14 @@
   "slipScannerAuthRequiredDesc": "Please sign in to your account to use the secure AI slip scanner.",
   "slipScannerSignInButton": "Sign In",
   "slipScannerErrorServerUnavailable": "Slip scanner server is unavailable. Please check the Supabase Edge Function setup.",
-  "slipScannerErrorImageTooLarge": "Slip image exceeds 10 MB limit. Please choose a smaller image."
+  "slipScannerErrorImageTooLarge": "Slip image exceeds 10 MB limit. Please choose a smaller image.",
+  "slipScannerErrorAiFailed": "Could not read the slip right now. Please try again.",
+  "notificationTestShort": "Test",
+  "notificationShowAllUpcoming": "Show all ({count})",
+  "@notificationShowAllUpcoming": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationShowLessUpcoming": "Show less"
 }

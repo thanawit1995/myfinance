@@ -11,6 +11,7 @@ import '../domain/slip_parse_result.dart';
 class SlipScanException implements Exception {
   static const String authRequired = 'auth_required';
   static const String serviceUnavailable = 'service_unavailable';
+  static const String upstreamError = 'upstream_error';
   static const String imageTooLarge = 'image_too_large';
   static const String quotaExceeded = 'quota_exceeded';
   static const String networkError = 'network_error';
@@ -31,7 +32,7 @@ class SlipScanException implements Exception {
 /// via Gemini AI Vision without storing any API key on client devices.
 class GeminiSlipScannerService {
   static const int maxImageBytes = 10 * 1024 * 1024;
-  static const Duration _requestTimeout = Duration(seconds: 35);
+  static const Duration _requestTimeout = Duration(seconds: 45);
 
   final http.Client _httpClient;
   final String _supabaseProjectUrl;
@@ -132,17 +133,19 @@ class GeminiSlipScannerService {
     if (status >= 200 && status < 300) return;
 
     String? errorCode;
+    String? detail;
     try {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) {
         errorCode = decoded['error_code']?.toString();
+        detail = decoded['error']?.toString();
       }
     } catch (_) {}
 
     if (status == 401 || errorCode == 'auth_required') {
       throw SlipScanException(
         SlipScanException.authRequired,
-        'Authentication required (HTTP $status)',
+        detail ?? 'Authentication required (HTTP $status)',
       );
     }
     if (status == 404 ||
@@ -151,28 +154,38 @@ class GeminiSlipScannerService {
         errorCode == 'invalid_api_key') {
       throw SlipScanException(
         SlipScanException.serviceUnavailable,
-        'Slip scanner service unavailable (HTTP $status)',
+        detail ?? 'Slip scanner service unavailable (HTTP $status)',
       );
     }
     if (status == 413 || errorCode == 'image_too_large') {
       throw SlipScanException(
         SlipScanException.imageTooLarge,
-        'Slip image too large (HTTP $status)',
+        detail ?? 'Slip image too large (HTTP $status)',
       );
     }
     if (status == 429 || errorCode == 'quota_exceeded') {
-      throw const SlipScanException(
+      throw SlipScanException(
         SlipScanException.quotaExceeded,
-        'Rate limit or quota exceeded (HTTP 429)',
+        detail ?? 'Rate limit or quota exceeded (HTTP 429)',
+      );
+    }
+    if (status == 400 ||
+        status >= 500 ||
+        errorCode == 'upstream_error' ||
+        errorCode == 'invalid_request') {
+      throw SlipScanException(
+        SlipScanException.upstreamError,
+        detail ?? 'Slip scanner AI error (HTTP $status)',
       );
     }
     throw SlipScanException(
-      SlipScanException.networkError,
-      'Slip scanner proxy returned HTTP $status',
+      SlipScanException.upstreamError,
+      detail ?? 'Slip scanner proxy returned HTTP $status',
     );
   }
 
-  /// Extracts JSON text from proxy response (`output_text`) or Gemini fallback structures.
+  /// Extracts JSON text from proxy response (`output_text`), modern Interactions
+  /// `steps`, legacy `outputs`, or classic `candidates`.
   static String extractOutputText(String responseBody) {
     try {
       final decoded = jsonDecode(responseBody);
@@ -185,11 +198,37 @@ class GeminiSlipScannerService {
         return _stripCodeFences(direct);
       }
 
+      final steps = decoded['steps'];
+      if (steps is List && steps.isNotEmpty) {
+        for (int i = steps.length - 1; i >= 0; i--) {
+          final step = steps[i];
+          if (step is! Map) continue;
+          if (step['type'] == 'user_input') continue;
+
+          final content = step['content'];
+          if (content is List) {
+            for (int j = content.length - 1; j >= 0; j--) {
+              final part = content[j];
+              if (part is! Map || part['type'] == 'thought') continue;
+              final t = part['text']?.toString().trim();
+              if (t != null && t.isNotEmpty) return _stripCodeFences(t);
+            }
+          }
+
+          if (step['type'] != 'thought' && step['text'] != null) {
+            final t = step['text'].toString().trim();
+            if (t.isNotEmpty) return _stripCodeFences(t);
+          }
+        }
+      }
+
       final outputs = decoded['outputs'];
       if (outputs is List && outputs.isNotEmpty) {
         for (int i = outputs.length - 1; i >= 0; i--) {
           final item = outputs[i];
-          if (item is Map && item['text'] != null) {
+          if (item is Map &&
+              item['type'] != 'thought' &&
+              item['text'] != null) {
             final t = item['text'].toString().trim();
             if (t.isNotEmpty) return _stripCodeFences(t);
           }
@@ -201,8 +240,12 @@ class GeminiSlipScannerService {
         final content = candidates.first['content'];
         final parts = content is Map ? content['parts'] : null;
         if (parts is List && parts.isNotEmpty) {
-          final t = parts.first['text']?.toString().trim();
-          if (t != null && t.isNotEmpty) return _stripCodeFences(t);
+          for (int j = parts.length - 1; j >= 0; j--) {
+            final part = parts[j];
+            if (part is! Map || part['thought'] == true) continue;
+            final t = part['text']?.toString().trim();
+            if (t != null && t.isNotEmpty) return _stripCodeFences(t);
+          }
         }
       }
 

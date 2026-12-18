@@ -1,6 +1,16 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (ย้าย Gemini API Key สแกนสลิปไปหลังบ้าน Supabase Edge Function + เอาเมนูตั้งค่า API Key ออกจากแอป)
+อัปเดตล่าสุด: 19 ธันวาคม 2026 (ปรับ UX หน้าแจ้งเตือนแบบ Minimal + ปรับปรุงแถบเครื่องคิดเลข + แก้บั๊ก Gemini AI สแกนสลิปแจ้งไม่มีอินเทอร์เน็ต)
+
+- [x] **UX/Bugfix — หน้าแจ้งเตือน Minimal, แถบเครื่องคิดเลขคงที่ และแก้บั๊กสแกนสลิป Gemini (`notification_settings_screen.dart`, `calculator_amount_bar.dart`, `supabase/functions/slip-scanner-proxy/index.ts`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`, `app_th.arb`, `app_en.arb`, tests) (19 ธ.ค. 2026)**:
+  - **ปรับหน้าแจ้งเตือนให้ Minimal และกระชับ (`notification_settings_screen.dart`)**:
+    - ยุบรวมปุ่มด้านล่างออก เหลือปุ่ม **ทดสอบ** แบบเรียบง่ายใน AppBar (และ auto-sync ทันทีเมื่อเปลี่ยนค่า), เปลี่ยนตัวเลือกวันล่วงหน้าจากกลุ่มชิป 12 ปุ่มเป็น Dropdown แบบอินไลน์ที่สะอาดตา, ลดระยะห่างในการ์ดให้กะทัดรัด, และจำกัดตัวอย่างตารางแจ้งเตือนล่วงหน้าเหลือสูงสุด **3 รายการ** (พร้อมปุ่ม `ดูทั้งหมด` / `ย่อรายการ` ด้านล่างเมื่อมีเกิน 3 รายการ)
+  - **ปรับแถบเครื่องคิดเลขในหน้าจดรายการ (`calculator_amount_bar.dart`)**:
+    - ตัดปุ่ม **หารสอง (`÷2`)** ออก เหลือปุ่มหลัก 6 ปุ่ม (`+`, `−`, `×`, `÷`, `⌫`, `=`) และเอาแถวแสดงผลลัพธ์ระหว่างพิมพ์ออกเพื่อไม่ให้หน้าจอขยับจนกดพลาด
+  - **แก้บั๊ก Gemini AI สแกนสลิปขึ้นข้อความไม่มีอินเทอร์เน็ต (`supabase/functions/slip-scanner-proxy/index.ts`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`)**:
+    - แก้สาเหตุที่แท้จริงใน `Api-Revision: 2026-05-20` ซึ่ง Gemini ส่งคำตอบกลับมาในฟิลด์ `steps` แทน `outputs` (และกำหนด `thinking_level: 'low'` เพื่อให้อ่านไวขึ้น) จน Edge Function เดิมส่ง HTTP 502 และฝั่งแอปแยกเป็น `networkError` ("ไม่มีอินเทอร์เน็ต")
+    - อัปเดตตัวอ่าน `steps` ทั้งฝั่ง Edge Function และแอป พร้อมแยก `SlipScanException.upstreamError` ออกจาก `networkError` ชัดเจน
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **518/518** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.7MB)
 
 - [x] **Supabase Edge Function Slip Scanner Proxy & ซ่อนเมนู API Key (`supabase/functions/slip-scanner-proxy/index.ts`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`, `settings_screen.dart`, `app_th.arb`, `app_en.arb`, `slip_scanner_unit_test.dart`, `slip_scanner_ui_test.dart`) (18 ธ.ค. 2026)**:
   - **ย้ายระบบอ่านสลิปไปหลังบ้าน (`supabase/functions/slip-scanner-proxy/index.ts`)**:

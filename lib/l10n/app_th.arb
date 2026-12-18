@@ -898,5 +898,14 @@
   "slipScannerAuthRequiredDesc": "เพื่อความปลอดภัยของระบบ AI กรุณาเข้าสู่ระบบบัญชีของคุณก่อนใช้งานสแกนสลิป",
   "slipScannerSignInButton": "เข้าสู่ระบบ",
   "slipScannerErrorServerUnavailable": "บริการสแกนสลิปบนเซิร์ฟเวอร์ยังไม่พร้อมใช้งาน กรุณาตรวจสอบการตั้งค่า Supabase",
-  "slipScannerErrorImageTooLarge": "ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง"
+  "slipScannerErrorImageTooLarge": "ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง",
+  "slipScannerErrorAiFailed": "ไม่สามารถอ่านสลิปได้ชั่วคราว กรุณาลองใหม่อีกครั้ง",
+  "notificationTestShort": "ทดสอบ",
+  "notificationShowAllUpcoming": "ดูทั้งหมด ({count})",
+  "@notificationShowAllUpcoming": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "notificationShowLessUpcoming": "ย่อรายการ"
 }

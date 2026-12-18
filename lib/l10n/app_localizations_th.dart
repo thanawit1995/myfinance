@@ -2014,4 +2014,19 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get slipScannerErrorImageTooLarge =>
       'ไฟล์รูปภาพมีขนาดใหญ่เกิน 10 MB กรุณาเลือกรูปที่เล็กลง';
+
+  @override
+  String get slipScannerErrorAiFailed =>
+      'ไม่สามารถอ่านสลิปได้ชั่วคราว กรุณาลองใหม่อีกครั้ง';
+
+  @override
+  String get notificationTestShort => 'ทดสอบ';
+
+  @override
+  String notificationShowAllUpcoming(int count) {
+    return 'ดูทั้งหมด ($count)';
+  }
+
+  @override
+  String get notificationShowLessUpcoming => 'ย่อรายการ';
 }

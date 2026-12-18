@@ -2007,4 +2007,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get slipScannerErrorImageTooLarge =>
       'Slip image exceeds 10 MB limit. Please choose a smaller image.';
+
+  @override
+  String get slipScannerErrorAiFailed =>
+      'Could not read the slip right now. Please try again.';
+
+  @override
+  String get notificationTestShort => 'Test';
+
+  @override
+  String notificationShowAllUpcoming(int count) {
+    return 'Show all ($count)';
+  }
+
+  @override
+  String get notificationShowLessUpcoming => 'Show less';
 }

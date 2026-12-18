@@ -118,13 +118,8 @@ void main() {
 
           expect(find.text('การแจ้งเตือน'), findsOneWidget);
           expect(find.byKey(const Key('notif_master_switch')), findsOneWidget);
-          await tester.scrollUntilVisible(
-            find.byKey(const Key('notif_test_btn')),
-            200,
-            scrollable: find.byType(Scrollable).first,
-          );
-          await tester.pumpAndSettle();
-          expect(find.text('ส่งแจ้งเตือนทดสอบ'), findsOneWidget);
+          expect(find.byKey(const Key('notif_test_btn')), findsOneWidget);
+          expect(find.text('ทดสอบ'), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }
@@ -181,7 +176,60 @@ void main() {
 
       final cfgAfterMasterOff = await NotificationConfig.load();
       expect(cfgAfterMasterOff.enabled, isFalse);
-      expect(find.text('ส่งแจ้งเตือนทดสอบ'), findsNothing);
+      expect(find.byKey(const Key('notif_test_btn')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('caps upcoming schedule preview to 3 items and expands cleanly',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      final now = DateTime.now();
+      for (int i = 2; i <= 4; i++) {
+        await db.into(db.accounts).insert(
+              AccountsCompanion.insert(
+                id: 'cc-$i',
+                name: 'Card $i',
+                accountType: 'credit_card',
+                currencyCode: 'THB',
+                isDomestic: true,
+                dueDay: Value(20 + i),
+                closingDay: const Value(5),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      }
+      addTearDown(db.close);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildApp(db: db, style: AppThemeStyle.vault, mode: ThemeMode.dark),
+      );
+      await tester.pumpAndSettle();
+
+      final toggleBtn = find.byKey(const Key('notif_toggle_all_upcoming'));
+      await tester.scrollUntilVisible(
+        toggleBtn,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ดูทั้งหมด ('), findsOneWidget);
+
+      await tester.tap(toggleBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('ย่อรายการ'), findsOneWidget);
+
+      await tester.ensureVisible(toggleBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(toggleBtn);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('ดูทั้งหมด ('), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

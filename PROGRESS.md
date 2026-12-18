@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (อัปเกรดระบบซิงก์ปุ่ม "ซิงค์ตอนนี้" แบบ Safe Manifest Reconciliation กู้คืนรายการที่ตกหล่นข้ามเครื่อง)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 5/5 ครบทั้ง 5 เฟส: สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+
+- [x] **Phase 5/5 — สแกนสลิปธนาคารไทยอัตโนมัติด้วย Gemini AI + แชร์สลิปเข้าแอป (`AndroidManifest.xml`, `MainActivity.kt`, `share_intent_service.dart`, `slip_parse_result.dart`, `gemini_slip_config.dart`, `gemini_slip_scanner_service.dart`, `slip_scanner_settings_screen.dart`, `slip_scan_review_sheet.dart`, `quick_add_screen.dart`, `settings_screen.dart`, `main_shell.dart`, `app_th.arb`, `app_en.arb`, `slip_scanner_unit_test.dart`, `slip_scanner_ui_test.dart`) (18 ธ.ค. 2026)**:
+  - **แชร์สลิปจากแอปธนาคารเข้า OURS ทันทีบน Android (`AndroidManifest.xml`, `MainActivity.kt`, `share_intent_service.dart`, `main_shell.dart`)**:
+    - เพิ่ม `ACTION_SEND` (`image/*`) และช่องทาง Native MethodChannel ใน `MainActivity.kt` ให้เลือก **"OURS"** จากเมนูแชร์ของแอปธนาคารบน OPPO Find X9 แล้วเปิดหน้าตรวจสลิปและกรอกฟอร์ม `QuickAddScreen` อัตโนมัติหลังผ่าน PIN/สแกนนิ้ว (ไม่กระทบ Windows/Web)
+  - **ตัวอ่านสลิป Gemini AI Vision (ทางเลือก C — เบาที่สุด ไม่เพิ่ม ML Kit) (`gemini_slip_config.dart`, `gemini_slip_scanner_service.dart`, `slip_parse_result.dart`)**:
+    - เก็บ Gemini API Key แบบเข้ารหัสเฉพาะในเครื่อง (`FlutterSecureStorage`) พร้อมหน้าตั้งค่า (`SlipScannerSettingsScreen`) ที่มีปุ่มทดสอบการเชื่อมต่อและเลือกโมเดล (`gemini-4-hydrogen` พร้อม fallback `gemini-3.5-flash-lite`)
+    - อ่านยอดเงิน (`Decimal` → `int` สตางค์), ค่าธรรมเนียม, วันเวลา (แปลง พ.ศ. → ค.ศ.), ธนาคารต้นทาง (จับคู่บัญชี `bank:<id>` ให้อัตโนมัติ), ชื่อร้าน/ผู้รับ, โน้ต, รหัสอ้างอิง (`slip_ref:...`), แนะนำหมวดหมู่, และ **เตือนสลิปซ้ำ** จากประวัติเดิม
+  - **สแกนจากปุ่มในหน้าบันทึกด่วน (`quick_add_screen.dart`, `slip_scan_review_sheet.dart`)**:
+    - เพิ่มปุ่ม **สแกนสลิป** ในแถบหัวข้อของ `QuickAddScreen` ใช้ได้ครบทั้ง Android, Windows PC และ Web App (PWA)
+  - **สรุปชุดพัฒนา 5 Phase**: ครบสมบูรณ์ทั้งหมด 5/5 Phase (Phase 1 เครื่องคิดเลข, Phase 2 ปฏิทินรายจ่าย, Phase 3 กราฟความมั่งคั่งสุทธิ, Phase 4 แจ้งเตือน Android, Phase 5 สแกนสลิป AI)
+  - **การทดสอบ & บิลด์**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **512/512** tests, `flutter build apk --release` สำเร็จ (`app-release.apk` 47.8MB)
 
 - [x] **Safe Manifest Reconciliation Sync & FK Protection (`sync_service.dart`, `backup_restore_screen.dart`, `sync_status_widget.dart`, `full_auto_sync_test.dart`) (18 ธ.ค. 2026)**:
   - **แก้ปัญหาซิงก์แล้วรายการเก่ายังขาด (`sync_service.dart`)**:

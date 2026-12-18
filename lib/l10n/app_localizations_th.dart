@@ -1735,4 +1735,68 @@ class AppLocalizationsTh extends AppLocalizations {
   String spendingCalendarHighestDay(int day, String amount) {
     return 'วันจ่ายหนักสุด: วันที่ $day ($amount)';
   }
+
+  @override
+  String get netWorthTrendTitle => 'กราฟความมั่งคั่งสุทธิ';
+
+  @override
+  String get netWorthTrendSubtitle =>
+      'ติดตามการเติบโตของสินทรัพย์สุทธิย้อนหลัง';
+
+  @override
+  String get netWorthTrendRange6M => '6 เดือน';
+
+  @override
+  String get netWorthTrendRange1Y => '1 ปี';
+
+  @override
+  String get netWorthTrendRange2Y => '2 ปี';
+
+  @override
+  String get netWorthTrendRangeAll => 'ทั้งหมด';
+
+  @override
+  String get netWorthTrendSeriesNet => 'ความมั่งคั่งสุทธิ';
+
+  @override
+  String get netWorthTrendSeriesAssets => 'สินทรัพย์รวม';
+
+  @override
+  String get netWorthTrendSeriesLiabilities => 'หนี้สินรวม';
+
+  @override
+  String get netWorthTrendIncludeInsurance => 'รวมประกันออมทรัพย์';
+
+  @override
+  String get netWorthTrendMomChange => 'เทียบเดือนก่อน';
+
+  @override
+  String get netWorthTrendYtdChange => 'เทียบต้นปี (YTD)';
+
+  @override
+  String get netWorthTrendAllTimeHigh => 'สูงสุดในช่วงนี้';
+
+  @override
+  String get netWorthTrendAvgMonthly => 'เฉลี่ย/เดือน';
+
+  @override
+  String get netWorthTrendBreakdownCash => 'เงินสด/บัญชี';
+
+  @override
+  String get netWorthTrendBreakdownInvest => 'พอร์ตลงทุน';
+
+  @override
+  String get netWorthTrendBreakdownInsurance => 'ประกันออมทรัพย์';
+
+  @override
+  String get netWorthTrendBreakdownDebt => 'หนี้สินรวม';
+
+  @override
+  String get netWorthTrendMonthlyTable => 'สรุปรายเดือน';
+
+  @override
+  String get netWorthTrendLandscapeTooltip => 'สลับแนวนอนเต็มจอ';
+
+  @override
+  String get netWorthTrendEmpty => 'ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ';
 }

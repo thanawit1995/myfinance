@@ -799,5 +799,26 @@
       "day": { "type": "int" },
       "amount": { "type": "String" }
     }
-  }
+  },
+  "netWorthTrendTitle": "กราฟความมั่งคั่งสุทธิ",
+  "netWorthTrendSubtitle": "ติดตามการเติบโตของสินทรัพย์สุทธิย้อนหลัง",
+  "netWorthTrendRange6M": "6 เดือน",
+  "netWorthTrendRange1Y": "1 ปี",
+  "netWorthTrendRange2Y": "2 ปี",
+  "netWorthTrendRangeAll": "ทั้งหมด",
+  "netWorthTrendSeriesNet": "ความมั่งคั่งสุทธิ",
+  "netWorthTrendSeriesAssets": "สินทรัพย์รวม",
+  "netWorthTrendSeriesLiabilities": "หนี้สินรวม",
+  "netWorthTrendIncludeInsurance": "รวมประกันออมทรัพย์",
+  "netWorthTrendMomChange": "เทียบเดือนก่อน",
+  "netWorthTrendYtdChange": "เทียบต้นปี (YTD)",
+  "netWorthTrendAllTimeHigh": "สูงสุดในช่วงนี้",
+  "netWorthTrendAvgMonthly": "เฉลี่ย/เดือน",
+  "netWorthTrendBreakdownCash": "เงินสด/บัญชี",
+  "netWorthTrendBreakdownInvest": "พอร์ตลงทุน",
+  "netWorthTrendBreakdownInsurance": "ประกันออมทรัพย์",
+  "netWorthTrendBreakdownDebt": "หนี้สินรวม",
+  "netWorthTrendMonthlyTable": "สรุปรายเดือน",
+  "netWorthTrendLandscapeTooltip": "สลับแนวนอนเต็มจอ",
+  "netWorthTrendEmpty": "ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ"
 }

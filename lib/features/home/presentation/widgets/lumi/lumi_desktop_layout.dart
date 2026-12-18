@@ -86,6 +86,7 @@ class LumiDesktopLayout extends StatelessWidget {
   final VoidCallback? onNavigateToSpecialProjects;
   final VoidCallback? onTurnOffSpecialProjectMode;
   final void Function(InsurancePolicy policy)? onPayInsurancePremium;
+  final VoidCallback? onOpenNetWorthTrend;
 
   const LumiDesktopLayout({
     super.key,
@@ -103,6 +104,7 @@ class LumiDesktopLayout extends StatelessWidget {
     this.onNavigateToSpecialProjects,
     this.onTurnOffSpecialProjectMode,
     this.onPayInsurancePremium,
+    this.onOpenNetWorthTrend,
   });
 
   @override
@@ -168,6 +170,7 @@ class LumiDesktopLayout extends StatelessWidget {
       onNavigateToCreditCards: onNavigateToCreditCards,
       onNavigateToAccruedIncome: onNavigateToAccruedIncome,
       onNavigateToInsurance: onNavigateToInsurance,
+      onOpenNetWorthTrend: onOpenNetWorthTrend,
     );
 
     final recentActivitySection = RecentActivityCard(

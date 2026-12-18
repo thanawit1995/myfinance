@@ -23,6 +23,7 @@ class FinancialOverviewCard extends StatelessWidget {
   final VoidCallback? onNavigateToCreditCards;
   final VoidCallback? onNavigateToAccruedIncome;
   final VoidCallback? onNavigateToInsurance;
+  final VoidCallback? onOpenNetWorthTrend;
 
   const FinancialOverviewCard({
     super.key,
@@ -45,6 +46,7 @@ class FinancialOverviewCard extends StatelessWidget {
     this.onNavigateToCreditCards,
     this.onNavigateToAccruedIncome,
     this.onNavigateToInsurance,
+    this.onOpenNetWorthTrend,
   });
 
   @override
@@ -94,56 +96,71 @@ class FinancialOverviewCard extends StatelessWidget {
 
           const SizedBox(height: 8),
 
-          // Net Worth Hero + MoM% pill
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    Money(netWorthSatang).format(symbol: '฿'),
-                    style: VaultTheme.tabular(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: isNetWorthPositive
-                          ? (isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32))
-                          : const Color(0xFFE64A63),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                decoration: BoxDecoration(
-                  color: isMoMPositive
-                      ? (isDark ? const Color(0xFF1E3A2B) : const Color(0xFFE8F5EE))
-                      : (isDark ? const Color(0xFF3F1D24) : const Color(0xFFFFECF0)),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isMoMPositive ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded,
-                      color: isMoMPositive ? const Color(0xFF4CAF50) : const Color(0xFFFF6B81),
-                      size: 16,
-                    ),
-                    Text(
-                      '${isMoMPositive ? '+' : ''}${momChangePercent.toStringAsFixed(1)}%',
-                      style: VaultTheme.tabular(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: isMoMPositive ? const Color(0xFF4CAF50) : const Color(0xFFFF6B81),
+          // Net Worth Hero + MoM% pill (tappable to open Net Worth Trend)
+          InkWell(
+            key: const Key('lumi_net_worth_trend_btn'),
+            onTap: onOpenNetWorthTrend,
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Money(netWorthSatang).format(symbol: '฿'),
+                        style: VaultTheme.tabular(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800,
+                          color: isNetWorthPositive
+                              ? (isDark ? VaultTheme.primaryText(context) : const Color(0xFF332B32))
+                              : const Color(0xFFE64A63),
+                        ),
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: isMoMPositive
+                          ? (isDark ? const Color(0xFF1E3A2B) : const Color(0xFFE8F5EE))
+                          : (isDark ? const Color(0xFF3F1D24) : const Color(0xFFFFECF0)),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isMoMPositive ? Icons.arrow_drop_up_rounded : Icons.arrow_drop_down_rounded,
+                          color: isMoMPositive ? const Color(0xFF4CAF50) : const Color(0xFFFF6B81),
+                          size: 16,
+                        ),
+                        Text(
+                          '${isMoMPositive ? '+' : ''}${momChangePercent.toStringAsFixed(1)}%',
+                          style: VaultTheme.tabular(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: isMoMPositive ? const Color(0xFF4CAF50) : const Color(0xFFFF6B81),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onOpenNetWorthTrend != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.show_chart_rounded,
+                      size: 18,
+                      color: VaultTheme.accent(context),
+                    ),
                   ],
-                ),
+                ],
               ),
-            ],
+            ),
           ),
 
           const SizedBox(height: 2),

@@ -1731,4 +1731,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String spendingCalendarHighestDay(int day, String amount) {
     return 'Peak day: Day $day ($amount)';
   }
+
+  @override
+  String get netWorthTrendTitle => 'Net Worth Trend';
+
+  @override
+  String get netWorthTrendSubtitle => 'Track your historical net worth growth';
+
+  @override
+  String get netWorthTrendRange6M => '6M';
+
+  @override
+  String get netWorthTrendRange1Y => '1Y';
+
+  @override
+  String get netWorthTrendRange2Y => '2Y';
+
+  @override
+  String get netWorthTrendRangeAll => 'All';
+
+  @override
+  String get netWorthTrendSeriesNet => 'Net Worth';
+
+  @override
+  String get netWorthTrendSeriesAssets => 'Total Assets';
+
+  @override
+  String get netWorthTrendSeriesLiabilities => 'Liabilities';
+
+  @override
+  String get netWorthTrendIncludeInsurance => 'Include Insurance Savings';
+
+  @override
+  String get netWorthTrendMomChange => 'vs Last Month';
+
+  @override
+  String get netWorthTrendYtdChange => 'YTD Change';
+
+  @override
+  String get netWorthTrendAllTimeHigh => 'Period High';
+
+  @override
+  String get netWorthTrendAvgMonthly => 'Avg / Month';
+
+  @override
+  String get netWorthTrendBreakdownCash => 'Cash & Bank';
+
+  @override
+  String get netWorthTrendBreakdownInvest => 'Investments';
+
+  @override
+  String get netWorthTrendBreakdownInsurance => 'Insurance Savings';
+
+  @override
+  String get netWorthTrendBreakdownDebt => 'Total Debt';
+
+  @override
+  String get netWorthTrendMonthlyTable => 'Monthly Breakdown';
+
+  @override
+  String get netWorthTrendLandscapeTooltip => 'Toggle Fullscreen Landscape';
+
+  @override
+  String get netWorthTrendEmpty => 'Not enough data to render trend';
 }

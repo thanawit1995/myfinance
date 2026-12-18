@@ -799,5 +799,26 @@
       "day": { "type": "int" },
       "amount": { "type": "String" }
     }
-  }
+  },
+  "netWorthTrendTitle": "Net Worth Trend",
+  "netWorthTrendSubtitle": "Track your historical net worth growth",
+  "netWorthTrendRange6M": "6M",
+  "netWorthTrendRange1Y": "1Y",
+  "netWorthTrendRange2Y": "2Y",
+  "netWorthTrendRangeAll": "All",
+  "netWorthTrendSeriesNet": "Net Worth",
+  "netWorthTrendSeriesAssets": "Total Assets",
+  "netWorthTrendSeriesLiabilities": "Liabilities",
+  "netWorthTrendIncludeInsurance": "Include Insurance Savings",
+  "netWorthTrendMomChange": "vs Last Month",
+  "netWorthTrendYtdChange": "YTD Change",
+  "netWorthTrendAllTimeHigh": "Period High",
+  "netWorthTrendAvgMonthly": "Avg / Month",
+  "netWorthTrendBreakdownCash": "Cash & Bank",
+  "netWorthTrendBreakdownInvest": "Investments",
+  "netWorthTrendBreakdownInsurance": "Insurance Savings",
+  "netWorthTrendBreakdownDebt": "Total Debt",
+  "netWorthTrendMonthlyTable": "Monthly Breakdown",
+  "netWorthTrendLandscapeTooltip": "Toggle Fullscreen Landscape",
+  "netWorthTrendEmpty": "Not enough data to render trend"
 }

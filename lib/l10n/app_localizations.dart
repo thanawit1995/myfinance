@@ -3253,6 +3253,132 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'วันจ่ายหนักสุด: วันที่ {day} ({amount})'**
   String spendingCalendarHighestDay(int day, String amount);
+
+  /// No description provided for @netWorthTrendTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'กราฟความมั่งคั่งสุทธิ'**
+  String get netWorthTrendTitle;
+
+  /// No description provided for @netWorthTrendSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ติดตามการเติบโตของสินทรัพย์สุทธิย้อนหลัง'**
+  String get netWorthTrendSubtitle;
+
+  /// No description provided for @netWorthTrendRange6M.
+  ///
+  /// In th, this message translates to:
+  /// **'6 เดือน'**
+  String get netWorthTrendRange6M;
+
+  /// No description provided for @netWorthTrendRange1Y.
+  ///
+  /// In th, this message translates to:
+  /// **'1 ปี'**
+  String get netWorthTrendRange1Y;
+
+  /// No description provided for @netWorthTrendRange2Y.
+  ///
+  /// In th, this message translates to:
+  /// **'2 ปี'**
+  String get netWorthTrendRange2Y;
+
+  /// No description provided for @netWorthTrendRangeAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งหมด'**
+  String get netWorthTrendRangeAll;
+
+  /// No description provided for @netWorthTrendSeriesNet.
+  ///
+  /// In th, this message translates to:
+  /// **'ความมั่งคั่งสุทธิ'**
+  String get netWorthTrendSeriesNet;
+
+  /// No description provided for @netWorthTrendSeriesAssets.
+  ///
+  /// In th, this message translates to:
+  /// **'สินทรัพย์รวม'**
+  String get netWorthTrendSeriesAssets;
+
+  /// No description provided for @netWorthTrendSeriesLiabilities.
+  ///
+  /// In th, this message translates to:
+  /// **'หนี้สินรวม'**
+  String get netWorthTrendSeriesLiabilities;
+
+  /// No description provided for @netWorthTrendIncludeInsurance.
+  ///
+  /// In th, this message translates to:
+  /// **'รวมประกันออมทรัพย์'**
+  String get netWorthTrendIncludeInsurance;
+
+  /// No description provided for @netWorthTrendMomChange.
+  ///
+  /// In th, this message translates to:
+  /// **'เทียบเดือนก่อน'**
+  String get netWorthTrendMomChange;
+
+  /// No description provided for @netWorthTrendYtdChange.
+  ///
+  /// In th, this message translates to:
+  /// **'เทียบต้นปี (YTD)'**
+  String get netWorthTrendYtdChange;
+
+  /// No description provided for @netWorthTrendAllTimeHigh.
+  ///
+  /// In th, this message translates to:
+  /// **'สูงสุดในช่วงนี้'**
+  String get netWorthTrendAllTimeHigh;
+
+  /// No description provided for @netWorthTrendAvgMonthly.
+  ///
+  /// In th, this message translates to:
+  /// **'เฉลี่ย/เดือน'**
+  String get netWorthTrendAvgMonthly;
+
+  /// No description provided for @netWorthTrendBreakdownCash.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินสด/บัญชี'**
+  String get netWorthTrendBreakdownCash;
+
+  /// No description provided for @netWorthTrendBreakdownInvest.
+  ///
+  /// In th, this message translates to:
+  /// **'พอร์ตลงทุน'**
+  String get netWorthTrendBreakdownInvest;
+
+  /// No description provided for @netWorthTrendBreakdownInsurance.
+  ///
+  /// In th, this message translates to:
+  /// **'ประกันออมทรัพย์'**
+  String get netWorthTrendBreakdownInsurance;
+
+  /// No description provided for @netWorthTrendBreakdownDebt.
+  ///
+  /// In th, this message translates to:
+  /// **'หนี้สินรวม'**
+  String get netWorthTrendBreakdownDebt;
+
+  /// No description provided for @netWorthTrendMonthlyTable.
+  ///
+  /// In th, this message translates to:
+  /// **'สรุปรายเดือน'**
+  String get netWorthTrendMonthlyTable;
+
+  /// No description provided for @netWorthTrendLandscapeTooltip.
+  ///
+  /// In th, this message translates to:
+  /// **'สลับแนวนอนเต็มจอ'**
+  String get netWorthTrendLandscapeTooltip;
+
+  /// No description provided for @netWorthTrendEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีข้อมูลเพียงพอสำหรับสร้างกราฟ'**
+  String get netWorthTrendEmpty;
 }
 
 class _AppLocalizationsDelegate

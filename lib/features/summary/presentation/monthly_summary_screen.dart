@@ -10,6 +10,7 @@ import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../domain/summary_report_engine.dart';
+import 'net_worth_trend_screen.dart';
 import 'period_comparison_screen.dart';
 import 'spending_calendar_screen.dart';
 
@@ -208,6 +209,22 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            key: const Key('summary_appbar_networth_btn'),
+            icon: Icon(
+              Icons.show_chart_rounded,
+              size: 21,
+              color: VaultTheme.primaryText(context),
+            ),
+            tooltip: l10n.netWorthTrendTitle,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const NetWorthTrendScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             key: const Key('summary_appbar_calendar_btn'),
             icon: Icon(

@@ -7,7 +7,9 @@ import '../../../../core/theme/vault_theme.dart';
 import '../../financial_health/domain/models/health_metric_result.dart';
 import '../../financial_health/presentation/financial_health_screen.dart';
 import '../../remittance/presentation/foreign_remittance_screen.dart';
+import '../../summary/presentation/net_worth_trend_screen.dart';
 import '../../tax/presentation/tax_screen.dart';
+import '../../../l10n/app_localizations.dart';
 
 class PlanScreen extends ConsumerWidget {
   const PlanScreen({super.key});
@@ -65,6 +67,10 @@ class PlanScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
 
+                // Card 0: Net Worth Trend
+                _buildNetWorthCard(context, data),
+                const SizedBox(height: 16),
+
                 // Card 1: Tax Planning
                 _buildTaxCard(context, data),
                 const SizedBox(height: 16),
@@ -79,6 +85,84 @@ class PlanScreen extends ConsumerWidget {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  // --- 0. Net Worth Trend Card ---
+  Widget _buildNetWorthCard(BuildContext context, _PlanDashboardData? data) {
+    final l10n = AppLocalizations.of(context);
+    final nwSatang = data?.netWorthSatang ?? 0;
+
+    return InkWell(
+      key: const Key('plan_net_worth_trend_card'),
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const NetWorthTrendScreen()),
+        );
+      },
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: VaultTheme.surface(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: VaultTheme.border(context), width: 0.75),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.show_chart_rounded, size: 20, color: VaultTheme.accent(context)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n?.netWorthTrendTitle ?? 'กราฟความมั่งคั่งสุทธิ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                            color: VaultTheme.primaryText(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: VaultTheme.mutedText(context)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              Money(nwSatang).format(symbol: '฿'),
+              style: VaultTheme.tabular(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: nwSatang >= 0
+                    ? VaultTheme.primaryText(context)
+                    : VaultTheme.negative(context),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n?.netWorthTrendSubtitle ?? 'ติดตามการเติบโตของสินทรัพย์สุทธิย้อนหลัง',
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 12,
+                color: VaultTheme.secondaryText(context),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -465,7 +549,17 @@ class PlanScreen extends ConsumerWidget {
       }
     } catch (_) {}
 
+    int netWorthSatang = 0;
+    try {
+      final accDao = ref.read(accountsDaoProvider);
+      final liabDao = ref.read(liabilitiesDaoProvider);
+      final nw = await accDao.getTotalNetWorthSatang();
+      final totalLiab = await liabDao.getTotalLiabilitiesSatang();
+      netWorthSatang = nw - totalLiab;
+    } catch (_) {}
+
     return _PlanDashboardData(
+      netWorthSatang: netWorthSatang,
       taxEstimatedSatang: estTax,
       taxWhtSatang: wht,
       foreignPrincipalUsdSatang: principalUsd,
@@ -482,6 +576,7 @@ class PlanScreen extends ConsumerWidget {
 }
 
 class _PlanDashboardData {
+  final int netWorthSatang;
   final int taxEstimatedSatang;
   final int taxWhtSatang;
   final int foreignPrincipalUsdSatang;
@@ -495,6 +590,7 @@ class _PlanDashboardData {
   final double savingsRatePercent;
 
   const _PlanDashboardData({
+    this.netWorthSatang = 0,
     required this.taxEstimatedSatang,
     required this.taxWhtSatang,
     required this.foreignPrincipalUsdSatang,

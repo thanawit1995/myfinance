@@ -10,6 +10,7 @@ import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/database/daos/investments_dao.dart';
 import '../../../../core/widgets/vault_add_sheet.dart';
 import '../../summary/presentation/monthly_summary_screen.dart';
+import '../../summary/presentation/net_worth_trend_screen.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/database/daos/insurance_dao.dart';
 import '../../../../core/database/daos/projects_dao.dart';
@@ -190,6 +191,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                   onNavigateToInsurance: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const InsurancePoliciesScreen()),
+                    );
+                  },
+                  onOpenNetWorthTrend: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const NetWorthTrendScreen()),
                     );
                   },
                   onNavigateToSpecialProjects: _navigateToSpecialProjectsTab,
@@ -1023,34 +1029,51 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                l10n?.netWorth ?? 'สินทรัพย์สุทธิ',
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 12.5,
-                  color: VaultTheme.secondaryText(context),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FittedBox(
-                  alignment: Alignment.centerLeft,
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    netWorthMoney.format(symbol: '฿'),
-                    style: VaultTheme.tabular(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w700,
-                      color: VaultTheme.primaryText(context),
+          InkWell(
+            key: const Key('vault_net_worth_trend_btn'),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const NetWorthTrendScreen()),
+              );
+            },
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Text(
+                    l10n?.netWorth ?? 'สินทรัพย์สุทธิ',
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12.5,
+                      color: VaultTheme.secondaryText(context),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FittedBox(
+                      alignment: Alignment.centerLeft,
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        netWorthMoney.format(symbol: '฿'),
+                        style: VaultTheme.tabular(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          color: VaultTheme.primaryText(context),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    Icons.show_chart_rounded,
+                    size: 18,
+                    color: VaultTheme.accent(context),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 10),
           _buildVaultOverviewRow(

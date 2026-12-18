@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 2/5: ปฏิทินรายจ่ายรายวัน Spending Calendar)
+อัปเดตล่าสุด: 18 ธันวาคม 2026 (Phase 3/5: กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง Net Worth Trend)
+
+- [x] **Phase 3/5 — กราฟเส้นความมั่งคั่งสุทธิย้อนหลัง (Net Worth Trend) (`net_worth_trend_engine.dart`, `net_worth_trend_screen.dart`, `vault_home_screen.dart`, `financial_overview_card.dart`, `lumi_desktop_layout.dart`, `plan_screen.dart`, `monthly_summary_screen.dart`, `app_th.arb`, `app_en.arb`, `net_worth_trend_engine_test.dart`, `net_worth_trend_screen_test.dart`) (18 ธ.ค. 2026)**:
+  - **เครื่องยนต์คำนวณความมั่งคั่งสุทธิย้อนหลัง (`net_worth_trend_engine.dart`)**:
+    - สร้างยอดสินทรัพย์/หนี้สิน ณ สิ้นเดือนย้อนหลัง (6 เดือน / 1 ปี / 2 ปี / ทั้งหมด) จากข้อมูลจริงในระบบโดยไม่ต้องแก้ Schema: เงินสด/บัญชีทุกสกุลเงิน (`FxRates` + `Decimal`), มูลค่าพอร์ตลงทุนจาก `InvestmentLots` / `InvestmentSales` × `AssetPrices` (หรือต้นทุนตามสัดส่วน), ประกันออมทรัพย์, หักหนี้บัตรเครดิตและหนี้สินระยะยาว พร้อมตัวชี้วัด `MoM`, `YTD`, `สูงสุดในช่วงนี้` และ `เฉลี่ย/เดือน` (คำนวณด้วย `int` สตางค์และ `Decimal` แท้)
+  - **หน้ากราฟอินเทอร์แอคทีฟ (`net_worth_trend_screen.dart`)**:
+    - กราฟเส้นโค้ง `fl_chart` พร้อม Tooltip แตะดูรายละเอียดรายเดือน, ชิปเปิด/ปิดเส้น (`ความมั่งคั่งสุทธิ`, `สินทรัพย์รวม`, `หนี้สินรวม`), สวิตช์ **รวม/ไม่รวมประกันออมทรัพย์**, ปุ่มดู **แนวนอนเต็มจอ** บนมือถือ และตารางสรุปรายเดือนด้านล่าง รองรับครบ 4 โหมดสีและปี ค.ศ.
+  - **จุดเข้าถึง 4 จุด**: แตะการ์ดสินทรัพย์สุทธิบนหน้าแรกทั้งโหมด **VAULT (`VaultHomeScreen`)** และ **Lumi (`FinancialOverviewCard`)**, การ์ดบนสุดในหน้า **Plan (`PlanScreen`)**, และปุ่มกราฟเส้น 📈 บนแถบหัวข้อหน้า **สรุปภาพรวม (`MonthlySummaryScreen`)**
+  - **แผนงานที่เหลือในชุด 5 Phase**: Phase 4 (แจ้งเตือนจริงบนมือถือ Android), Phase 5 (สแกนสลิปธนาคารไทยด้วย Gemini AI + Share-to-OURS)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **485/485** tests
 
 - [x] **Phase 2/5 — ปฏิทินรายจ่ายรายวัน (Spending Calendar) (`spending_calendar_engine.dart`, `spending_calendar_screen.dart`, `transaction_list_screen.dart`, `monthly_summary_screen.dart`, `quick_add_screen.dart`, `app_th.arb`, `app_en.arb`, `spending_calendar_engine_test.dart`, `spending_calendar_screen_test.dart`) (18 ธ.ค. 2026)**:
   - **เครื่องยนต์สรุปรายจ่ายรายวัน (`spending_calendar_engine.dart`)**:

@@ -1874,4 +1874,126 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get notificationDailyRepeatLabel => 'เตือนซ้ำทุกวัน';
+
+  @override
+  String get slipScannerSettingsTitle => 'สแกนสลิปด้วย AI (Gemini)';
+
+  @override
+  String get slipScannerSettingsSubtitle =>
+      'ตั้งค่า Gemini API Key ฟรี เพื่ออ่านสลิปธนาคารไทยอัตโนมัติ';
+
+  @override
+  String get slipScannerButtonLabel => 'สแกนสลิป';
+
+  @override
+  String get slipScannerApiKeyLabel => 'Gemini API Key';
+
+  @override
+  String get slipScannerApiKeyHint =>
+      'วาง API Key จาก Google AI Studio (aistudio.google.com)';
+
+  @override
+  String get slipScannerApiKeyGuide =>
+      'รับ API Key ฟรีได้ที่ aistudio.google.com → Get API key → Create API key จากนั้นนำมาวางที่นี่ (เก็บแบบเข้ารหัสในเครื่องของคุณเท่านั้น)';
+
+  @override
+  String get slipScannerModelLabel => 'โมเดล AI ที่ใช้';
+
+  @override
+  String get slipScannerSaveKey => 'บันทึก API Key';
+
+  @override
+  String get slipScannerClearKey => 'ลบคีย์';
+
+  @override
+  String get slipScannerTestConnection => 'ทดสอบการเชื่อมต่อ';
+
+  @override
+  String get slipScannerKeySaved => 'บันทึก Gemini API Key เรียบร้อยแล้ว';
+
+  @override
+  String get slipScannerKeyCleared => 'ลบ Gemini API Key ออกจากเครื่องแล้ว';
+
+  @override
+  String get slipScannerTestSuccess =>
+      'เชื่อมต่อ Gemini AI สำเร็จ พร้อมสแกนสลิปแล้ว!';
+
+  @override
+  String get slipScannerReviewTitle => 'ผลการอ่านสลิป';
+
+  @override
+  String get slipScannerScanning => 'กำลังอ่านสลิปด้วย Gemini AI...';
+
+  @override
+  String get slipScannerMissingKeyTitle => 'ยังไม่ได้ตั้งค่า Gemini API Key';
+
+  @override
+  String get slipScannerMissingKeyDesc =>
+      'ตั้งค่า API Key ฟรี 1 ครั้ง เพื่ออ่านสลิปธนาคารไทยอัตโนมัติครบทุกช่อง';
+
+  @override
+  String get slipScannerOpenSettings => 'ไปตั้งค่า API Key';
+
+  @override
+  String get slipScannerApplyButton => 'เติมลงหน้าจดรายการ';
+
+  @override
+  String get slipScannerPickAnother => 'เลือกรูปอื่น';
+
+  @override
+  String get slipScannerDuplicateWarning =>
+      'พบรายการที่คล้ายกันในระบบแล้ว (สลิปนี้อาจเคยบันทึกไปแล้ว)';
+
+  @override
+  String get slipScannerFieldAmount => 'จำนวนเงิน';
+
+  @override
+  String get slipScannerFieldFee => 'ค่าธรรมเนียม';
+
+  @override
+  String get slipScannerFieldDate => 'วันและเวลา';
+
+  @override
+  String get slipScannerFieldBank => 'ธนาคารต้นทาง';
+
+  @override
+  String get slipScannerFieldAccount => 'บัญชีที่จับคู่ได้';
+
+  @override
+  String get slipScannerFieldRecipient => 'ผู้รับ / ร้านค้า';
+
+  @override
+  String get slipScannerFieldCategory => 'หมวดหมู่ที่แนะนำ';
+
+  @override
+  String get slipScannerFieldRef => 'รหัสอ้างอิง';
+
+  @override
+  String get slipScannerErrorInvalidKey =>
+      'API Key ไม่ถูกต้อง กรุณาตรวจสอบในหน้าตั้งค่า';
+
+  @override
+  String get slipScannerErrorQuota =>
+      'โควต้า API ชั่วคราวเต็ม กรุณารอสักครู่แล้วลองใหม่';
+
+  @override
+  String get slipScannerErrorNotSlip =>
+      'รูปภาพนี้ไม่ใช่สลิปโอนเงินหรือไม่สามารถอ่านยอดเงินได้';
+
+  @override
+  String get slipScannerErrorNetwork =>
+      'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาตรวจสอบสัญญาณแล้วลองใหม่';
+
+  @override
+  String get slipScannerShareTip =>
+      'เคล็ดลับบน Android: โอนเงินเสร็จในแอปธนาคารแล้วกด \'แชร์\' → เลือก \'OURS\' เพื่อสแกนทันที';
+
+  @override
+  String get slipScannerKeyConfigured => 'ตั้งค่า API Key แล้ว';
+
+  @override
+  String get slipScannerKeyNotConfigured => 'ยังไม่ได้ตั้งค่า API Key';
+
+  @override
+  String get slipScannerRetry => 'ลองใหม่';
 }

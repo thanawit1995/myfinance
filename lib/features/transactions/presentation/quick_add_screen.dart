@@ -1,5 +1,8 @@
+import 'dart:io';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart' hide Column;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -14,6 +17,8 @@ import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../budget/data/special_project_mode_provider.dart';
+import '../../slip_scanner/domain/slip_parse_result.dart';
+import '../../slip_scanner/presentation/slip_scan_review_sheet.dart';
 import '../../../../core/widgets/amount_expression_input_formatter.dart';
 import '../../../../core/widgets/calculator_amount_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
@@ -38,6 +43,9 @@ class QuickAddScreen extends ConsumerStatefulWidget {
   final int? initialAmountSatang;
   final String? initialNote;
   final DateTime? initialDate;
+  final String? initialAccountId;
+  final int? initialFeeSatang;
+  final String? initialTag;
 
   const QuickAddScreen({
     super.key,
@@ -49,6 +57,9 @@ class QuickAddScreen extends ConsumerStatefulWidget {
     this.initialAmountSatang,
     this.initialNote,
     this.initialDate,
+    this.initialAccountId,
+    this.initialFeeSatang,
+    this.initialTag,
   });
 
   @override
@@ -142,6 +153,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
       _note = widget.initialNote!;
       _noteController.text = _note;
     }
+    if (widget.initialFeeSatang != null && widget.initialFeeSatang! > 0) {
+      _feeThbSatang = widget.initialFeeSatang!;
+    }
+    if (widget.initialTag != null && widget.initialTag!.trim().isNotEmpty) {
+      _tag = (_tag == null || _tag!.isEmpty)
+          ? widget.initialTag!.trim()
+          : '$_tag,${widget.initialTag!.trim()}';
+    }
     _loadInitialData();
   }
 
@@ -184,9 +203,16 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
           _selectedPolicyName = policyName;
         }
         if (accounts.isNotEmpty) {
-          _selectedAccountId = accounts.first.id;
-          if (accounts.length > 1) {
-            _selectedDestinationAccountId = accounts[1].id;
+          if (widget.initialAccountId != null &&
+              accounts.any((a) => a.id == widget.initialAccountId)) {
+            _selectedAccountId = widget.initialAccountId;
+          } else {
+            _selectedAccountId = accounts.first.id;
+          }
+          final others =
+              accounts.where((a) => a.id != _selectedAccountId).toList();
+          if (others.isNotEmpty) {
+            _selectedDestinationAccountId = others.first.id;
           }
         }
         if (widget.initialCategoryId != null && categories.any((c) => c.id == widget.initialCategoryId)) {
@@ -300,6 +326,93 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
     return period;
   }
 
+
+  Future<void> _scanSlipFromPicker() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (picked == null || picked.files.isEmpty || !mounted) return;
+
+      final file = picked.files.single;
+      var bytes = file.bytes;
+      if ((bytes == null || bytes.isEmpty) && !kIsWeb && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null || bytes.isEmpty || !mounted) return;
+
+      final ext = (file.extension ?? '').toLowerCase();
+      final mime = ext == 'png'
+          ? 'image/png'
+          : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+
+      final parsed = await SlipScanReviewSheet.show(
+        context,
+        imageBytes: bytes,
+        mimeType: mime,
+      );
+      if (parsed == null || !mounted) return;
+
+      await _applySlipResult(parsed);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ไม่สามารถเปิดรูปสลิปได้: $e')),
+      );
+    }
+  }
+
+  Future<void> _applySlipResult(SlipParseResult parsed) async {
+    final targetType = parsed.transactionType;
+    final cats = await ref
+        .read(categoriesDaoProvider)
+        .getActiveCategories(targetType);
+    if (!mounted) return;
+
+    final formattedAmount =
+        AmountExpressionEvaluator.formatSatangForInput(parsed.amountSatang);
+    final suggestedNote = SlipParseResult.buildSuggestedNote(parsed);
+    final slipRefTag = SlipParseResult.buildSlipRefTag(parsed.transRef);
+
+    setState(() {
+      _transactionType = targetType;
+      _currentCategories = cats;
+      _amountString = formattedAmount;
+      _amountController.value = TextEditingValue(
+        text: formattedAmount,
+        selection: TextSelection.collapsed(offset: formattedAmount.length),
+      );
+      if (parsed.transactionDate != null) {
+        _transactionDate = parsed.transactionDate!;
+      }
+      if (parsed.matchedAccountId != null &&
+          _accounts.any((a) => a.id == parsed.matchedAccountId)) {
+        _selectedAccountId = parsed.matchedAccountId;
+      }
+      if (parsed.suggestedCategoryId != null &&
+          cats.any((c) => c.id == parsed.suggestedCategoryId)) {
+        _selectedCategoryId = parsed.suggestedCategoryId;
+      } else if (cats.isNotEmpty) {
+        _selectedCategoryId = cats.first.id;
+      }
+      if (suggestedNote.isNotEmpty) {
+        _note = suggestedNote;
+        _noteController.text = suggestedNote;
+      }
+      if (parsed.feeSatang > 0) {
+        _feeThbSatang = parsed.feeSatang;
+      }
+      if (slipRefTag != null) {
+        if (_tag == null || _tag!.isEmpty) {
+          _tag = slipRefTag;
+        } else if (!_tag!.contains(slipRefTag)) {
+          _tag = '$_tag,$slipRefTag';
+        }
+      }
+      _inferTaxCategory();
+    });
+  }
 
   Future<void> _showHistorySheet() async {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
@@ -1176,6 +1289,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('quick_add_scan_slip_btn'),
+            icon: const Icon(Icons.document_scanner_outlined, size: 21),
+            tooltip: l10n?.slipScannerButtonLabel ?? (isThai ? 'สแกนสลิป' : 'Scan Slip'),
+            onPressed: _scanSlipFromPicker,
+          ),
           TextButton.icon(
             icon: const Icon(Icons.history_rounded, size: 18),
             label: Text(isThai ? 'ประวัติ' : 'History'),

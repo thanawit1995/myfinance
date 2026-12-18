@@ -3505,6 +3505,228 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'เตือนซ้ำทุกวัน'**
   String get notificationDailyRepeatLabel;
+
+  /// No description provided for @slipScannerSettingsTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สแกนสลิปด้วย AI (Gemini)'**
+  String get slipScannerSettingsTitle;
+
+  /// No description provided for @slipScannerSettingsSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่า Gemini API Key ฟรี เพื่ออ่านสลิปธนาคารไทยอัตโนมัติ'**
+  String get slipScannerSettingsSubtitle;
+
+  /// No description provided for @slipScannerButtonLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'สแกนสลิป'**
+  String get slipScannerButtonLabel;
+
+  /// No description provided for @slipScannerApiKeyLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'Gemini API Key'**
+  String get slipScannerApiKeyLabel;
+
+  /// No description provided for @slipScannerApiKeyHint.
+  ///
+  /// In th, this message translates to:
+  /// **'วาง API Key จาก Google AI Studio (aistudio.google.com)'**
+  String get slipScannerApiKeyHint;
+
+  /// No description provided for @slipScannerApiKeyGuide.
+  ///
+  /// In th, this message translates to:
+  /// **'รับ API Key ฟรีได้ที่ aistudio.google.com → Get API key → Create API key จากนั้นนำมาวางที่นี่ (เก็บแบบเข้ารหัสในเครื่องของคุณเท่านั้น)'**
+  String get slipScannerApiKeyGuide;
+
+  /// No description provided for @slipScannerModelLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'โมเดล AI ที่ใช้'**
+  String get slipScannerModelLabel;
+
+  /// No description provided for @slipScannerSaveKey.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึก API Key'**
+  String get slipScannerSaveKey;
+
+  /// No description provided for @slipScannerClearKey.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบคีย์'**
+  String get slipScannerClearKey;
+
+  /// No description provided for @slipScannerTestConnection.
+  ///
+  /// In th, this message translates to:
+  /// **'ทดสอบการเชื่อมต่อ'**
+  String get slipScannerTestConnection;
+
+  /// No description provided for @slipScannerKeySaved.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึก Gemini API Key เรียบร้อยแล้ว'**
+  String get slipScannerKeySaved;
+
+  /// No description provided for @slipScannerKeyCleared.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบ Gemini API Key ออกจากเครื่องแล้ว'**
+  String get slipScannerKeyCleared;
+
+  /// No description provided for @slipScannerTestSuccess.
+  ///
+  /// In th, this message translates to:
+  /// **'เชื่อมต่อ Gemini AI สำเร็จ พร้อมสแกนสลิปแล้ว!'**
+  String get slipScannerTestSuccess;
+
+  /// No description provided for @slipScannerReviewTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ผลการอ่านสลิป'**
+  String get slipScannerReviewTitle;
+
+  /// No description provided for @slipScannerScanning.
+  ///
+  /// In th, this message translates to:
+  /// **'กำลังอ่านสลิปด้วย Gemini AI...'**
+  String get slipScannerScanning;
+
+  /// No description provided for @slipScannerMissingKeyTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่ได้ตั้งค่า Gemini API Key'**
+  String get slipScannerMissingKeyTitle;
+
+  /// No description provided for @slipScannerMissingKeyDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่า API Key ฟรี 1 ครั้ง เพื่ออ่านสลิปธนาคารไทยอัตโนมัติครบทุกช่อง'**
+  String get slipScannerMissingKeyDesc;
+
+  /// No description provided for @slipScannerOpenSettings.
+  ///
+  /// In th, this message translates to:
+  /// **'ไปตั้งค่า API Key'**
+  String get slipScannerOpenSettings;
+
+  /// No description provided for @slipScannerApplyButton.
+  ///
+  /// In th, this message translates to:
+  /// **'เติมลงหน้าจดรายการ'**
+  String get slipScannerApplyButton;
+
+  /// No description provided for @slipScannerPickAnother.
+  ///
+  /// In th, this message translates to:
+  /// **'เลือกรูปอื่น'**
+  String get slipScannerPickAnother;
+
+  /// No description provided for @slipScannerDuplicateWarning.
+  ///
+  /// In th, this message translates to:
+  /// **'พบรายการที่คล้ายกันในระบบแล้ว (สลิปนี้อาจเคยบันทึกไปแล้ว)'**
+  String get slipScannerDuplicateWarning;
+
+  /// No description provided for @slipScannerFieldAmount.
+  ///
+  /// In th, this message translates to:
+  /// **'จำนวนเงิน'**
+  String get slipScannerFieldAmount;
+
+  /// No description provided for @slipScannerFieldFee.
+  ///
+  /// In th, this message translates to:
+  /// **'ค่าธรรมเนียม'**
+  String get slipScannerFieldFee;
+
+  /// No description provided for @slipScannerFieldDate.
+  ///
+  /// In th, this message translates to:
+  /// **'วันและเวลา'**
+  String get slipScannerFieldDate;
+
+  /// No description provided for @slipScannerFieldBank.
+  ///
+  /// In th, this message translates to:
+  /// **'ธนาคารต้นทาง'**
+  String get slipScannerFieldBank;
+
+  /// No description provided for @slipScannerFieldAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'บัญชีที่จับคู่ได้'**
+  String get slipScannerFieldAccount;
+
+  /// No description provided for @slipScannerFieldRecipient.
+  ///
+  /// In th, this message translates to:
+  /// **'ผู้รับ / ร้านค้า'**
+  String get slipScannerFieldRecipient;
+
+  /// No description provided for @slipScannerFieldCategory.
+  ///
+  /// In th, this message translates to:
+  /// **'หมวดหมู่ที่แนะนำ'**
+  String get slipScannerFieldCategory;
+
+  /// No description provided for @slipScannerFieldRef.
+  ///
+  /// In th, this message translates to:
+  /// **'รหัสอ้างอิง'**
+  String get slipScannerFieldRef;
+
+  /// No description provided for @slipScannerErrorInvalidKey.
+  ///
+  /// In th, this message translates to:
+  /// **'API Key ไม่ถูกต้อง กรุณาตรวจสอบในหน้าตั้งค่า'**
+  String get slipScannerErrorInvalidKey;
+
+  /// No description provided for @slipScannerErrorQuota.
+  ///
+  /// In th, this message translates to:
+  /// **'โควต้า API ชั่วคราวเต็ม กรุณารอสักครู่แล้วลองใหม่'**
+  String get slipScannerErrorQuota;
+
+  /// No description provided for @slipScannerErrorNotSlip.
+  ///
+  /// In th, this message translates to:
+  /// **'รูปภาพนี้ไม่ใช่สลิปโอนเงินหรือไม่สามารถอ่านยอดเงินได้'**
+  String get slipScannerErrorNotSlip;
+
+  /// No description provided for @slipScannerErrorNetwork.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่สามารถเชื่อมต่ออินเทอร์เน็ตได้ กรุณาตรวจสอบสัญญาณแล้วลองใหม่'**
+  String get slipScannerErrorNetwork;
+
+  /// No description provided for @slipScannerShareTip.
+  ///
+  /// In th, this message translates to:
+  /// **'เคล็ดลับบน Android: โอนเงินเสร็จในแอปธนาคารแล้วกด \'แชร์\' → เลือก \'OURS\' เพื่อสแกนทันที'**
+  String get slipScannerShareTip;
+
+  /// No description provided for @slipScannerKeyConfigured.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งค่า API Key แล้ว'**
+  String get slipScannerKeyConfigured;
+
+  /// No description provided for @slipScannerKeyNotConfigured.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่ได้ตั้งค่า API Key'**
+  String get slipScannerKeyNotConfigured;
+
+  /// No description provided for @slipScannerRetry.
+  ///
+  /// In th, this message translates to:
+  /// **'ลองใหม่'**
+  String get slipScannerRetry;
 }
 
 class _AppLocalizationsDelegate

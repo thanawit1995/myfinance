@@ -21,6 +21,7 @@ import '../../backup/presentation/backup_restore_screen.dart';
 import 'trash_bin_screen.dart';
 import 'widget_settings_screen.dart';
 import 'notification_settings_screen.dart';
+import '../../slip_scanner/presentation/slip_scanner_settings_screen.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -225,6 +226,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       },
                     ),
                   ],
+                  _buildDivider(),
+                  _buildTile(
+                    tileKey: const Key('settings_slip_scanner_tile'),
+                    icon: Icons.document_scanner_rounded,
+                    iconColor: tealBadge,
+                    title: l10n?.slipScannerSettingsTitle ?? 'สแกนสลิปด้วย AI (Gemini)',
+                    subtitle: l10n?.slipScannerSettingsSubtitle ??
+                        'ตั้งค่า Gemini API Key ฟรี เพื่ออ่านสลิปธนาคารไทยอัตโนมัติ',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const SlipScannerSettingsScreen(),
+                        ),
+                      );
+                    },
+                  ),
                 ]),
 
                 const SizedBox(height: 18),

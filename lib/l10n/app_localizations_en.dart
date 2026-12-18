@@ -1868,4 +1868,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationDailyRepeatLabel => 'Repeats daily';
+
+  @override
+  String get slipScannerSettingsTitle => 'AI Slip Scanner (Gemini)';
+
+  @override
+  String get slipScannerSettingsSubtitle =>
+      'Configure free Gemini API Key to scan Thai bank slips';
+
+  @override
+  String get slipScannerButtonLabel => 'Scan Slip';
+
+  @override
+  String get slipScannerApiKeyLabel => 'Gemini API Key';
+
+  @override
+  String get slipScannerApiKeyHint =>
+      'Paste API key from Google AI Studio (aistudio.google.com)';
+
+  @override
+  String get slipScannerApiKeyGuide =>
+      'Get a free API key at aistudio.google.com → Get API key → Create API key, then paste it here (stored encrypted on your device only).';
+
+  @override
+  String get slipScannerModelLabel => 'AI Model';
+
+  @override
+  String get slipScannerSaveKey => 'Save API Key';
+
+  @override
+  String get slipScannerClearKey => 'Clear Key';
+
+  @override
+  String get slipScannerTestConnection => 'Test Connection';
+
+  @override
+  String get slipScannerKeySaved => 'Gemini API Key saved';
+
+  @override
+  String get slipScannerKeyCleared => 'Gemini API Key removed';
+
+  @override
+  String get slipScannerTestSuccess => 'Connected to Gemini AI successfully!';
+
+  @override
+  String get slipScannerReviewTitle => 'Slip Scan Result';
+
+  @override
+  String get slipScannerScanning => 'Reading slip with Gemini AI...';
+
+  @override
+  String get slipScannerMissingKeyTitle => 'Gemini API Key Not Set';
+
+  @override
+  String get slipScannerMissingKeyDesc =>
+      'Set up your free API key once to auto-read Thai bank slips';
+
+  @override
+  String get slipScannerOpenSettings => 'Open API Key Settings';
+
+  @override
+  String get slipScannerApplyButton => 'Fill Transaction Form';
+
+  @override
+  String get slipScannerPickAnother => 'Pick Another';
+
+  @override
+  String get slipScannerDuplicateWarning =>
+      'A similar transaction already exists (this slip may be a duplicate)';
+
+  @override
+  String get slipScannerFieldAmount => 'Amount';
+
+  @override
+  String get slipScannerFieldFee => 'Fee';
+
+  @override
+  String get slipScannerFieldDate => 'Date & Time';
+
+  @override
+  String get slipScannerFieldBank => 'Source Bank';
+
+  @override
+  String get slipScannerFieldAccount => 'Matched Account';
+
+  @override
+  String get slipScannerFieldRecipient => 'Recipient / Merchant';
+
+  @override
+  String get slipScannerFieldCategory => 'Suggested Category';
+
+  @override
+  String get slipScannerFieldRef => 'Reference No.';
+
+  @override
+  String get slipScannerErrorInvalidKey =>
+      'Invalid API Key. Please check your key in Settings.';
+
+  @override
+  String get slipScannerErrorQuota =>
+      'API quota limit reached. Please try again shortly.';
+
+  @override
+  String get slipScannerErrorNotSlip =>
+      'This image does not look like a bank slip or amount is unreadable.';
+
+  @override
+  String get slipScannerErrorNetwork =>
+      'Network error. Please check your connection and try again.';
+
+  @override
+  String get slipScannerShareTip =>
+      'Android Tip: After transferring in your bank app, tap Share → OURS to scan immediately.';
+
+  @override
+  String get slipScannerKeyConfigured => 'API Key configured';
+
+  @override
+  String get slipScannerKeyNotConfigured => 'API Key not set';
+
+  @override
+  String get slipScannerRetry => 'Retry';
 }

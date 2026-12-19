@@ -1,6 +1,11 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 19 ธันวาคม 2026 (จัดชิปกราฟความมั่งคั่งสุทธิแถวเดียว + ปรับ AppBar Title ทุกแท็บให้เหมือนหน้า "พอร์ตการลงทุน")
+อัปเดตล่าสุด: 19 ธันวาคม 2026 (เปลี่ยนโมเดลสแกนสลิปเป็น `gemini-3.5-flash-lite` พร้อม fallback อัตโนมัติ 3 ชั้นเมื่อ traffic สูง)
+
+- [x] **Slip Scanner Stability — เปลี่ยนโมเดลหลักเป็นรุ่น Flash-Lite ที่ไวและ traffic ต่ำกว่า (`supabase/functions/slip-scanner-proxy/index.ts`) (19 ธ.ค. 2026)**:
+  - เปลี่ยนโมเดลหลักจาก `gemini-4-hydrogen` (รุ่นใหม่ที่ traffic สูงและคิดนาน) เป็น **`gemini-3.5-flash-lite`** (`thinking_level: 'minimal'`) พร้อม fallback อัตโนมัติตามลำดับ **`gemini-3.1-flash-lite`** → **`gemini-3.6-flash`** (รองรับ Override ด้วย Secret `GEMINI_SLIP_MODEL` เหมือนเดิม)
+  - ขยายเงื่อนไขสลับโมเดลสำรองอัตโนมัติให้ครอบคลุม HTTP `429` (rate limit/quota), `500/502/503/504` (เซิร์ฟเวอร์โหลดหนัก/ล่ม), timeout (`12s` ต่อโมเดล), network error, ผลลัพธ์ว่าง และ `400` กรณีไม่รองรับ `thinking_level` (รีลองโมเดลเดิมแบบไม่ส่ง `thinking_level` ก่อน) โดยหยุดทันทีถ้าเป็น error คีย์ API (`401/403`)
+  - *ไม่ต้อง build APK ใหม่* — อัปเดตโค้ดใน **Supabase Dashboard → Edge Functions → `slip-scanner-proxy` → Code** แล้วกด Deploy ได้เลย
 
 - [x] **Typography & Layout Polish — ชิปกราฟความมั่งคั่งสุทธิบรรทัดเดียว & AppBar Title สม่ำเสมอทั้งแอป (`net_worth_trend_screen.dart`, `vault_theme.dart`, `money_screen.dart`, `plan_screen.dart`, `settings_screen.dart`, `notification_settings_screen.dart`, `monthly_summary_screen.dart`, `spending_calendar_screen.dart`, `period_comparison_screen.dart`, `transaction_list_screen.dart`, `net_worth_trend_screen_test.dart`) (19 ธ.ค. 2026)**:
   - **ชิป 3 ตัวในหน้ากราฟความมั่งคั่งสุทธิไม่หล่นบรรทัด (`net_worth_trend_screen.dart`)**:

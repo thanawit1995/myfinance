@@ -14,8 +14,9 @@ const corsHeaders: Record<string, string> = {
 };
 
 const INTERACTIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-const DEFAULT_MODEL = 'gemini-4-hydrogen';
-const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.6-flash'];
+const PER_ATTEMPT_TIMEOUT_MS = 12_000;
 const MAX_BASE64_LENGTH = 14_000_000;
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -223,13 +224,43 @@ async function verifyCallerSession(req: Request): Promise<boolean> {
   }
 }
 
+function defaultThinkingLevelForModel(model: string): 'minimal' | 'low' {
+  const m = model.toLowerCase();
+  if (m.startsWith('gemini-4') || m.includes('3.8-flash')) {
+    return 'low';
+  }
+  return 'minimal';
+}
+
+function isApiKeyError(status: number, rawBody: string, safeMsg: string): boolean {
+  return (
+    status === 401 ||
+    status === 403 ||
+    (status === 400 && (rawBody.includes('API_KEY') || safeMsg.includes('API key')))
+  );
+}
+
+function isRetryableModelStatus(status: number, safeMsg: string): boolean {
+  return (
+    status === 404 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    (status === 400 &&
+      (safeMsg.toLowerCase().includes('thinking_level') ||
+        safeMsg.toLowerCase().includes('model')))
+  );
+}
+
 async function callGeminiInteractions(params: {
   apiKey: string;
   model: string;
   prompt: string;
   imageBase64: string;
   mimeType: string;
-  useLowThinking?: boolean;
+  thinkingLevel?: 'minimal' | 'low' | null;
 }): Promise<Response> {
   const payload: Record<string, unknown> = {
     model: params.model,
@@ -240,19 +271,26 @@ async function callGeminiInteractions(params: {
     response_format: slipResponseFormat(),
   };
 
-  if (params.useLowThinking !== false) {
-    payload.generation_config = { thinking_level: 'low' };
+  if (params.thinkingLevel) {
+    payload.generation_config = { thinking_level: params.thinkingLevel };
   }
 
-  return await fetch(INTERACTIONS_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'x-goog-api-key': params.apiKey,
-      'Content-Type': 'application/json',
-      'Api-Revision': '2026-05-20',
-    },
-    body: JSON.stringify(payload),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PER_ATTEMPT_TIMEOUT_MS);
+  try {
+    return await fetch(INTERACTIONS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': params.apiKey,
+        'Content-Type': 'application/json',
+        'Api-Revision': '2026-05-20',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -307,81 +345,88 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const safeMime = normalizeMimeType(body.mime_type);
   const prompt = buildSlipPrompt(body.categories);
-  const primaryModel = Deno.env.get('GEMINI_SLIP_MODEL')?.trim() || DEFAULT_MODEL;
+  const envPrimary = Deno.env.get('GEMINI_SLIP_MODEL')?.trim();
+  const modelChain = Array.from(
+    new Set([envPrimary || DEFAULT_MODEL, DEFAULT_MODEL, ...FALLBACK_MODELS]),
+  );
 
-  try {
-    let usedModel = primaryModel;
-    let geminiResp = await callGeminiInteractions({
-      apiKey: geminiApiKey,
-      model: usedModel,
-      prompt,
-      imageBase64: rawBase64,
-      mimeType: safeMime,
-      useLowThinking: true,
-    });
+  let lastStatus = 502;
+  let lastRawBody = '';
+  let lastSafeMsg = 'All Gemini models failed';
 
-    if (!geminiResp.ok) {
-      const firstErrBody = await geminiResp.text();
-      const firstErrMsg = extractSafeErrorMessage(firstErrBody, geminiApiKey);
-      const shouldFallback =
-        geminiResp.status === 404 ||
-        (geminiResp.status === 400 &&
-          (firstErrMsg.toLowerCase().includes('thinking_level') ||
-            firstErrMsg.toLowerCase().includes('model')));
+  for (const model of modelChain) {
+    let thinkingLevel: 'minimal' | 'low' | null = defaultThinkingLevelForModel(model);
 
-      if (shouldFallback && usedModel !== FALLBACK_MODEL) {
-        usedModel = FALLBACK_MODEL;
-        geminiResp = await callGeminiInteractions({
+    // Allow one retry on the same model without thinking_level if rejected with 400.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const geminiResp = await callGeminiInteractions({
           apiKey: geminiApiKey,
-          model: usedModel,
+          model,
           prompt,
           imageBase64: rawBase64,
           mimeType: safeMime,
-          useLowThinking: false,
+          thinkingLevel,
         });
-      } else {
-        return mapGeminiErrorResponse(geminiResp.status, firstErrBody, firstErrMsg);
+
+        if (!geminiResp.ok) {
+          const errBody = await geminiResp.text();
+          const errMsg = extractSafeErrorMessage(errBody, geminiApiKey);
+          lastStatus = geminiResp.status;
+          lastRawBody = errBody;
+          lastSafeMsg = errMsg;
+
+          if (isApiKeyError(geminiResp.status, errBody, errMsg)) {
+            return mapGeminiErrorResponse(geminiResp.status, errBody, errMsg);
+          }
+
+          if (
+            attempt === 0 &&
+            thinkingLevel !== null &&
+            geminiResp.status === 400 &&
+            errMsg.toLowerCase().includes('thinking_level')
+          ) {
+            thinkingLevel = null;
+            continue;
+          }
+
+          if (isRetryableModelStatus(geminiResp.status, errMsg)) {
+            break; // try next model in chain
+          }
+
+          return mapGeminiErrorResponse(geminiResp.status, errBody, errMsg);
+        }
+
+        const decoded = (await geminiResp.json()) as Record<string, unknown>;
+        const outputText = extractOutputText(decoded);
+        if (!outputText) {
+          const keys = Object.keys(decoded).join(',');
+          lastStatus = 502;
+          lastRawBody = '';
+          lastSafeMsg = `Gemini (${model}) returned no output text (keys: ${keys})`;
+          break; // try next model in chain
+        }
+
+        return jsonResponse({ output_text: outputText, model }, 200);
+      } catch (err) {
+        lastStatus = 502;
+        lastRawBody = '';
+        lastSafeMsg =
+          err instanceof Error
+            ? (err.name === 'AbortError'
+                ? `Gemini (${model}) timed out after ${PER_ATTEMPT_TIMEOUT_MS}ms`
+                : err.message)
+            : `Failed to call Gemini (${model})`;
+        break; // try next model in chain
       }
     }
-
-    if (!geminiResp.ok) {
-      const errBody = await geminiResp.text();
-      const errMsg = extractSafeErrorMessage(errBody, geminiApiKey);
-      return mapGeminiErrorResponse(geminiResp.status, errBody, errMsg);
-    }
-
-    const decoded = (await geminiResp.json()) as Record<string, unknown>;
-    const outputText = extractOutputText(decoded);
-    if (!outputText) {
-      const keys = Object.keys(decoded).join(',');
-      return jsonResponse(
-        {
-          error_code: 'upstream_error',
-          error: `Gemini response contained no output text (keys: ${keys})`,
-        },
-        502,
-      );
-    }
-
-    return jsonResponse({ output_text: outputText, model: usedModel }, 200);
-  } catch (err) {
-    return jsonResponse(
-      {
-        error_code: 'upstream_error',
-        error: err instanceof Error ? err.message : 'Failed to call Gemini API',
-      },
-      502,
-    );
   }
+
+  return mapGeminiErrorResponse(lastStatus, lastRawBody, lastSafeMsg);
 });
 
 function mapGeminiErrorResponse(status: number, rawBody: string, safeMsg: string): Response {
-  const isApiKeyErr =
-    status === 401 ||
-    status === 403 ||
-    (status === 400 && (rawBody.includes('API_KEY') || safeMsg.includes('API key')));
-
-  if (isApiKeyErr) {
+  if (isApiKeyError(status, rawBody, safeMsg)) {
     return jsonResponse(
       { error_code: 'invalid_api_key', error: `Upstream Gemini API key error: ${safeMsg}` },
       503,

@@ -138,13 +138,8 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
         scrolledUnderElevation: 0,
         title: Text(
           l10n.netWorthTrendTitle,
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: VaultTheme.primaryText(context),
-            height: 1.3,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           if (isNarrowMobile || _isLandscape)
@@ -485,40 +480,49 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
         ),
         const SizedBox(height: 8),
 
-        // Compact series + insurance toggle pills
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _buildCompactTogglePill(
-              context: context,
-              pillKey: const Key('net_worth_show_assets_chip'),
-              label: l10n.netWorthTrendSeriesAssets,
-              selected: _showAssetsLine,
-              color: positive,
-              onTap: () => setState(() => _showAssetsLine = !_showAssetsLine),
+        // Compact single-row series + insurance toggle pills
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildCompactTogglePill(
+                  context: context,
+                  pillKey: const Key('net_worth_show_assets_chip'),
+                  label: l10n.netWorthTrendSeriesAssets,
+                  selected: _showAssetsLine,
+                  color: positive,
+                  onTap: () =>
+                      setState(() => _showAssetsLine = !_showAssetsLine),
+                ),
+                const SizedBox(width: 6),
+                _buildCompactTogglePill(
+                  context: context,
+                  pillKey: const Key('net_worth_show_liabilities_chip'),
+                  label: l10n.netWorthTrendSeriesLiabilities,
+                  selected: _showLiabilitiesLine,
+                  color: negative,
+                  onTap: () => setState(
+                      () => _showLiabilitiesLine = !_showLiabilitiesLine),
+                ),
+                const SizedBox(width: 6),
+                _buildCompactTogglePill(
+                  context: context,
+                  pillKey: const Key('net_worth_include_insurance_chip'),
+                  label: l10n.netWorthTrendIncludeInsurance,
+                  selected: _includeInsurance,
+                  color: accent,
+                  onTap: () {
+                    setState(() => _includeInsurance = !_includeInsurance);
+                    _loadData();
+                  },
+                ),
+              ],
             ),
-            _buildCompactTogglePill(
-              context: context,
-              pillKey: const Key('net_worth_show_liabilities_chip'),
-              label: l10n.netWorthTrendSeriesLiabilities,
-              selected: _showLiabilitiesLine,
-              color: negative,
-              onTap: () =>
-                  setState(() => _showLiabilitiesLine = !_showLiabilitiesLine),
-            ),
-            _buildCompactTogglePill(
-              context: context,
-              pillKey: const Key('net_worth_include_insurance_chip'),
-              label: l10n.netWorthTrendIncludeInsurance,
-              selected: _includeInsurance,
-              color: accent,
-              onTap: () {
-                setState(() => _includeInsurance = !_includeInsurance);
-                _loadData();
-              },
-            ),
-          ],
+          ),
         ),
       ],
     );
@@ -547,16 +551,16 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
         onTap: onTap,
         child: Container(
           height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-                size: 13,
+                size: 12.5,
                 color: selected ? color : inactiveColor.withValues(alpha: 0.7),
               ),
-              const SizedBox(width: 4.5),
+              const SizedBox(width: 4),
               Text(
                 label,
                 maxLines: 1,

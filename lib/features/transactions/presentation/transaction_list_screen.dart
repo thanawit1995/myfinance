@@ -157,11 +157,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
               scrolledUnderElevation: 0,
               title: Text(
                 widget.title ?? (l10n?.transactions ?? (isThai ? 'รายการธุรกรรม' : 'Transactions')),
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                  color: VaultTheme.primaryText(context),
-                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             )
           : null,

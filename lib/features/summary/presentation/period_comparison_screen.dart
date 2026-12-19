@@ -161,13 +161,6 @@ class _PeriodComparisonScreenState
           l10n.summaryCompareTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: primaryText,
-            height: 1.3,
-          ),
         ),
         actions: [
           if (isMobileScreen)

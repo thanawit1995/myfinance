@@ -212,13 +212,8 @@ class _SpendingCalendarScreenState
         scrolledUnderElevation: 0,
         title: Text(
           l10n.spendingCalendarTitle,
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: VaultTheme.primaryText(context),
-            height: 1.3,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           if (!_isViewingCurrentMonth)

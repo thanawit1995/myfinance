@@ -112,13 +112,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         scrolledUnderElevation: 0,
         title: Text(
           isThai ? 'การตั้งค่า' : 'Setting',
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: isThai ? 0.5 : 1.5,
-            color: VaultTheme.primaryText(context),
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),

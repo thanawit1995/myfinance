@@ -1,6 +1,13 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 19 ธันวาคม 2026 (ปรับสูตรความมั่งคั่งสุทธิหน้าหลัก + ลดขนาดชิป/ความเป็นการ์ดหน้ากราฟ + เคลียร์ AppBar และกราฟหน้าสรุปภาพรวม + ปรับ Dropdown หน้าแจ้งเตือน)
+อัปเดตล่าสุด: 19 ธันวาคม 2026 (จัดชิปกราฟความมั่งคั่งสุทธิแถวเดียว + ปรับ AppBar Title ทุกแท็บให้เหมือนหน้า "พอร์ตการลงทุน")
+
+- [x] **Typography & Layout Polish — ชิปกราฟความมั่งคั่งสุทธิบรรทัดเดียว & AppBar Title สม่ำเสมอทั้งแอป (`net_worth_trend_screen.dart`, `vault_theme.dart`, `money_screen.dart`, `plan_screen.dart`, `settings_screen.dart`, `notification_settings_screen.dart`, `monthly_summary_screen.dart`, `spending_calendar_screen.dart`, `period_comparison_screen.dart`, `transaction_list_screen.dart`, `net_worth_trend_screen_test.dart`) (19 ธ.ค. 2026)**:
+  - **ชิป 3 ตัวในหน้ากราฟความมั่งคั่งสุทธิไม่หล่นบรรทัด (`net_worth_trend_screen.dart`)**:
+    - เปลี่ยนจาก `Wrap` เป็น `Row` ภายใน `FittedBox(fit: BoxFit.scaleDown)` พร้อมลด padding/icon/gap ลงเล็กน้อย ให้ `สินทรัพย์รวม`, `หนี้สินรวม`, `รวมประกันออมทรัพย์` อยู่บนบรรทัดเดียวกันเสมอทุกระดับความกว้างหน้าจอ (เพิ่ม test ยืนยันพิกัดแนวตั้ง `dy` เท่ากันใน `net_worth_trend_screen_test.dart`)
+  - **ปรับ AppBar Title ให้เหมือนหน้า "พอร์ตการลงทุน" (`vault_theme.dart` และทุกแท็บหลัก/หน้ารายงาน/ตั้งค่า)**:
+    - ปรับ `VaultTheme.appBarTheme.titleTextStyle` เป็น `Noto Sans Thai`, `fontSize: 20`, `fontWeight: FontWeight.w700`, `letterSpacing: 0.2` ให้ตรงกับ `LumiTheme` และถอด `style:` override เดิมที่ทำให้ขนาดเล็กหรือช่องไฟกว้างผิดปกติ (`16.5–18px`, `letterSpacing: 0.5–2.5`) ออกจาก `MoneyScreen`, `PlanScreen`, `SettingsScreen`, `NotificationSettingsScreen`, `MonthlySummaryScreen`, `NetWorthTrendScreen`, `SpendingCalendarScreen`, `PeriodComparisonScreen`, `TransactionListScreen`
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **520/520** tests
 
 - [x] **UX/Calculation Polish — สูตรความมั่งคั่งสุทธิตรงกันทั้งแอป, หน้ากราฟความมั่งคั่งสุทธิ, หน้าสรุปภาพรวม และหน้าแจ้งเตือน (`accounts_dao.dart`, `plan_screen.dart`, `net_worth_trend_screen.dart`, `monthly_summary_screen.dart`, `notification_settings_screen.dart`, `app_dropdown.dart`, tests) (19 ธ.ค. 2026)**:
   - **ความมั่งคั่งสุทธิหน้าหลักตรงกับหน้ากราฟ (`accounts_dao.dart`, `plan_screen.dart`, `credit_card_engine_test.dart`)**:

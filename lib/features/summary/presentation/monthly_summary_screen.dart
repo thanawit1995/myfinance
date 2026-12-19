@@ -198,14 +198,8 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
         scrolledUnderElevation: 0,
         title: Text(
           isLumi ? '${l10n.summaryTitle} 🌸' : l10n.summaryHeaderVault,
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            letterSpacing: isLumi ? 0.3 : 1.8,
-            color: VaultTheme.primaryText(context),
-            height: 1.3,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           IconButton(

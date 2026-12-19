@@ -75,13 +75,8 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen> with SingleTickerProv
         scrolledUnderElevation: 0,
         title: Text(
           (l10n?.money ?? 'MONEY').toUpperCase(),
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 2.5,
-            color: VaultTheme.primaryText(context),
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),

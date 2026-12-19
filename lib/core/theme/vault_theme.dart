@@ -161,9 +161,9 @@ class VaultTheme {
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: darkPrimaryText,
-          letterSpacing: 0.5,
+          letterSpacing: 0.2,
         ),
       ),
       cardTheme: CardThemeData(
@@ -285,9 +285,9 @@ class VaultTheme {
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: lightPrimaryText,
-          letterSpacing: 0.5,
+          letterSpacing: 0.2,
         ),
       ),
       cardTheme: CardThemeData(

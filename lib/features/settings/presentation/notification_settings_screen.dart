@@ -151,13 +151,8 @@ class _NotificationSettingsScreenState
         scrolledUnderElevation: 0,
         title: Text(
           l10n.notificationSettingsTitle,
-          style: TextStyle(
-            fontFamily: VaultTheme.fontFamily,
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: VaultTheme.primaryText(context),
-            height: 1.3,
-          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           if (_isSyncing)

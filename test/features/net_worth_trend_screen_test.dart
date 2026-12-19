@@ -161,9 +161,16 @@ void main() {
           expect(find.text('กราฟความมั่งคั่งสุทธิ'), findsOneWidget);
           expect(find.text('฿50,000.00'), findsWidgets);
           expect(find.byType(FilterChip), findsNothing);
-          expect(find.byKey(const Key('net_worth_show_assets_chip')), findsOneWidget);
-          expect(find.byKey(const Key('net_worth_show_liabilities_chip')), findsOneWidget);
-          expect(find.byKey(const Key('net_worth_include_insurance_chip')), findsOneWidget);
+          final assetsChip = find.byKey(const Key('net_worth_show_assets_chip'));
+          final liabChip = find.byKey(const Key('net_worth_show_liabilities_chip'));
+          final insChip = find.byKey(const Key('net_worth_include_insurance_chip'));
+          expect(assetsChip, findsOneWidget);
+          expect(liabChip, findsOneWidget);
+          expect(insChip, findsOneWidget);
+          // All 3 toggle pills must stay aligned on a single horizontal row
+          final assetsY = tester.getCenter(assetsChip).dy;
+          expect(tester.getCenter(liabChip).dy, closeTo(assetsY, 1.0));
+          expect(tester.getCenter(insChip).dy, closeTo(assetsY, 1.0));
           expect(tester.takeException(), isNull);
         }
       }

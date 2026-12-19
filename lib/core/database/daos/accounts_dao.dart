@@ -368,11 +368,26 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
     return totalThb;
   }
 
-  /// Returns total net worth in THB satang across all active accounts, investments, and insurance savings.
-  /// If [portfolioValueSatang] is null, it automatically computes current portfolio value
-  /// via [investmentsDao.getPortfolioSummary()].
+  /// Returns total net worth in THB satang across all active accounts,
+  /// investments, and insurance savings, minus credit card debt and unlinked
+  /// long-term liabilities — matching [NetWorthTrendEngine].
+  /// If [portfolioValueSatang] is null, it automatically computes current
+  /// portfolio value via [investmentsDao.getPortfolioSummary()].
   Future<int> getTotalNetWorthSatang({int? portfolioValueSatang}) async {
-    final totalCash = await getTotalCashSatang();
+    final active = await getActiveAccounts();
+    int totalCash = 0;
+    int creditCardDebt = 0;
+
+    for (final acc in active) {
+      final breakdown = await getAccountBalanceBreakdown(acc.id);
+      if (acc.accountType == 'credit_card') {
+        if (breakdown.thbEquivalentSatang < 0) {
+          creditCardDebt += breakdown.thbEquivalentSatang.abs();
+        }
+      } else {
+        totalCash += breakdown.thbEquivalentSatang;
+      }
+    }
 
     int portVal = portfolioValueSatang ?? 0;
     if (portfolioValueSatang == null) {
@@ -387,6 +402,18 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
       insuranceSavings = await attachedDatabase.insuranceDao.getTotalInsuranceSavingsSatang();
     } catch (_) {}
 
-    return totalCash + portVal + insuranceSavings;
+    int longTermLiabilities = 0;
+    try {
+      final liabilities = await attachedDatabase.liabilitiesDao.getActiveLiabilities();
+      for (final liab in liabilities) {
+        if (liab.linkedAccountId == null &&
+            liab.liabilityType != 'credit_card' &&
+            liab.remainingPrincipalSatang > 0) {
+          longTermLiabilities += liab.remainingPrincipalSatang;
+        }
+      }
+    } catch (_) {}
+
+    return totalCash + portVal + insuranceSavings - creditCardDebt - longTermLiabilities;
   }
 }

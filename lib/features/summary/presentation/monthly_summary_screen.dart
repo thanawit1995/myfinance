@@ -10,7 +10,6 @@ import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/transaction_list_screen.dart';
 import '../domain/summary_report_engine.dart';
-import 'net_worth_trend_screen.dart';
 import 'period_comparison_screen.dart';
 import 'spending_calendar_screen.dart';
 
@@ -210,22 +209,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
         ),
         actions: [
           IconButton(
-            key: const Key('summary_appbar_networth_btn'),
-            icon: Icon(
-              Icons.show_chart_rounded,
-              size: 21,
-              color: VaultTheme.primaryText(context),
-            ),
-            tooltip: l10n.netWorthTrendTitle,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const NetWorthTrendScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
             key: const Key('summary_appbar_calendar_btn'),
             icon: Icon(
               Icons.calendar_month_rounded,
@@ -252,15 +235,6 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
             ),
             tooltip: l10n.summaryToggleComparison,
             onPressed: _openComparisonScreen,
-          ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, size: 21),
-            tooltip: l10n.summaryRefresh,
-            onPressed: () {
-              setState(() {
-                _invalidateCaches();
-              });
-            },
           ),
         ],
       ),
@@ -305,6 +279,7 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                     future: future,
                     initialData: _lastLoadedReportCache[cacheKey],
                     builder: (context, snapshot) {
+                      final isLoading = !snapshot.hasData;
                       final data = snapshot.data ?? PeriodReportData.empty(pageDate);
                       return _buildScrollablePageContent(
                         context: context,
@@ -312,6 +287,7 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                         data: data,
                         isLumi: isLumi,
                         isThai: isThai,
+                        isLoading: isLoading,
                       );
                     },
                   );
@@ -681,6 +657,7 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     required PeriodReportData data,
     required bool isLumi,
     required bool isThai,
+    required bool isLoading,
   }) {
     final border = VaultTheme.border(context);
 
@@ -713,7 +690,13 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (_granularity == ReportGranularity.monthly) ...[
-                                  _buildExpenseTrendSection(context, l10n, data, isLumi),
+                                  _buildExpenseTrendSection(
+                                    context,
+                                    l10n,
+                                    data,
+                                    isLumi,
+                                    isLoading: isLoading,
+                                  ),
                                   const SizedBox(height: 16),
                                   Divider(
                                     height: 1,
@@ -742,7 +725,13 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
 
                       // 4. Cumulative Expense Trend (monthly only, frameless)
                       if (_granularity == ReportGranularity.monthly) ...[
-                        _buildExpenseTrendSection(context, l10n, data, isLumi),
+                        _buildExpenseTrendSection(
+                          context,
+                          l10n,
+                          data,
+                          isLumi,
+                          isLoading: isLoading,
+                        ),
                         const SizedBox(height: 14),
                         Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.65)),
                         const SizedBox(height: 14),
@@ -1508,16 +1497,19 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     BuildContext context,
     AppLocalizations l10n,
     PeriodReportData data,
-    bool isLumi,
-  ) {
+    bool isLumi, {
+    bool isLoading = false,
+  }) {
     final spots = <FlSpot>[];
     double maxVal = 1000.0;
 
-    final sortedDays = data.cumulativeExpensesByDay.keys.toList()..sort();
-    for (final day in sortedDays) {
-      final amount = data.cumulativeExpensesByDay[day] ?? 0.0;
-      spots.add(FlSpot(day.toDouble(), amount));
-      if (amount > maxVal) maxVal = amount;
+    if (!isLoading) {
+      final sortedDays = data.cumulativeExpensesByDay.keys.toList()..sort();
+      for (final day in sortedDays) {
+        final amount = data.cumulativeExpensesByDay[day] ?? 0.0;
+        spots.add(FlSpot(day.toDouble(), amount));
+        if (amount > maxVal) maxVal = amount;
+      }
     }
 
     final roundedMax = ((maxVal * 1.2) / 1000).ceil() * 1000.0;
@@ -1556,7 +1548,9 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                '฿${NumberFormat("#,##0").format(data.expenseSatang / 100.0)}',
+                isLoading
+                    ? '—'
+                    : '฿${NumberFormat("#,##0").format(data.expenseSatang / 100.0)}',
                 style: VaultTheme.tabular(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -1568,8 +1562,20 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
           const SizedBox(height: 14),
           SizedBox(
             height: 130,
-            child: LineChart(
-              LineChartData(
+            child: isLoading || spots.isEmpty
+                ? Center(
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: themeColor.withValues(alpha: 0.45),
+                      ),
+                    ),
+                  )
+                : LineChart(
+                    duration: Duration.zero,
+                    LineChartData(
                 minX: 1,
                 maxX: data.daysInMonth.toDouble(),
                 minY: 0,

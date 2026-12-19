@@ -133,9 +133,21 @@ void main() {
         expect(find.byType(PieChart), findsOneWidget);
         expect(find.byType(PeriodComparisonPanel), findsNothing);
         expect(
+          find.byKey(const Key('summary_appbar_networth_btn')),
+          findsNothing,
+        );
+        expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+        expect(
+          find.byKey(const Key('summary_appbar_calendar_btn')),
+          findsOneWidget,
+        );
+        expect(
           find.byKey(const Key('summary_appbar_compare_btn')),
           findsOneWidget,
         );
+
+        final lineChart = tester.widget<LineChart>(find.byType(LineChart));
+        expect(lineChart.duration, equals(Duration.zero));
 
         // Comparison table rows (Avg/Total) must be hidden initially
         expect(find.byKey(const Key('comparison_preset_last3')), findsNothing);

@@ -3,6 +3,7 @@ import 'package:drift/drift.dart' hide isNotNull;
 import 'package:myfinance/core/database/app_database.dart';
 import 'package:myfinance/core/database/connection/connection.dart';
 import 'package:myfinance/core/database/daos/credit_card_dao.dart';
+import 'package:myfinance/features/summary/domain/net_worth_trend_engine.dart';
 
 void main() {
   late AppDatabase db;
@@ -266,11 +267,14 @@ void main() {
       final scbBalAfterSwipe = await db.accountsDao.getAccountBalanceSatang(bankAcc.id);
       expect(scbBalAfterSwipe, equals(1000000));
 
-      // (C) Check Total Cash & Net Worth: MUST NOT be reduced by unpaid credit card debt! (Still 10,000 THB)
+      // (C) Check Total Cash & Net Worth:
+      // Cash in bank is NOT reduced until bill is paid (Still 10,000 THB),
+      // while Net Worth deducts unpaid credit card debt (10,000 - 2,000 = 8,000 THB)
+      // matching NetWorthTrendEngine.
       final cashAfterSwipe = await db.accountsDao.getTotalCashSatang();
       final netWorthAfterSwipe = await db.accountsDao.getTotalNetWorthSatang();
       expect(cashAfterSwipe, equals(1000000));
-      expect(netWorthAfterSwipe, equals(1000000));
+      expect(netWorthAfterSwipe, equals(800000));
 
       // (D) Check Credit Card: Shows debt of 2,000 THB
       final cardBal = await db.accountsDao.getAccountBalanceSatang(cardAcc.id);
@@ -295,6 +299,88 @@ void main() {
       expect(cashAfterPay, equals(800000)); // 8,000 THB
       final netWorthAfterPay = await db.accountsDao.getTotalNetWorthSatang();
       expect(netWorthAfterPay, equals(800000)); // 8,000 THB
+    });
+
+    test('getTotalNetWorthSatang matches NetWorthTrendEngine without double-counting linked liabilities', () async {
+      final now = DateTime.now();
+      final bankAcc = (await db.accountsDao.getActiveAccounts())
+          .firstWhere((a) => a.accountType == 'bank');
+      final cardAcc = (await db.accountsDao.getActiveAccounts())
+          .firstWhere((a) => a.accountType == 'credit_card');
+
+      // 1. Deposit 50,000 THB
+      await db.transactionsDao.insertTransaction(
+        TransactionsCompanion.insert(
+          id: 'tx-nw-match-inc',
+          transactionType: 'income',
+          sourceAccountId: Value(bankAcc.id),
+          amountOriginalSatang: 5000000,
+          currencyCode: 'THB',
+          amountThbSatang: 5000000,
+          isCleared: const Value(true),
+          transactionDate: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      // 2. Credit card spend 5,000 THB
+      await db.transactionsDao.insertTransaction(
+        TransactionsCompanion.insert(
+          id: 'tx-nw-match-cc',
+          transactionType: 'expense',
+          sourceAccountId: Value(cardAcc.id),
+          amountOriginalSatang: 500000,
+          currencyCode: 'THB',
+          amountThbSatang: 500000,
+          transactionDate: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      // 3. Linked credit card liability (must NOT double-count!)
+      await db.liabilitiesDao.createLiability(
+        LiabilitiesCompanion.insert(
+          id: 'liab-cc-linked',
+          name: 'Linked Card Debt',
+          liabilityType: 'credit_card',
+          remainingPrincipalSatang: 500000,
+          monthlyPaymentSatang: 50000,
+          interestRatePercent: '16.000000',
+          isShortTerm: true,
+          linkedAccountId: Value(cardAcc.id),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      // 4. Unlinked long-term liability: 12,000 THB car loan (must subtract once)
+      await db.liabilitiesDao.createLiability(
+        LiabilitiesCompanion.insert(
+          id: 'liab-car-loan',
+          name: 'Car Loan',
+          liabilityType: 'auto_loan',
+          remainingPrincipalSatang: 1200000,
+          monthlyPaymentSatang: 100000,
+          interestRatePercent: '3.500000',
+          isShortTerm: false,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final homeNetWorth = await db.accountsDao.getTotalNetWorthSatang();
+      final trendReport = await NetWorthTrendEngine.loadFromDatabase(
+        db,
+        range: NetWorthRange.m6,
+        includeInsuranceSavings: true,
+        referenceNow: now,
+      );
+
+      // 50,000 cash - 5,000 CC debt - 12,000 car loan = 33,000 THB
+      expect(homeNetWorth, equals(3300000));
+      expect(homeNetWorth, equals(trendReport.currentNetWorthSatang));
     });
 
     test('Updating credit card closingDay and dueDay dynamically recalculates billing cycle and due date', () async {

@@ -6,6 +6,7 @@ import '../../../../core/services/notification_config.dart';
 import '../../../../core/services/notification_schedule_planner.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/app_dropdown.dart';
 import '../../../../l10n/app_localizations.dart';
 
 /// Minimal, compact settings screen for managing Android Local Push
@@ -106,20 +107,6 @@ class _NotificationSettingsScreenState
     }
   }
 
-  Future<void> _sendTestNotification() async {
-    final l10n = AppLocalizations.of(context)!;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final sent = await NotificationService.showTestNotification(isThai: isThai);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          sent ? l10n.notificationTestSent : l10n.notificationTestAndroidOnly,
-        ),
-      ),
-    );
-  }
-
   String _formatTime(int h, int m) {
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
@@ -175,36 +162,13 @@ class _NotificationSettingsScreenState
         actions: [
           if (_isSyncing)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Center(
                 child: SizedBox(
                   width: 14,
                   height: 14,
                   child: CircularProgressIndicator(
                     strokeWidth: 1.8,
-                    color: accent,
-                  ),
-                ),
-              ),
-            ),
-          if (_config.enabled)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: TextButton.icon(
-                key: const Key('notif_test_btn'),
-                onPressed: _sendTestNotification,
-                style: TextButton.styleFrom(
-                  foregroundColor: accent,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(44, 38),
-                ),
-                icon: const Icon(Icons.notifications_none_rounded, size: 17),
-                label: Text(
-                  l10n.notificationTestShort,
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
                     color: accent,
                   ),
                 ),
@@ -636,9 +600,6 @@ class _NotificationSettingsScreenState
     required AppLocalizations l10n,
   }) {
     final accent = VaultTheme.accent(context);
-    final selectedLabel = selectedDays == 0
-        ? l10n.notificationSameDayOnly
-        : l10n.notificationDaysBefore(selectedDays);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -661,62 +622,50 @@ class _NotificationSettingsScreenState
                   ),
                 ),
                 if (enabled) ...[
-                  const SizedBox(height: 2),
-                  PopupMenuButton<int>(
-                    initialValue: selectedDays,
-                    onSelected: onSelectDays,
-                    padding: EdgeInsets.zero,
-                    itemBuilder: (_) => daysOptions
-                        .map(
-                          (d) => PopupMenuItem<int>(
-                            value: d,
-                            child: Text(
-                              d == 0
-                                  ? l10n.notificationSameDayOnly
-                                  : l10n.notificationDaysBefore(d),
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 13,
-                                fontWeight: d == selectedDays
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              selectedLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: VaultTheme.fontFamily,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: accent,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 15,
-                            color: accent,
-                          ),
-                        ],
+                  const SizedBox(height: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: VaultTheme.background(context),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: VaultTheme.border(context),
+                        width: 0.6,
                       ),
+                    ),
+                    child: AppDropdownButton<int>(
+                      value: selectedDays,
+                      isDense: true,
+                      dropdownColor: VaultTheme.surface(context),
+                      iconSize: 18,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: VaultTheme.primaryText(context),
+                      ),
+                      items: daysOptions
+                          .map(
+                            (d) => DropdownMenuItem<int>(
+                              value: d,
+                              child: Text(
+                                d == 0
+                                    ? l10n.notificationSameDayOnly
+                                    : l10n.notificationDaysBefore(d),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (d) {
+                        if (d != null) onSelectDays(d);
+                      },
                     ),
                   ),
                 ],
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Switch.adaptive(
             key: switchKey,
             value: enabled,

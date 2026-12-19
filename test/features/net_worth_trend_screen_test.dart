@@ -160,6 +160,10 @@ void main() {
 
           expect(find.text('กราฟความมั่งคั่งสุทธิ'), findsOneWidget);
           expect(find.text('฿50,000.00'), findsWidgets);
+          expect(find.byType(FilterChip), findsNothing);
+          expect(find.byKey(const Key('net_worth_show_assets_chip')), findsOneWidget);
+          expect(find.byKey(const Key('net_worth_show_liabilities_chip')), findsOneWidget);
+          expect(find.byKey(const Key('net_worth_include_insurance_chip')), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       }

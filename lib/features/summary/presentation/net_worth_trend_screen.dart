@@ -212,21 +212,33 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 1120),
                         child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 36),
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
                           children: [
-                            _buildHeroSummaryCard(context, l10n, _report!),
+                            _buildHeroSummarySection(context, l10n, _report!),
                             const SizedBox(height: 12),
                             _buildControlsBar(context, l10n),
-                            const SizedBox(height: 12),
-                            _buildChartCard(context, l10n, isThai, _report!),
                             const SizedBox(height: 14),
-                            _buildLatestBreakdownCard(
+                            _buildChartSection(context, l10n, isThai, _report!),
+                            const SizedBox(height: 16),
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.65),
+                            ),
+                            const SizedBox(height: 10),
+                            _buildLatestBreakdownSection(
                               context,
                               l10n,
                               _report!.points.last,
                             ),
+                            const SizedBox(height: 10),
+                            Divider(
+                              height: 1,
+                              thickness: 0.6,
+                              color: border.withValues(alpha: 0.65),
+                            ),
                             const SizedBox(height: 14),
-                            _buildMonthlyTableCard(
+                            _buildMonthlyTableSection(
                               context,
                               l10n,
                               isThai,
@@ -241,12 +253,11 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     );
   }
 
-  Widget _buildHeroSummaryCard(
+  Widget _buildHeroSummarySection(
     BuildContext context,
     AppLocalizations l10n,
     NetWorthTrendReport report,
   ) {
-    final surface = VaultTheme.surface(context);
     final border = VaultTheme.border(context);
     final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
@@ -257,13 +268,8 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     final isYtdPos = report.ytdDeltaSatang >= 0;
     final isAvgPos = report.averageMonthlyChangeSatang >= 0;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.9),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -284,10 +290,10 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: momColor.withValues(alpha: isDark ? 0.20 : 0.11),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -296,14 +302,14 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                       isMomPos
                           ? Icons.trending_up_rounded
                           : Icons.trending_down_rounded,
-                      size: 14,
+                      size: 13,
                       color: momColor,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       '${_formatSignedMoney(report.momDeltaSatang)} (${isMomPos ? '+' : ''}${report.momDeltaPercent.toStringAsFixed(1)}%)',
                       style: VaultTheme.tabular(
-                        fontSize: 11.5,
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: momColor,
                       ),
@@ -313,7 +319,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -328,9 +334,9 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: border.withValues(alpha: 0.7)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          Divider(height: 1, thickness: 0.6, color: border.withValues(alpha: 0.6)),
+          const SizedBox(height: 10),
           Row(
             children: [
               _buildStatTile(
@@ -412,8 +418,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     final accent = VaultTheme.accent(context);
     final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
-    final surface = VaultTheme.surface(context);
-    final border = VaultTheme.border(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
     final isDark = VaultTheme.isDark(context);
 
     final ranges = [
@@ -426,13 +431,12 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Range selector pills
+        // Slim borderless range selector strip
         Container(
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(2.5),
           decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: border, width: 0.9),
+            color: surfaceSubtle.withValues(alpha: isDark ? 0.65 : 0.85),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
             children: ranges.map((item) {
@@ -442,19 +446,19 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                   color: isSelected
                       ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                   child: InkWell(
                     key: item.$3,
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(8),
                     onTap: () {
                       if (_range == item.$1) return;
                       setState(() => _range = item.$1);
                       _loadData();
                     },
                     child: Container(
-                      height: 38,
+                      height: 30,
                       alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
@@ -462,7 +466,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                           maxLines: 1,
                           style: TextStyle(
                             fontFamily: VaultTheme.fontFamily,
-                            fontSize: 12.5,
+                            fontSize: 12,
                             fontWeight:
                                 isSelected ? FontWeight.w700 : FontWeight.w500,
                             color: isSelected
@@ -481,84 +485,36 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
         ),
         const SizedBox(height: 8),
 
-        // Series + Insurance toggles
+        // Compact series + insurance toggle pills
         Wrap(
-          spacing: 8,
+          spacing: 6,
           runSpacing: 6,
           children: [
-            FilterChip(
-              key: const Key('net_worth_show_assets_chip'),
+            _buildCompactTogglePill(
+              context: context,
+              pillKey: const Key('net_worth_show_assets_chip'),
+              label: l10n.netWorthTrendSeriesAssets,
               selected: _showAssetsLine,
-              label: Text(
-                l10n.netWorthTrendSeriesAssets,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _showAssetsLine
-                      ? positive
-                      : VaultTheme.secondaryText(context),
-                  height: 1.25,
-                ),
-              ),
-              selectedColor: positive.withValues(alpha: isDark ? 0.22 : 0.12),
-              checkmarkColor: positive,
-              side: BorderSide(
-                color: _showAssetsLine ? positive.withValues(alpha: 0.65) : border,
-              ),
-              backgroundColor: surface,
-              visualDensity: VisualDensity.compact,
-              onSelected: (v) => setState(() => _showAssetsLine = v),
+              color: positive,
+              onTap: () => setState(() => _showAssetsLine = !_showAssetsLine),
             ),
-            FilterChip(
-              key: const Key('net_worth_show_liabilities_chip'),
+            _buildCompactTogglePill(
+              context: context,
+              pillKey: const Key('net_worth_show_liabilities_chip'),
+              label: l10n.netWorthTrendSeriesLiabilities,
               selected: _showLiabilitiesLine,
-              label: Text(
-                l10n.netWorthTrendSeriesLiabilities,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _showLiabilitiesLine
-                      ? negative
-                      : VaultTheme.secondaryText(context),
-                  height: 1.25,
-                ),
-              ),
-              selectedColor: negative.withValues(alpha: isDark ? 0.22 : 0.11),
-              checkmarkColor: negative,
-              side: BorderSide(
-                color:
-                    _showLiabilitiesLine ? negative.withValues(alpha: 0.65) : border,
-              ),
-              backgroundColor: surface,
-              visualDensity: VisualDensity.compact,
-              onSelected: (v) => setState(() => _showLiabilitiesLine = v),
+              color: negative,
+              onTap: () =>
+                  setState(() => _showLiabilitiesLine = !_showLiabilitiesLine),
             ),
-            FilterChip(
-              key: const Key('net_worth_include_insurance_chip'),
+            _buildCompactTogglePill(
+              context: context,
+              pillKey: const Key('net_worth_include_insurance_chip'),
+              label: l10n.netWorthTrendIncludeInsurance,
               selected: _includeInsurance,
-              label: Text(
-                l10n.netWorthTrendIncludeInsurance,
-                style: TextStyle(
-                  fontFamily: VaultTheme.fontFamily,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _includeInsurance
-                      ? accent
-                      : VaultTheme.secondaryText(context),
-                  height: 1.25,
-                ),
-              ),
-              selectedColor: accent.withValues(alpha: isDark ? 0.22 : 0.12),
-              checkmarkColor: accent,
-              side: BorderSide(
-                color: _includeInsurance ? accent.withValues(alpha: 0.65) : border,
-              ),
-              backgroundColor: surface,
-              visualDensity: VisualDensity.compact,
-              onSelected: (v) {
-                setState(() => _includeInsurance = v);
+              color: accent,
+              onTap: () {
+                setState(() => _includeInsurance = !_includeInsurance);
                 _loadData();
               },
             ),
@@ -568,13 +524,65 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     );
   }
 
-  Widget _buildChartCard(
+  Widget _buildCompactTogglePill({
+    required BuildContext context,
+    required Key pillKey,
+    required String label,
+    required bool selected,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final isDark = VaultTheme.isDark(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final inactiveColor = VaultTheme.secondaryText(context);
+
+    return Material(
+      color: selected
+          ? color.withValues(alpha: isDark ? 0.22 : 0.12)
+          : surfaceSubtle.withValues(alpha: isDark ? 0.55 : 0.75),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        key: pillKey,
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+                size: 13,
+                color: selected ? color : inactiveColor.withValues(alpha: 0.7),
+              ),
+              const SizedBox(width: 4.5),
+              Text(
+                label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? color : inactiveColor,
+                  height: 1.25,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChartSection(
     BuildContext context,
     AppLocalizations l10n,
     bool isThai,
     NetWorthTrendReport report,
   ) {
-    final surface = VaultTheme.surface(context);
+    final bg = VaultTheme.background(context);
     final border = VaultTheme.border(context);
     final accent = VaultTheme.accent(context);
     final positive = VaultTheme.positive(context);
@@ -627,41 +635,42 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     }
 
     final yInterval = math.max(1.0, (maxY - minY) / 4.0);
-    final xStep = points.length <= 6
+    final xStep = points.length <= 4
         ? 1
-        : (points.length <= 12 ? 2 : (points.length / 6).ceil());
+        : (points.length <= 8
+            ? 2
+            : (points.length <= 14 ? 3 : (points.length / 5).ceil()));
 
-    final chartHeight = _isLandscape ? 230.0 : 250.0;
+    final chartHeight = _isLandscape ? 230.0 : 244.0;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 16, 16, 12),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.9),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 4, 8, 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Legend row
-          Wrap(
-            spacing: 14,
-            runSpacing: 6,
-            children: [
-              _buildLegendDot(context, accent, l10n.netWorthTrendSeriesNet),
-              if (_showAssetsLine)
-                _buildLegendDot(
-                    context, positive, l10n.netWorthTrendSeriesAssets),
-              if (_showLiabilitiesLine)
-                _buildLegendDot(
-                    context, negative, l10n.netWorthTrendSeriesLiabilities),
-            ],
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 6,
+              children: [
+                _buildLegendDot(context, accent, l10n.netWorthTrendSeriesNet),
+                if (_showAssetsLine)
+                  _buildLegendDot(
+                      context, positive, l10n.netWorthTrendSeriesAssets),
+                if (_showLiabilitiesLine)
+                  _buildLegendDot(
+                      context, negative, l10n.netWorthTrendSeriesLiabilities),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           SizedBox(
             height: chartHeight,
             child: LineChart(
+              duration: Duration.zero,
               LineChartData(
                 minX: 0,
                 maxX: math.max(1, points.length - 1).toDouble(),
@@ -733,6 +742,8 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                           fitInside: SideTitleFitInsideData.fromTitleMeta(meta),
                           child: Text(
                             _formatMonthShort(points[idx], isThai),
+                            maxLines: 1,
+                            softWrap: false,
                             style: TextStyle(
                               fontFamily: VaultTheme.fontFamily,
                               fontSize: 10,
@@ -830,7 +841,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                         radius: spot.x == points.length - 1 ? 4.5 : 2.8,
                         color: accent,
                         strokeWidth: 1.5,
-                        strokeColor: surface,
+                        strokeColor: bg,
                       ),
                     ),
                   ),
@@ -866,12 +877,11 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
     );
   }
 
-  Widget _buildLatestBreakdownCard(
+  Widget _buildLatestBreakdownSection(
     BuildContext context,
     AppLocalizations l10n,
     NetWorthMonthPoint latest,
   ) {
-    final surface = VaultTheme.surface(context);
     final border = VaultTheme.border(context);
     final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
@@ -905,18 +915,13 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
       ),
     ];
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.9),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         children: [
           for (int i = 0; i < rows.length; i++) ...[
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(
                 children: [
                   Icon(rows[i].$3, size: 18, color: rows[i].$4),
@@ -951,32 +956,30 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
               ),
             ),
             if (i < rows.length - 1)
-              Divider(height: 1, color: border.withValues(alpha: 0.65)),
+              Divider(
+                height: 1,
+                thickness: 0.5,
+                color: border.withValues(alpha: 0.45),
+              ),
           ],
         ],
       ),
     );
   }
 
-  Widget _buildMonthlyTableCard(
+  Widget _buildMonthlyTableSection(
     BuildContext context,
     AppLocalizations l10n,
     bool isThai,
     NetWorthTrendReport report,
   ) {
-    final surface = VaultTheme.surface(context);
     final border = VaultTheme.border(context);
     final positive = VaultTheme.positive(context);
     final negative = VaultTheme.negative(context);
     final reversed = report.points.reversed.toList();
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border, width: 0.9),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -990,7 +993,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
               height: 1.3,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           for (int i = 0; i < reversed.length; i++) ...[
             Builder(
               builder: (context) {
@@ -1004,7 +1007,7 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
                 final delta = prevNw != null ? nw - prevNw : null;
 
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
                   child: Row(
                     children: [
                       Expanded(
@@ -1069,7 +1072,11 @@ class _NetWorthTrendScreenState extends ConsumerState<NetWorthTrendScreen> {
               },
             ),
             if (i < reversed.length - 1)
-              Divider(height: 1, color: border.withValues(alpha: 0.6)),
+              Divider(
+                height: 1,
+                thickness: 0.5,
+                color: border.withValues(alpha: 0.45),
+              ),
           ],
         ],
       ),

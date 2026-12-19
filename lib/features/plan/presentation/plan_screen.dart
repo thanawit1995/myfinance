@@ -552,10 +552,7 @@ class PlanScreen extends ConsumerWidget {
     int netWorthSatang = 0;
     try {
       final accDao = ref.read(accountsDaoProvider);
-      final liabDao = ref.read(liabilitiesDaoProvider);
-      final nw = await accDao.getTotalNetWorthSatang();
-      final totalLiab = await liabDao.getTotalLiabilitiesSatang();
-      netWorthSatang = nw - totalLiab;
+      netWorthSatang = await accDao.getTotalNetWorthSatang();
     } catch (_) {}
 
     return _PlanDashboardData(

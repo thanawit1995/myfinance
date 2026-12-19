@@ -13,6 +13,7 @@ import 'package:myfinance/core/sync/auth_service.dart'
 import 'package:myfinance/core/theme/app_theme_style.dart';
 import 'package:myfinance/core/theme/lumi_theme.dart';
 import 'package:myfinance/core/theme/vault_theme.dart';
+import 'package:myfinance/core/widgets/app_dropdown.dart';
 import 'package:myfinance/features/settings/presentation/notification_settings_screen.dart';
 import 'package:myfinance/features/settings/presentation/settings_screen.dart';
 import 'package:myfinance/l10n/app_localizations.dart';
@@ -118,8 +119,10 @@ void main() {
 
           expect(find.text('การแจ้งเตือน'), findsOneWidget);
           expect(find.byKey(const Key('notif_master_switch')), findsOneWidget);
-          expect(find.byKey(const Key('notif_test_btn')), findsOneWidget);
-          expect(find.text('ทดสอบ'), findsOneWidget);
+          expect(find.byKey(const Key('notif_test_btn')), findsNothing);
+          expect(find.text('ทดสอบ'), findsNothing);
+          expect(find.byType(AppDropdownButton<int>), findsNWidgets(3));
+          expect(find.byType(PopupMenuButton<int>), findsNothing);
           expect(tester.takeException(), isNull);
         }
       }
@@ -177,6 +180,34 @@ void main() {
       final cfgAfterMasterOff = await NotificationConfig.load();
       expect(cfgAfterMasterOff.enabled, isFalse);
       expect(find.byKey(const Key('notif_test_btn')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('changes lead days via AppDropdownButton and persists config',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final db = await createSeededDb();
+      addTearDown(db.close);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        buildApp(db: db, style: AppThemeStyle.vault, mode: ThemeMode.light),
+      );
+      await tester.pumpAndSettle();
+
+      // Open credit card lead-days AppDropdownButton (first dropdown)
+      await tester.tap(find.byType(AppDropdownButton<int>).first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('เตือนล่วงหน้า 7 วัน').last);
+      await tester.pumpAndSettle();
+
+      final cfg = await NotificationConfig.load();
+      expect(cfg.creditCardDaysBefore, equals(7));
       expect(tester.takeException(), isNull);
     });
 

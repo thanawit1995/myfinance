@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 19 ธันวาคม 2026 (ปรับ UX หน้าแจ้งเตือนแบบ Minimal + ปรับปรุงแถบเครื่องคิดเลข + แก้บั๊ก Gemini AI สแกนสลิปแจ้งไม่มีอินเทอร์เน็ต)
+อัปเดตล่าสุด: 19 ธันวาคม 2026 (ปรับสูตรความมั่งคั่งสุทธิหน้าหลัก + ลดขนาดชิป/ความเป็นการ์ดหน้ากราฟ + เคลียร์ AppBar และกราฟหน้าสรุปภาพรวม + ปรับ Dropdown หน้าแจ้งเตือน)
+
+- [x] **UX/Calculation Polish — สูตรความมั่งคั่งสุทธิตรงกันทั้งแอป, หน้ากราฟความมั่งคั่งสุทธิ, หน้าสรุปภาพรวม และหน้าแจ้งเตือน (`accounts_dao.dart`, `plan_screen.dart`, `net_worth_trend_screen.dart`, `monthly_summary_screen.dart`, `notification_settings_screen.dart`, `app_dropdown.dart`, tests) (19 ธ.ค. 2026)**:
+  - **ความมั่งคั่งสุทธิหน้าหลักตรงกับหน้ากราฟ (`accounts_dao.dart`, `plan_screen.dart`, `credit_card_engine_test.dart`)**:
+    - ปรับ `getTotalNetWorthSatang()` ให้หักทั้ง **หนี้บัตรเครดิต** และ **หนี้สินระยะยาวที่ไม่ได้ผูกกับบัญชีบัตรเครดิต** ตามสูตรเดียวกับ `NetWorthTrendEngine` (ใช้ `int` สตางค์และกันการนับหนี้ซ้ำ) พร้อมเอาการหักซ้ำออกจาก `PlanScreen`
+  - **หน้ากราฟความมั่งคั่งสุทธิ (`net_worth_trend_screen.dart`)**:
+    - ลดความเป็น "card board" โดยถอดกรอบสี่เหลี่ยมซ้ำซ้อนออกแล้วคั่นแต่ละส่วนด้วยเส้น `Divider` บางๆ
+    - ลดความหนาแถบเลือกช่วงเวลา (`6 เดือน / 1 ปี / 2 ปี / ทั้งหมด`) เหลือ `30px` แบบไร้เส้นกรอบหนา
+    - เปลี่ยน `FilterChip` หนาๆ ทั้ง 3 (`สินทรัพย์รวม`, `หนี้สินรวม`, `รวมประกันออมทรัพย์`) เป็นปุ่มแคปซูลกะทัดรัด (`height: 28px`, `fontSize: 11.5`) ให้เรียงลงตัวบนหน้าจอมือถือ พร้อมปิดแอนิเมชันสะบัด (`duration: Duration.zero`) และแก้ระยะห่างป้ายชื่อเดือนแกน X ไม่ให้ซ้อนทับกัน (`ก.ค. 2ส.ค. 26`, `พ.ย. 2ธ.ค. 26`)
+  - **หน้าสรุปภาพรวม (`monthly_summary_screen.dart`)**:
+    - ลบไอคอนลัด **กราฟความมั่งคั่งสุทธิ** (`summary_appbar_networth_btn`) และปุ่ม **รีเฟรช/ซิงค์** ออกจาก AppBar เหลือเฉพาะปฏิทินรายจ่ายและเปรียบเทียบช่วงเวลา เพื่อให้ชื่อหน้าไม่ถูกตัด
+    - แก้กราฟ **แนวโน้มรายจ่ายสะสมในเดือน** วิ่งเป็นเส้นยุ่งเหยิงตอนเปิดหน้า: ไม่วาดชุดข้อมูลจำลอง 5 จุดระหว่างรอโหลด (`isLoading`) และตั้ง `duration: Duration.zero` บน `LineChart`
+  - **หน้าตั้งค่าแจ้งเตือน & กันข้อความล้นใน Dropdown (`notification_settings_screen.dart`, `app_dropdown.dart`)**:
+    - ลบปุ่ม **ทดสอบ** (`notif_test_btn`) ออกจาก AppBar และเปลี่ยน `PopupMenuButton<int>` ทั้ง 3 หมวดเป็น `AppDropdownButton<int>` ดีไซน์เดียวกับหน้าตั้งค่า
+    - เพิ่ม `Flexible` และ `widthFactor: 1.0` ใน `AppDropdownButton` เพื่อป้องกัน RenderFlex overflow เมื่อข้อความไทยยาวหรือฟอนต์ขยายใหญ่
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test` ผ่าน **520/520** tests
 
 - [x] **UX/Bugfix — หน้าแจ้งเตือน Minimal, แถบเครื่องคิดเลขคงที่ และแก้บั๊กสแกนสลิป Gemini (`notification_settings_screen.dart`, `calculator_amount_bar.dart`, `supabase/functions/slip-scanner-proxy/index.ts`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`, `app_th.arb`, `app_en.arb`, tests) (19 ธ.ค. 2026)**:
   - **ปรับหน้าแจ้งเตือนให้ Minimal และกระชับ (`notification_settings_screen.dart`)**:

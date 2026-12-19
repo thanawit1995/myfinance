@@ -168,6 +168,7 @@ class _AppDropdownButtonState<T> extends State<AppDropdownButton<T>> {
       overflow: TextOverflow.ellipsis,
       child: Align(
         alignment: widget.alignment,
+        widthFactor: widget.isExpanded ? null : 1.0,
         heightFactor: 1.0,
         child: displayContent,
       ),
@@ -210,7 +211,7 @@ class _AppDropdownButtonState<T> extends State<AppDropdownButton<T>> {
             if (widget.isExpanded)
               Expanded(child: wrappedDisplay)
             else
-              wrappedDisplay,
+              Flexible(child: wrappedDisplay),
             const SizedBox(width: 4),
             chevron,
           ],

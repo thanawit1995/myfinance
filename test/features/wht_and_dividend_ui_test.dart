@@ -87,6 +87,82 @@ void main() {
         expect(tester.takeException(), isNull);
       }
     });
+
+    testWidgets('stays compact, single-row, and labelless inside narrow 280px container', (tester) async {
+      final scenarios = <({
+        String name,
+        List<int> rates,
+        bool showClearChip,
+        List<Key> chipKeys,
+      })>[
+        (
+          name: 'default 3 rates',
+          rates: const [5, 7, 10],
+          showClearChip: false,
+          chipKeys: const [
+            Key('wht_rate_chip_5'),
+            Key('wht_rate_chip_7'),
+            Key('wht_rate_chip_10'),
+          ],
+        ),
+        (
+          name: 'foreign dividend 4 rates',
+          rates: const [5, 7, 10, 15],
+          showClearChip: false,
+          chipKeys: const [
+            Key('wht_rate_chip_5'),
+            Key('wht_rate_chip_7'),
+            Key('wht_rate_chip_10'),
+            Key('wht_rate_chip_15'),
+          ],
+        ),
+        (
+          name: 'batch mode with clear chip',
+          rates: const [5, 7, 10],
+          showClearChip: true,
+          chipKeys: const [
+            Key('wht_rate_chip_0'),
+            Key('wht_rate_chip_5'),
+            Key('wht_rate_chip_7'),
+            Key('wht_rate_chip_10'),
+          ],
+        ),
+      ];
+
+      for (final s in scenarios) {
+        await tester.pumpWidget(
+          wrapWithApp(
+            Scaffold(
+              body: SizedBox(
+                width: 280,
+                child: WhtQuickRateChips(
+                  baseSatang: 1000000,
+                  currentWhtSatang: 0,
+                  rates: s.rates,
+                  showClearChip: s.showClearChip,
+                  onClear: () {},
+                  onSelectRate: (_, _) {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: s.name);
+        expect(find.text('คำนวณอัตโนมัติ'), findsNothing, reason: s.name);
+
+        final firstCenterY = tester.getCenter(find.byKey(s.chipKeys.first)).dy;
+        for (final key in s.chipKeys) {
+          final rect = tester.getRect(find.byKey(key));
+          expect(rect.height, lessThanOrEqualTo(28.0), reason: '${s.name} height for $key');
+          expect(
+            (rect.center.dy - firstCenterY).abs(),
+            lessThanOrEqualTo(0.5),
+            reason: '${s.name} alignment for $key',
+          );
+        }
+      }
+    });
   });
 
   group('Dividend lock & tracking UI', () {

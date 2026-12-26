@@ -25,7 +25,7 @@ class WhtQuickRateChips extends StatelessWidget {
     this.showClearChip = false,
     this.onClear,
     this.emptyBaseHint,
-    this.showLabel = true,
+    this.showLabel = false,
   });
 
   @override
@@ -46,73 +46,98 @@ class WhtQuickRateChips extends StatelessWidget {
     );
     final isClearSelected = showClearChip && currentWhtSatang == 0;
 
+    final rowChildren = <Widget>[];
+    if (showLabel) {
+      rowChildren.add(
+        Text(
+          l10n?.whtQuickCalcLabel ?? (isThai ? 'คำนวณอัตโนมัติ' : 'Auto'),
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: secondaryText,
+          ),
+        ),
+      );
+      rowChildren.add(const SizedBox(width: 6));
+    }
+
+    if (showClearChip) {
+      rowChildren.add(
+        _RatePill(
+          key: const Key('wht_rate_chip_0'),
+          label: l10n?.whtRateNone ?? (isThai ? 'ไม่หัก' : '0%'),
+          isSelected: isClearSelected,
+          accent: accent,
+          primaryText: primaryText,
+          border: border,
+          surfaceSubtle: surfaceSubtle,
+          isDark: isDark,
+          onTap: () => onClear?.call(),
+        ),
+      );
+      if (rates.isNotEmpty) {
+        rowChildren.add(const SizedBox(width: 6));
+      }
+    }
+
+    for (int i = 0; i < rates.length; i++) {
+      final rate = rates[i];
+      final isSelected = matchedRate == rate;
+      if (i > 0) {
+        rowChildren.add(const SizedBox(width: 6));
+      }
+      rowChildren.add(
+        _RatePill(
+          key: Key('wht_rate_chip_$rate'),
+          label: '$rate%',
+          isSelected: isSelected,
+          accent: accent,
+          primaryText: primaryText,
+          border: border,
+          surfaceSubtle: surfaceSubtle,
+          isDark: isDark,
+          onTap: () {
+            if (baseSatang <= 0) {
+              final hint = emptyBaseHint ??
+                  l10n?.whtEnterAmountFirst ??
+                  (isThai
+                      ? 'กรุณากรอกจำนวนเงินก่อนกดคำนวณภาษี'
+                      : 'Please enter the amount first');
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(hint),
+                    behavior: SnackBarBehavior.floating,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              return;
+            }
+            final computed = WhtCalculator.computeWhtSatang(
+              baseSatang: baseSatang,
+              ratePercent: rate,
+            );
+            onSelectRate(rate, computed);
+          },
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (showLabel)
-            Text(
-              l10n?.whtQuickCalcLabel ?? (isThai ? 'คำนวณอัตโนมัติ' : 'Auto'),
-              style: TextStyle(
-                fontFamily: VaultTheme.fontFamily,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: secondaryText,
-              ),
-            ),
-          if (showClearChip)
-            _RatePill(
-              key: const Key('wht_rate_chip_0'),
-              label: l10n?.whtRateNone ?? (isThai ? 'ไม่หัก' : '0%'),
-              isSelected: isClearSelected,
-              accent: accent,
-              primaryText: primaryText,
-              border: border,
-              surfaceSubtle: surfaceSubtle,
-              isDark: isDark,
-              onTap: () => onClear?.call(),
-            ),
-          ...rates.map((rate) {
-            final isSelected = matchedRate == rate;
-            return _RatePill(
-              key: Key('wht_rate_chip_$rate'),
-              label: '$rate%',
-              isSelected: isSelected,
-              accent: accent,
-              primaryText: primaryText,
-              border: border,
-              surfaceSubtle: surfaceSubtle,
-              isDark: isDark,
-              onTap: () {
-                if (baseSatang <= 0) {
-                  final hint = emptyBaseHint ??
-                      l10n?.whtEnterAmountFirst ??
-                      (isThai
-                          ? 'กรุณากรอกจำนวนเงินก่อนกดคำนวณภาษี'
-                          : 'Please enter the amount first');
-                  ScaffoldMessenger.of(context)
-                    ..hideCurrentSnackBar()
-                    ..showSnackBar(
-                      SnackBar(
-                        content: Text(hint),
-                        behavior: SnackBarBehavior.floating,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  return;
-                }
-                final computed = WhtCalculator.computeWhtSatang(
-                  baseSatang: baseSatang,
-                  ratePercent: rate,
-                );
-                onSelectRate(rate, computed);
-              },
-            );
-          }),
-        ],
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: rowChildren,
+          ),
+        ),
       ),
     );
   }
@@ -148,8 +173,8 @@ class _RatePill extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 32, minWidth: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          constraints: const BoxConstraints(minHeight: 26, minWidth: 38),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
             color: isSelected
                 ? accent.withValues(alpha: isDark ? 0.24 : 0.14)
@@ -159,14 +184,15 @@ class _RatePill extends StatelessWidget {
               color: isSelected
                   ? accent.withValues(alpha: isDark ? 0.75 : 0.6)
                   : border.withValues(alpha: isDark ? 0.55 : 0.75),
-              width: isSelected ? 1.0 : 0.8,
+              width: isSelected ? 1.0 : 0.75,
             ),
           ),
           alignment: Alignment.center,
           child: Text(
             label,
+            maxLines: 1,
             style: VaultTheme.tabular(
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
               color: isSelected ? accent : primaryText,
             ),

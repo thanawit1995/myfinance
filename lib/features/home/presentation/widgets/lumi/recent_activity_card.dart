@@ -6,6 +6,8 @@ import '../../../../../core/theme/vault_theme.dart';
 import '../../../../../core/widgets/category_color_helper.dart';
 import '../../../../../l10n/app_localizations.dart';
 import '../../../../transactions/presentation/edit_transaction_dialog.dart';
+import '../../../../investments/domain/investment_tx_helper.dart';
+import '../../../../investments/presentation/investment_linked_tx_dialog.dart';
 
 class RecentActivityCard extends StatelessWidget {
   final List<Transaction> transactions;
@@ -157,6 +159,14 @@ class RecentActivityCard extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () async {
+        if (InvestmentTxHelper.isInvestmentLinked(tx)) {
+          await showInvestmentLinkedTxDialog(
+            context,
+            tx,
+            onReturnedFromPortfolio: onAddTransaction,
+          );
+          return;
+        }
         final changed = await EditTransactionDialog.show(context, tx);
         if (changed == true) {
           onAddTransaction();

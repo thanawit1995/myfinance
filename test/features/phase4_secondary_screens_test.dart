@@ -285,7 +285,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.text('บันทึกเงินปันผล/ดอกเบี้ย'), findsOneWidget);
+          expect(find.text('บันทึกเงินปันผล / ดอกเบี้ย'), findsOneWidget);
 
           // 3. LotInspectionScreen + Adaptive Edit Lot Modal
           await tester.pumpWidget(

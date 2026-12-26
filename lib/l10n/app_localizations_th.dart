@@ -2029,4 +2029,154 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get notificationShowLessUpcoming => 'ย่อรายการ';
+
+  @override
+  String get whtQuickCalcLabel => 'คำนวณอัตโนมัติ';
+
+  @override
+  String get whtEnterAmountFirst => 'กรุณากรอกจำนวนเงินก่อนกดคำนวณภาษี';
+
+  @override
+  String get whtFieldLabel => 'ภาษีหัก ณ ที่จ่าย (บาท)';
+
+  @override
+  String get whtShortLabel => 'หัก ณ ที่จ่าย';
+
+  @override
+  String get whtRateNone => 'ไม่หัก';
+
+  @override
+  String get whtGrossAmountLabel => 'จำนวนเงินก่อนหักภาษี (บาท)';
+
+  @override
+  String get whtNetCreditedLabel => 'ยอดสุทธิเข้าบัญชีจริง';
+
+  @override
+  String get whtBatchRateLabel => 'ภาษีหัก ณ ที่จ่ายทั้งรอบ';
+
+  @override
+  String get whtBatchGrossTotal => 'ยอดรวมก่อนหัก';
+
+  @override
+  String get whtBatchTotal => 'รวมภาษีหัก ณ ที่จ่าย';
+
+  @override
+  String get invTabDividends => 'ปันผล/ดอกเบี้ย';
+
+  @override
+  String get invDividendHeroTitle => 'ปันผล/ดอกเบี้ยสุทธิรวม';
+
+  @override
+  String invDividendHeroYearTitle(int year) {
+    return 'ปันผล/ดอกเบี้ย ปี ค.ศ. $year';
+  }
+
+  @override
+  String get invDividendGrossLabel => 'ก่อนหักภาษี';
+
+  @override
+  String get invDividendWhtLabel => 'หัก ณ ที่จ่าย';
+
+  @override
+  String get invDividendCountLabel => 'จำนวนรายการ';
+
+  @override
+  String invDividendItemsCount(int count) {
+    return '$count รายการ';
+  }
+
+  @override
+  String get invDividendEmpty => 'ยังไม่มีประวัติเงินปันผลหรือดอกเบี้ย';
+
+  @override
+  String get invDividendNoMatch => 'ไม่พบรายการปันผลที่ตรงกับคำค้นหา';
+
+  @override
+  String get invDividendSearchHint => 'ค้นหาชื่อหุ้น บัญชี หรือบันทึก...';
+
+  @override
+  String get invDividendRecordAction => 'บันทึกปันผล / ดอกเบี้ย';
+
+  @override
+  String get invDividendEditTitle => 'แก้ไขเงินปันผล / ดอกเบี้ย';
+
+  @override
+  String get invDividendSaveChanges => 'บันทึกการแก้ไข';
+
+  @override
+  String get invDividendDateLabel => 'วันที่รับปันผล / ดอกเบี้ย';
+
+  @override
+  String get invDividendTypeDividend => 'ปันผล';
+
+  @override
+  String get invDividendTypeInterest => 'ดอกเบี้ย';
+
+  @override
+  String get invDividendTypeCoupon => 'คูปอง';
+
+  @override
+  String get invDividendTypeOther => 'อื่นๆ';
+
+  @override
+  String get invDividendForeignBadge => 'ต่างประเทศ';
+
+  @override
+  String get invDividendThaiBadge => 'ในประเทศ';
+
+  @override
+  String get invDividendViewForAsset => 'ดูประวัติปันผลของสินทรัพย์นี้';
+
+  @override
+  String get invDividendEditAction => 'แก้ไขรายการปันผล';
+
+  @override
+  String get invDividendDeleteAction => 'ลบรายการปันผล';
+
+  @override
+  String get invDividendDeleteTitle => 'ยืนยันลบรายการปันผล';
+
+  @override
+  String invDividendDeleteBody(String symbol) {
+    return 'ต้องการลบรายการปันผล/ดอกเบี้ยของ $symbol ใช่หรือไม่? รายการในบัญชีเงินสดจะถูกลบไปด้วย';
+  }
+
+  @override
+  String get invDividendDeleted => 'ลบรายการปันผลเรียบร้อยแล้ว';
+
+  @override
+  String get invDividendTotalReceived => 'ปันผลสะสม';
+
+  @override
+  String get invManageInInvestments => 'จัดการในหน้าการลงทุน';
+
+  @override
+  String get invManageDividendHint =>
+      'แก้ไขข้อมูลและภาษีได้ที่แท็บปันผล/ดอกเบี้ย';
+
+  @override
+  String get invManageTradeHint => 'ดูและจัดการได้ที่หน้าพอร์ตการลงทุน';
+
+  @override
+  String get invLinkedBuyTitle => 'ซื้อสินทรัพย์ลงทุน';
+
+  @override
+  String get invLinkedSellTitle => 'ขายสินทรัพย์ลงทุน';
+
+  @override
+  String get invLinkedIncomeTitle => 'เงินปันผล / ดอกเบี้ย';
+
+  @override
+  String get invLinkedTradeInfo =>
+      'รายการนี้เชื่อมโยงกับพอร์ตการลงทุน เพื่อรักษาความถูกต้องของข้อมูล FIFO และกำไร/ขาดทุน กรุณาจัดการผ่านเมนูการลงทุน';
+
+  @override
+  String get invLinkedIncomeInfo =>
+      'รายการนี้เชื่อมโยงกับประวัติปันผลในพอร์ตการลงทุน เพื่อรักษาความถูกต้องของภาษีและยอดสรุป กรุณาแก้ไขหรือลบผ่านแท็บ \"ปันผล/ดอกเบี้ย\" ในเมนูการลงทุน';
+
+  @override
+  String get invOpenInvestments => 'ไปที่เมนูลงทุน';
+
+  @override
+  String get invTaxStatusLabel => 'ประเภทภาษีเงินได้';
 }

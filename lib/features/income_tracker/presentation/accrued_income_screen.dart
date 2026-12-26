@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -8,9 +9,12 @@ import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/money/wht_calculator.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
+import '../../../../core/widgets/wht_quick_rate_chips.dart';
 import '../../../../core/tax/income_tax_classifier.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class AccruedIncomeScreen extends ConsumerStatefulWidget {
@@ -651,145 +655,236 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
     final amountController = TextEditingController(
       text: Money(defaultAmountSatang).toDecimal.toStringAsFixed(2),
     );
-
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final isDark = VaultTheme.isDark(ctx);
-          final primaryText = VaultTheme.primaryText(ctx);
-          final secondaryText = VaultTheme.secondaryText(ctx);
-          final border = VaultTheme.border(ctx);
-          final surface = VaultTheme.surface(ctx);
-          final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
-          final accent = VaultTheme.accent(ctx);
-
-          return AdaptiveFormModalShell(
-            isBottomSheet: isBottomSheet,
-            title: isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
-            leadingIcon: Icons.account_balance_wallet,
-            accentColor: VaultTheme.positive(ctx),
-            maxDialogWidth: 480,
-            body: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้ค้างรับ' : 'Income'),
-                  style: TextStyle(
-                    fontFamily: VaultTheme.fontFamily,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14.5,
-                    color: primaryText,
-                  ),
-                ),
-                if (tx.workPeriod != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${isThai ? "รอบการทำงาน" : "Period"}: ${_formatWorkPeriod(tx.workPeriod)}',
-                      style: TextStyle(fontSize: 12, color: secondaryText),
-                    ),
-                  ),
-                const SizedBox(height: 14),
-                AppDropdownFormField<String>(
-                  isExpanded: true,
-                  dropdownColor: surface,
-                  style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
-                  initialValue: selectedAccountId,
-                  decoration: AdaptiveFormModalShell.inputDecoration(
-                    ctx,
-                    labelText: isThai ? 'บัญชีที่เงินเข้า' : 'Target Account',
-                  ),
-                  items: accounts.map((a) {
-                    return DropdownMenuItem(
-                      value: a.id,
-                      child: Text('${a.name} (${a.currencyCode})', overflow: TextOverflow.ellipsis),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedAccountId = val);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
-                  decoration: AdaptiveFormModalShell.inputDecoration(
-                    ctx,
-                    labelText: isThai ? 'จำนวนเงินที่ได้รับจริง (บาท)' : 'Actual Amount (THB)',
-                    prefixText: '฿ ',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: receivedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now().add(const Duration(days: 365)),
-                    );
-                    if (picked != null) {
-                      setDialogState(() => receivedDate = picked);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    decoration: BoxDecoration(
-                      color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
-                      border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.calendar_today, size: 17, color: accent),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date'}: ${DateFormat('dd/MM/yyyy').format(receivedDate)}',
-                            style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13.5, color: primaryText),
-                          ),
-                        ),
-                        Icon(Icons.chevron_right, size: 18, color: secondaryText),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            footer: AdaptiveFormFooter(
-              cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
-              submitLabel: isThai ? 'ยืนยันรับเงิน' : 'Confirm',
-              onCancel: () => Navigator.pop(ctx),
-              onSubmit: () async {
-                final moneyParsed = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
-                final actualSatang = moneyParsed != null ? moneyParsed.satang : tx.amountThbSatang;
-
-                await ref.read(transactionsDaoProvider).markIncomeAsReceived(
-                  tx.id,
-                  accountId: selectedAccountId,
-                  receivedDate: receivedDate,
-                  actualAmountSatang: actualSatang,
-                );
-
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(isThai ? 'บันทึกรับเงินเข้าบัญชีเรียบร้อย ยอดเงินสดปรับปรุงแล้ว' : 'Income marked as received!'),
-                      backgroundColor: VaultTheme.positive(context),
-                    ),
-                  );
-                }
-              },
-            ),
-          );
-        },
-      ),
+    final whtController = TextEditingController(
+      text: tx.withholdingTaxSatang > 0
+          ? Money(tx.withholdingTaxSatang).toDecimal.toStringAsFixed(2)
+          : '',
     );
+
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final l10n = AppLocalizations.of(ctx);
+            final isDark = VaultTheme.isDark(ctx);
+            final primaryText = VaultTheme.primaryText(ctx);
+            final secondaryText = VaultTheme.secondaryText(ctx);
+            final border = VaultTheme.border(ctx);
+            final surface = VaultTheme.surface(ctx);
+            final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+            final accent = VaultTheme.accent(ctx);
+            final positive = VaultTheme.positive(ctx);
+
+            final grossSatang =
+                Money.tryParse(amountController.text.trim().replaceAll(',', ''))?.satang ?? 0;
+            final whtSatang =
+                Money.tryParse(whtController.text.trim().replaceAll(',', ''))?.satang ?? 0;
+            final netSatang = WhtCalculator.computeNetSatang(
+              grossSatang: grossSatang,
+              whtSatang: whtSatang,
+            );
+
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
+              leadingIcon: Icons.account_balance_wallet,
+              accentColor: positive,
+              maxDialogWidth: 480,
+              body: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้ค้างรับ' : 'Income'),
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5,
+                      color: primaryText,
+                    ),
+                  ),
+                  if (tx.workPeriod != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        '${isThai ? "รอบการทำงาน" : "Period"}: ${_formatWorkPeriod(tx.workPeriod)}',
+                        style: TextStyle(fontSize: 12, color: secondaryText),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  AppDropdownFormField<String>(
+                    isExpanded: true,
+                    dropdownColor: surface,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                    initialValue: selectedAccountId,
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: isThai ? 'บัญชีที่เงินเข้า' : 'Target Account',
+                    ),
+                    items: accounts.map((a) {
+                      return DropdownMenuItem(
+                        value: a.id,
+                        child: Text('${a.name} (${a.currencyCode})', overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) setDialogState(() => selectedAccountId = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: l10n?.whtGrossAmountLabel ??
+                          (isThai ? 'จำนวนเงินก่อนหักภาษี (บาท)' : 'Gross Amount (THB)'),
+                      prefixText: '฿ ',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('accrued_receive_wht_field'),
+                    controller: whtController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w600, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: l10n?.whtFieldLabel ??
+                          (isThai ? 'ภาษีหัก ณ ที่จ่าย (บาท)' : 'Withholding Tax (THB)'),
+                      prefixText: '฿ ',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  WhtQuickRateChips(
+                    baseSatang: grossSatang,
+                    currentWhtSatang: whtSatang,
+                    onSelectRate: (_, computedSatang) {
+                      whtController.text = Money(computedSatang).toDecimal.toStringAsFixed(2);
+                      setDialogState(() {});
+                    },
+                  ),
+                  if (whtSatang > 0 && grossSatang > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: positive.withValues(alpha: isDark ? 0.14 : 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: positive.withValues(alpha: isDark ? 0.42 : 0.28),
+                          width: 0.75,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n?.whtNetCreditedLabel ??
+                                  (isThai ? 'ยอดสุทธิเข้าบัญชีจริง' : 'Net Credited to Account'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            Money(netSatang).format(symbol: '฿'),
+                            style: VaultTheme.tabular(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: positive,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: receivedDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => receivedDate = picked);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                        border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_today, size: 17, color: accent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date'}: ${DateFormat('dd/MM/yyyy').format(receivedDate)}',
+                              style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13.5, color: primaryText),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, size: 18, color: secondaryText),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              footer: AdaptiveFormFooter(
+                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+                submitLabel: isThai ? 'ยืนยันรับเงิน' : 'Confirm',
+                onCancel: () => Navigator.pop(ctx),
+                onSubmit: () async {
+                  final moneyParsed = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+                  final actualSatang = moneyParsed != null ? moneyParsed.satang : tx.amountThbSatang;
+                  final parsedWht = Money.tryParse(whtController.text.trim().replaceAll(',', ''))?.satang ?? 0;
+
+                  await ref.read(transactionsDaoProvider).markIncomeAsReceived(
+                    tx.id,
+                    accountId: selectedAccountId,
+                    receivedDate: receivedDate,
+                    actualAmountSatang: actualSatang,
+                    withholdingTaxSatang: parsedWht,
+                  );
+                  ref.read(transactionsVersionProvider.notifier).state++;
+
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(isThai ? 'บันทึกรับเงินเข้าบัญชีเรียบร้อย ยอดเงินสดปรับปรุงแล้ว' : 'Income marked as received!'),
+                        backgroundColor: VaultTheme.positive(context),
+                      ),
+                    );
+                  }
+                },
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      amountController.dispose();
+      whtController.dispose();
+    }
   }
 
   /// Dialog บันทึกรับเงินทั้งรอบเดือน (Batch)
@@ -811,6 +906,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
 
     String selectedAccountId = accounts.first.id;
     DateTime receivedDate = DateTime.now();
+    int? selectedBatchWhtRate; // null = keep existing / 0%, or 5/7/10
 
     final totalSatang = items.fold<int>(0, (sum, t) => sum + (t.expectedAmountSatang ?? t.amountThbSatang));
 
@@ -818,6 +914,7 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
       context: context,
       builder: (ctx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDialogState) {
+          final l10n = AppLocalizations.of(ctx);
           final isDark = VaultTheme.isDark(ctx);
           final primaryText = VaultTheme.primaryText(ctx);
           final secondaryText = VaultTheme.secondaryText(ctx);
@@ -825,12 +922,29 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
           final surface = VaultTheme.surface(ctx);
           final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
           final accent = VaultTheme.accent(ctx);
+          final positive = VaultTheme.positive(ctx);
+
+          final totalWhtSatang = items.fold<int>(0, (sum, item) {
+            final itemAmount = item.expectedAmountSatang ?? item.amountThbSatang;
+            if (selectedBatchWhtRate != null) {
+              return sum +
+                  WhtCalculator.computeWhtSatang(
+                    baseSatang: itemAmount,
+                    ratePercent: selectedBatchWhtRate!,
+                  );
+            }
+            return sum + item.withholdingTaxSatang;
+          });
+          final netTotalSatang = WhtCalculator.computeNetSatang(
+            grossSatang: totalSatang,
+            whtSatang: totalWhtSatang,
+          );
 
           return AdaptiveFormModalShell(
             isBottomSheet: isBottomSheet,
             title: isThai ? 'รับเงินทั้งรอบเดือน' : 'Receive Whole Period',
             leadingIcon: Icons.done_all_rounded,
-            accentColor: VaultTheme.positive(ctx),
+            accentColor: positive,
             maxDialogWidth: 480,
             body: Column(
               mainAxisSize: MainAxisSize.min,
@@ -840,10 +954,71 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   'รอบ: $periodTitle',
                   style: TextStyle(fontFamily: VaultTheme.fontFamily, fontWeight: FontWeight.bold, fontSize: 13.5, color: primaryText),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'รวม ${items.length} รายการ: ${Money.fromSatang(totalSatang).format()}',
-                  style: VaultTheme.tabular(fontSize: 13.5, color: VaultTheme.positive(ctx), fontWeight: FontWeight.w700),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: positive.withValues(alpha: isDark ? 0.14 : 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: positive.withValues(alpha: isDark ? 0.42 : 0.28),
+                      width: 0.75,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${l10n?.whtBatchGrossTotal ?? (isThai ? 'ยอดรวมก่อนหัก' : 'Gross Total')} (${items.length} ${isThai ? 'รายการ' : 'items'})',
+                              style: TextStyle(fontSize: 12, color: secondaryText),
+                            ),
+                          ),
+                          Text(
+                            Money.fromSatang(totalSatang).format(),
+                            style: VaultTheme.tabular(fontSize: 12.5, fontWeight: FontWeight.w600, color: primaryText),
+                          ),
+                        ],
+                      ),
+                      if (totalWhtSatang > 0) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n?.whtBatchTotal ?? (isThai ? 'รวมภาษีหัก ณ ที่จ่าย' : 'Total WHT'),
+                                style: TextStyle(fontSize: 12, color: secondaryText),
+                              ),
+                            ),
+                            Text(
+                              '-${Money.fromSatang(totalWhtSatang).format()}',
+                              style: VaultTheme.tabular(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      Divider(height: 12, thickness: 0.6, color: border.withValues(alpha: 0.5)),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n?.whtNetCreditedLabel ?? (isThai ? 'ยอดสุทธิเข้าบัญชีจริง' : 'Net Credited'),
+                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: primaryText),
+                            ),
+                          ),
+                          Text(
+                            Money.fromSatang(netTotalSatang).format(),
+                            style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w800, color: positive),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 14),
                 AppDropdownFormField<String>(
@@ -864,6 +1039,24 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   onChanged: (val) {
                     if (val != null) setDialogState(() => selectedAccountId = val);
                   },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  l10n?.whtBatchRateLabel ?? (isThai ? 'ภาษีหัก ณ ที่จ่ายทั้งรอบ' : 'Batch Withholding Tax'),
+                  style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12, fontWeight: FontWeight.w600, color: secondaryText),
+                ),
+                WhtQuickRateChips(
+                  baseSatang: totalSatang,
+                  currentWhtSatang: selectedBatchWhtRate == null
+                      ? 0
+                      : WhtCalculator.computeWhtSatang(
+                          baseSatang: totalSatang,
+                          ratePercent: selectedBatchWhtRate!,
+                        ),
+                  showClearChip: true,
+                  showLabel: false,
+                  onClear: () => setDialogState(() => selectedBatchWhtRate = 0),
+                  onSelectRate: (rate, _) => setDialogState(() => selectedBatchWhtRate = rate),
                 ),
                 const SizedBox(height: 12),
                 InkWell(
@@ -910,13 +1103,22 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
               onSubmit: () async {
                 final txDao = ref.read(transactionsDaoProvider);
                 for (final item in items) {
+                  final itemAmount = item.expectedAmountSatang ?? item.amountThbSatang;
+                  final int? itemWht = selectedBatchWhtRate != null
+                      ? WhtCalculator.computeWhtSatang(
+                          baseSatang: itemAmount,
+                          ratePercent: selectedBatchWhtRate!,
+                        )
+                      : null;
                   await txDao.markIncomeAsReceived(
                     item.id,
                     accountId: selectedAccountId,
                     receivedDate: receivedDate,
-                    actualAmountSatang: item.expectedAmountSatang ?? item.amountThbSatang,
+                    actualAmountSatang: itemAmount,
+                    withholdingTaxSatang: itemWht,
                   );
                 }
+                ref.read(transactionsVersionProvider.notifier).state++;
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(

@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 19 ธันวาคม 2026 (เปลี่ยนโมเดลสแกนสลิปเป็น `gemini-3.5-flash-lite` พร้อม fallback อัตโนมัติ 3 ชั้นเมื่อ traffic สูง)
+อัปเดตล่าสุด: 26 ธันวาคม 2026 (ภาษีหัก ณ ที่จ่ายเงินตกเบิก + ปุ่มคำนวณ 5%/7%/10% ทั่วแอป, ปิดช่องโหว่กดค้างแก้ปันผล & เพิ่มแท็บปันผล/ดอกเบี้ยแบบ Boardless)
+
+- [x] **WHT Quick Chips & Accrued Receipt WHT + Dividend Lock & Tracking Tab (`wht_calculator.dart`, `wht_quick_rate_chips.dart`, `transactions_dao.dart`, `accrued_income_screen.dart`, `transaction_list_screen.dart`, `edit_transaction_dialog.dart`, `investment_tx_helper.dart`, `investment_linked_tx_dialog.dart`, `account_detail_screen.dart`, `vault_home_screen.dart`, `recent_activity_card.dart`, `spending_calendar_screen.dart`, `investments_dao.dart`, `dividend_income_dialog.dart`, `portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, tests) (26 ธ.ค. 2026)**:
+  - **ภาษีหัก ณ ที่จ่าย (WHT) ในรายการตกเบิก + ปุ่มคำนวณอัตโนมัติ 5%, 7%, 10% ทั่วแอป (`wht_calculator.dart`, `wht_quick_rate_chips.dart`, `transactions_dao.dart`, `accrued_income_screen.dart`, `transaction_list_screen.dart`, `edit_transaction_dialog.dart`, `dividend_income_dialog.dart`)**:
+    - เพิ่ม `WhtCalculator` (คำนวณแบบจำนวนเต็มหน่วยสตางค์ `int` ปัดเศษแบบ half-up ไม่ใช้ `double`) และ `WhtQuickRateChips` ปุ่มลัด **`5%`, `7%`, `10%`** (และเพิ่ม **`15%`** ในหน้าปันผลหุ้นต่างประเทศ) รองรับครบ 4 โหมดสี (VAULT/Lumi × กลางวัน/กลางคืน)
+    - อัปเดต `TransactionsDao.markIncomeAsReceived` ให้รองรับ `withholdingTaxSatang` พร้อมบันทึกก่อน/หลังลง `audit_logs` และคงค่าเดิมเมื่อไม่ได้ส่งค่ามา
+    - เพิ่มช่องกรอกภาษีหัก ณ ที่จ่าย + ปุ่ม `5%`, `7%`, `10%` + แถบสรุป **ยอดสุทธิเข้าบัญชีจริง** ในหน้าต่างรับเงินตกเบิกรายตัวและรับทั้งรอบเดือน (`AccruedIncomeScreen`) รวมถึงอัปเกรดหน้าต่างรับเงินด่วน (`TransactionListScreen`) เป็น `showAdaptiveFormModal` แบบเดียวกัน
+    - เพิ่มปุ่ม `5%`, `7%`, `10%` ใต้ช่อง WHT ใน `EditTransactionDialog` และ `DividendIncomeDialog`
+  - **ปิดช่องโหว่กดค้างแก้ไขปันผลทุกจุดในแอป (`investment_tx_helper.dart`, `investment_linked_tx_dialog.dart`, `transaction_list_screen.dart`, `account_detail_screen.dart`, `vault_home_screen.dart`, `recent_activity_card.dart`, `spending_calendar_screen.dart`)**:
+    - รวมตัวตรวจ `InvestmentTxHelper` (`investment_buy:`, `investment_sell:`, `investment_income:`) และหน้าต่างอ่านอย่างเดียว `showInvestmentLinkedTxDialog` ไว้จุดเดียว แก้บั๊กกดค้างในหน้ารายการที่เดิมเช็กแท็กเก่า `dividend:`/`interest:` จนหลุดเข้าไปแก้รายการปันผลได้ รวมถึงปิดช่องโหว่เดียวกันในหน้าบัญชี, หน้าแรก VAULT/Lumi และปฏิทินรายจ่าย
+  - **แท็บที่ 4 "ปันผล/ดอกเบี้ย" แบบ Boardless ในหน้าพอร์ตการลงทุน (`investments_dao.dart`, `dividend_income_dialog.dart`, `portfolio_screen.dart`)**:
+    - เพิ่ม `InvestmentIncomeRecord`, `getInvestmentIncomes`, `updateInvestmentIncome` (อัปเดตทั้ง `investment_incomes` และ `transactions` พร้อมกันใน transaction + ลง `audit_logs`) และ `softDeleteInvestmentIncome`
+    - เพิ่ม **ตัวเลือกวันที่รับปันผล/ดอกเบี้ย** (ปี ค.ศ.) และรองรับ **โหมดแก้ไขรายการเดิม** ใน `DividendIncomeDialog`
+    - เพิ่มแท็บที่ 4 **`ปันผล/ดอกเบี้ย`** ใน `PortfolioScreen` ดีไซน์ Boardless เข้าชุดกับแท็บกำไรที่รับรู้แล้ว/ประวัติซื้อ-ขาย (การ์ดสรุปสุทธิ/ก่อนหักภาษี/WHT/จำนวนรายการ, ตัวกรองปี, สลับมุมมองตามเวลา/ตามสินทรัพย์, ค้นหา, Bottom Sheet รายละเอียดพร้อมปุ่มแก้ไขและลบ) และเพิ่มยอดปันผลสะสม + ปุ่ม **"ดูประวัติปันผลของสินทรัพย์นี้"** ในหน้าต่างตัวเลือกหุ้นแต่ละตัว
+  - **แก้เทสต์ผูกวันที่ (`notification_settings_screen_test.dart`)**: ปรับ `dueDay` ของ `SCB CardX` จากค่าคงที่ `20` เป็นวันถัดไป (`now.add(Duration(days: 1)).day`) เพื่อให้ผ่านทุกวันของเดือน
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **531/531** tests
 
 - [x] **Slip Scanner Stability — เปลี่ยนโมเดลหลักเป็นรุ่น Flash-Lite ที่ไวและ traffic ต่ำกว่า (`supabase/functions/slip-scanner-proxy/index.ts`) (19 ธ.ค. 2026)**:
   - เปลี่ยนโมเดลหลักจาก `gemini-4-hydrogen` (รุ่นใหม่ที่ traffic สูงและคิดนาน) เป็น **`gemini-3.5-flash-lite`** (`thinking_level: 'minimal'`) พร้อม fallback อัตโนมัติตามลำดับ **`gemini-3.1-flash-lite`** → **`gemini-3.6-flash`** (รองรับ Override ด้วย Secret `GEMINI_SLIP_MODEL` เหมือนเดิม)

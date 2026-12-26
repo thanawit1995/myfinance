@@ -907,5 +907,67 @@
       "count": { "type": "int" }
     }
   },
-  "notificationShowLessUpcoming": "Show less"
+  "notificationShowLessUpcoming": "Show less",
+  "whtQuickCalcLabel": "Auto calc",
+  "whtEnterAmountFirst": "Please enter the amount first",
+  "whtFieldLabel": "Withholding Tax (THB)",
+  "whtShortLabel": "WHT",
+  "whtRateNone": "None",
+  "whtGrossAmountLabel": "Gross Amount (THB)",
+  "whtNetCreditedLabel": "Net Credited to Account",
+  "whtBatchRateLabel": "Batch Withholding Tax",
+  "whtBatchGrossTotal": "Gross Total",
+  "whtBatchTotal": "Total WHT",
+  "invTabDividends": "Dividends",
+  "invDividendHeroTitle": "Total Net Dividends",
+  "invDividendHeroYearTitle": "Dividends · {year}",
+  "@invDividendHeroYearTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "invDividendGrossLabel": "Gross",
+  "invDividendWhtLabel": "WHT",
+  "invDividendCountLabel": "Records",
+  "invDividendItemsCount": "{count} records",
+  "@invDividendItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invDividendEmpty": "No dividend or interest records yet",
+  "invDividendNoMatch": "No matching dividend records",
+  "invDividendSearchHint": "Search symbol, account, or note...",
+  "invDividendRecordAction": "Record Dividend / Interest",
+  "invDividendEditTitle": "Edit Dividend / Interest",
+  "invDividendSaveChanges": "Save Changes",
+  "invDividendDateLabel": "Payout Date",
+  "invDividendTypeDividend": "Dividend",
+  "invDividendTypeInterest": "Interest",
+  "invDividendTypeCoupon": "Coupon",
+  "invDividendTypeOther": "Other",
+  "invDividendForeignBadge": "Foreign",
+  "invDividendThaiBadge": "Domestic",
+  "invDividendViewForAsset": "View Dividend History",
+  "invDividendEditAction": "Edit Dividend Record",
+  "invDividendDeleteAction": "Delete Record",
+  "invDividendDeleteTitle": "Delete Dividend Record?",
+  "invDividendDeleteBody": "Delete this dividend/interest record for {symbol}? The linked cash transaction will also be removed.",
+  "@invDividendDeleteBody": {
+    "placeholders": {
+      "symbol": { "type": "String" }
+    }
+  },
+  "invDividendDeleted": "Dividend record deleted",
+  "invDividendTotalReceived": "Total Dividends",
+  "invManageInInvestments": "Manage in Investments",
+  "invManageDividendHint": "Edit details and tax in the Dividends tab",
+  "invManageTradeHint": "View and manage in your investment portfolio",
+  "invLinkedBuyTitle": "Buy Investment Asset",
+  "invLinkedSellTitle": "Sell Investment Asset",
+  "invLinkedIncomeTitle": "Dividend / Interest",
+  "invLinkedTradeInfo": "This transaction is linked to your investment portfolio. To preserve FIFO cost and P&L accuracy, please manage it from the Investments menu.",
+  "invLinkedIncomeInfo": "This transaction is linked to your dividend history. To keep tax and summary figures accurate, please edit or delete it from the Dividends tab in Investments.",
+  "invOpenInvestments": "Open Investments",
+  "invTaxStatusLabel": "Income Source"
 }

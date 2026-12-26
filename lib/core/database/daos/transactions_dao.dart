@@ -532,12 +532,16 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
     required String accountId,
     required DateTime receivedDate,
     int? actualAmountSatang,
+    int? withholdingTaxSatang,
   }) async {
     final existing = await getTransactionById(transactionId);
     if (existing == null) return false;
 
     final now = DateTime.now();
     final updatedAmount = actualAmountSatang ?? existing.amountThbSatang;
+    final int effectiveWht = withholdingTaxSatang != null
+        ? (withholdingTaxSatang < 0 ? 0 : withholdingTaxSatang)
+        : existing.withholdingTaxSatang;
 
     // รักษารอบเดือนของรายได้ไว้เสมอ:
     // หากเดิมมี workPeriod ให้ใช้ค่าเดิม หากเดิมยังไม่มี ให้คำนวณจาก transactionDate เดิมของรายการนั้น
@@ -562,6 +566,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
         transactionDate: Value(receivedDate),
         amountThbSatang: Value(updatedAmount),
         amountOriginalSatang: Value(updatedAmount),
+        withholdingTaxSatang: Value(effectiveWht),
         workPeriod: Value(effectiveWorkPeriod),
         tag: Value(updatedTag),
         updatedAt: Value(now),
@@ -580,6 +585,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
             'source_account_id': existing.sourceAccountId,
             'transaction_date': existing.transactionDate.toIso8601String(),
             'amount_thb_satang': existing.amountThbSatang,
+            'withholding_tax_satang': existing.withholdingTaxSatang,
             'work_period': existing.workPeriod,
             'tag': existing.tag,
           })),
@@ -588,6 +594,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
             'source_account_id': accountId,
             'transaction_date': receivedDate.toIso8601String(),
             'amount_thb_satang': updatedAmount,
+            'withholding_tax_satang': effectiveWht,
             'work_period': effectiveWorkPeriod,
             'tag': updatedTag,
           })),
@@ -596,6 +603,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
           updatedAt: now,
         ),
       );
+      onLedgerModified?.call();
       return true;
     }
     return false;

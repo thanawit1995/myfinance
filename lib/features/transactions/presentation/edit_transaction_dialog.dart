@@ -17,6 +17,7 @@ import '../../../../core/widgets/amount_expression_input_formatter.dart';
 import '../../../../core/widgets/calculator_amount_bar.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
+import '../../../../core/widgets/wht_quick_rate_chips.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
 import '../../../core/widgets/app_dropdown.dart';
@@ -1291,6 +1292,7 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
               ),
               const SizedBox(height: 10),
               TextFormField(
+                key: const Key('edit_tx_wht_field'),
                 controller: _whtController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [
@@ -1302,6 +1304,23 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                   labelText: 'ภาษีหัก ณ ที่จ่าย (WHT)',
                   prefixText: '฿ ',
                 ),
+                onChanged: (_) => setState(() {}),
+              ),
+              Builder(
+                builder: (ctx) {
+                  final baseEval = AmountExpressionEvaluator.evaluate(_sourceAmountController.text.trim());
+                  final whtEval = AmountExpressionEvaluator.evaluate(_whtController.text.trim());
+                  final baseSatang = baseEval.isValid && (baseEval.satang ?? 0) > 0 ? baseEval.satang! : 0;
+                  final currentWhtSatang = whtEval.isValid && (whtEval.satang ?? 0) > 0 ? whtEval.satang! : 0;
+                  return WhtQuickRateChips(
+                    baseSatang: baseSatang,
+                    currentWhtSatang: currentWhtSatang,
+                    onSelectRate: (_, computedSatang) {
+                      _whtController.text = AmountExpressionEvaluator.formatSatangForInput(computedSatang);
+                      setState(() {});
+                    },
+                  );
+                },
               ),
               const SizedBox(height: 10),
               TextFormField(

@@ -2022,4 +2022,155 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationShowLessUpcoming => 'Show less';
+
+  @override
+  String get whtQuickCalcLabel => 'Auto calc';
+
+  @override
+  String get whtEnterAmountFirst => 'Please enter the amount first';
+
+  @override
+  String get whtFieldLabel => 'Withholding Tax (THB)';
+
+  @override
+  String get whtShortLabel => 'WHT';
+
+  @override
+  String get whtRateNone => 'None';
+
+  @override
+  String get whtGrossAmountLabel => 'Gross Amount (THB)';
+
+  @override
+  String get whtNetCreditedLabel => 'Net Credited to Account';
+
+  @override
+  String get whtBatchRateLabel => 'Batch Withholding Tax';
+
+  @override
+  String get whtBatchGrossTotal => 'Gross Total';
+
+  @override
+  String get whtBatchTotal => 'Total WHT';
+
+  @override
+  String get invTabDividends => 'Dividends';
+
+  @override
+  String get invDividendHeroTitle => 'Total Net Dividends';
+
+  @override
+  String invDividendHeroYearTitle(int year) {
+    return 'Dividends · $year';
+  }
+
+  @override
+  String get invDividendGrossLabel => 'Gross';
+
+  @override
+  String get invDividendWhtLabel => 'WHT';
+
+  @override
+  String get invDividendCountLabel => 'Records';
+
+  @override
+  String invDividendItemsCount(int count) {
+    return '$count records';
+  }
+
+  @override
+  String get invDividendEmpty => 'No dividend or interest records yet';
+
+  @override
+  String get invDividendNoMatch => 'No matching dividend records';
+
+  @override
+  String get invDividendSearchHint => 'Search symbol, account, or note...';
+
+  @override
+  String get invDividendRecordAction => 'Record Dividend / Interest';
+
+  @override
+  String get invDividendEditTitle => 'Edit Dividend / Interest';
+
+  @override
+  String get invDividendSaveChanges => 'Save Changes';
+
+  @override
+  String get invDividendDateLabel => 'Payout Date';
+
+  @override
+  String get invDividendTypeDividend => 'Dividend';
+
+  @override
+  String get invDividendTypeInterest => 'Interest';
+
+  @override
+  String get invDividendTypeCoupon => 'Coupon';
+
+  @override
+  String get invDividendTypeOther => 'Other';
+
+  @override
+  String get invDividendForeignBadge => 'Foreign';
+
+  @override
+  String get invDividendThaiBadge => 'Domestic';
+
+  @override
+  String get invDividendViewForAsset => 'View Dividend History';
+
+  @override
+  String get invDividendEditAction => 'Edit Dividend Record';
+
+  @override
+  String get invDividendDeleteAction => 'Delete Record';
+
+  @override
+  String get invDividendDeleteTitle => 'Delete Dividend Record?';
+
+  @override
+  String invDividendDeleteBody(String symbol) {
+    return 'Delete this dividend/interest record for $symbol? The linked cash transaction will also be removed.';
+  }
+
+  @override
+  String get invDividendDeleted => 'Dividend record deleted';
+
+  @override
+  String get invDividendTotalReceived => 'Total Dividends';
+
+  @override
+  String get invManageInInvestments => 'Manage in Investments';
+
+  @override
+  String get invManageDividendHint =>
+      'Edit details and tax in the Dividends tab';
+
+  @override
+  String get invManageTradeHint =>
+      'View and manage in your investment portfolio';
+
+  @override
+  String get invLinkedBuyTitle => 'Buy Investment Asset';
+
+  @override
+  String get invLinkedSellTitle => 'Sell Investment Asset';
+
+  @override
+  String get invLinkedIncomeTitle => 'Dividend / Interest';
+
+  @override
+  String get invLinkedTradeInfo =>
+      'This transaction is linked to your investment portfolio. To preserve FIFO cost and P&L accuracy, please manage it from the Investments menu.';
+
+  @override
+  String get invLinkedIncomeInfo =>
+      'This transaction is linked to your dividend history. To keep tax and summary figures accurate, please edit or delete it from the Dividends tab in Investments.';
+
+  @override
+  String get invOpenInvestments => 'Open Investments';
+
+  @override
+  String get invTaxStatusLabel => 'Income Source';
 }

@@ -18,6 +18,8 @@ import '../../insurance/presentation/insurance_policies_screen.dart';
 import '../../income_tracker/presentation/accrued_income_screen.dart';
 import '../../transactions/presentation/quick_add_screen.dart';
 import '../../transactions/presentation/edit_transaction_dialog.dart';
+import '../../investments/domain/investment_tx_helper.dart';
+import '../../investments/presentation/investment_linked_tx_dialog.dart';
 import '../../auth/sync_status_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:drift/drift.dart' hide Column;
@@ -1328,6 +1330,18 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                 return InkWell(
                   borderRadius: BorderRadius.circular(10),
                   onTap: () async {
+                    if (InvestmentTxHelper.isInvestmentLinked(tx)) {
+                      await showInvestmentLinkedTxDialog(
+                        context,
+                        tx,
+                        onReturnedFromPortfolio: () {
+                          if (context.mounted) {
+                            ref.read(transactionsVersionProvider.notifier).state++;
+                          }
+                        },
+                      );
+                      return;
+                    }
                     final changed = await EditTransactionDialog.show(context, tx);
                     if (changed == true && context.mounted) {
                       ref.read(transactionsVersionProvider.notifier).state++;

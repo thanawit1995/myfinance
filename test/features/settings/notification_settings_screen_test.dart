@@ -37,6 +37,7 @@ void main() {
   Future<AppDatabase> createSeededDb() async {
     final db = AppDatabase.forTesting(inMemoryConnection());
     final now = DateTime.now();
+    final nearestDueDay = now.add(const Duration(days: 1)).day;
 
     await db.into(db.accounts).insert(
           AccountsCompanion.insert(
@@ -45,7 +46,7 @@ void main() {
             accountType: 'credit_card',
             currencyCode: 'THB',
             isDomestic: true,
-            dueDay: const Value(20),
+            dueDay: Value(nearestDueDay),
             closingDay: const Value(5),
             createdAt: now,
             updatedAt: now,

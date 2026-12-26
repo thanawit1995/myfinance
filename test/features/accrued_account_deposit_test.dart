@@ -88,5 +88,108 @@ void main() {
       expect(updatedTx.transactionDate.month, equals(10));
       expect(updatedTx.transactionDate.day, equals(25));
     });
+
+    test('markIncomeAsReceived saves withholdingTaxSatang, credits net balance, and audits it', () async {
+      final now = DateTime.now();
+      const accId = 'acc-scb-wht';
+      await db.into(db.accounts).insert(
+        AccountsCompanion.insert(
+          id: accId,
+          name: 'SCB',
+          accountType: 'bank',
+          currencyCode: 'THB',
+          isDomestic: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      const txId = 'tx-p4p-wht';
+      await db.transactionsDao.insertTransaction(
+        TransactionsCompanion.insert(
+          id: txId,
+          transactionType: 'income',
+          amountOriginalSatang: 1000000, // 10,000 THB
+          currencyCode: 'THB',
+          amountThbSatang: 1000000,
+          feeThbSatang: const Value(0),
+          note: const Value('ค่าตอบแทน P4P ตกเบิก'),
+          transactionDate: DateTime(2026, 11, 1),
+          workPeriod: const Value('2026-10'),
+          isCleared: const Value(false),
+          sourceAccountId: const Value(null),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final ok = await db.transactionsDao.markIncomeAsReceived(
+        txId,
+        accountId: accId,
+        receivedDate: DateTime(2026, 12, 5),
+        actualAmountSatang: 1000000,
+        withholdingTaxSatang: 50000, // 5% = 500.00 THB
+      );
+      expect(ok, isTrue);
+
+      final updated = await db.transactionsDao.getTransactionById(txId);
+      expect(updated!.isCleared, isTrue);
+      expect(updated.withholdingTaxSatang, equals(50000));
+
+      // Account balance must be gross - WHT = 9,500.00 THB
+      final balance = await db.accountsDao.getAccountBalanceSatang(accId);
+      expect(balance, equals(950000));
+
+      final audits = await (db.select(db.auditLogs)
+            ..where((a) => a.entityId.equals(txId) & a.action.equals('UPDATE')))
+          .get();
+      expect(audits, isNotEmpty);
+      expect(audits.last.afterDataJson, contains('"withholding_tax_satang":50000'));
+    });
+
+    test('markIncomeAsReceived preserves existing withholdingTaxSatang when omitted', () async {
+      final now = DateTime.now();
+      const accId = 'acc-bbl-wht';
+      await db.into(db.accounts).insert(
+        AccountsCompanion.insert(
+          id: accId,
+          name: 'BBL',
+          accountType: 'bank',
+          currencyCode: 'THB',
+          isDomestic: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      const txId = 'tx-existing-wht';
+      await db.transactionsDao.insertTransaction(
+        TransactionsCompanion.insert(
+          id: txId,
+          transactionType: 'income',
+          amountOriginalSatang: 2000000, // 20,000 THB
+          currencyCode: 'THB',
+          amountThbSatang: 2000000,
+          withholdingTaxSatang: const Value(140000), // 7% = 1,400 THB
+          transactionDate: DateTime(2026, 11, 10),
+          workPeriod: const Value('2026-11'),
+          isCleared: const Value(false),
+          sourceAccountId: const Value(null),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      await db.transactionsDao.markIncomeAsReceived(
+        txId,
+        accountId: accId,
+        receivedDate: DateTime(2026, 12, 1),
+        actualAmountSatang: 2000000,
+      );
+
+      final updated = await db.transactionsDao.getTransactionById(txId);
+      expect(updated!.withholdingTaxSatang, equals(140000));
+      expect(await db.accountsDao.getAccountBalanceSatang(accId), equals(1860000));
+    });
   });
 }

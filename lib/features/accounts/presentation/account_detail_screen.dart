@@ -10,6 +10,8 @@ import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 import '../../transactions/presentation/edit_transaction_dialog.dart';
+import '../../investments/domain/investment_tx_helper.dart';
+import '../../investments/presentation/investment_linked_tx_dialog.dart';
 
 class AccountDetailScreen extends ConsumerStatefulWidget {
   final Account account;
@@ -471,6 +473,16 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
                                       return InkWell(
                                         borderRadius: BorderRadius.circular(10),
                                         onTap: () async {
+                                          if (InvestmentTxHelper.isInvestmentLinked(tx)) {
+                                            await showInvestmentLinkedTxDialog(
+                                              context,
+                                              tx,
+                                              onReturnedFromPortfolio: () {
+                                                if (mounted) setState(() {});
+                                              },
+                                            );
+                                            return;
+                                          }
                                           final changed = await EditTransactionDialog.show(context, tx);
                                           if (changed == true && mounted) {
                                             setState(() {});

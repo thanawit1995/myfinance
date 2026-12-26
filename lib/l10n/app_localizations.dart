@@ -3781,6 +3781,288 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ย่อรายการ'**
   String get notificationShowLessUpcoming;
+
+  /// No description provided for @whtQuickCalcLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'คำนวณอัตโนมัติ'**
+  String get whtQuickCalcLabel;
+
+  /// No description provided for @whtEnterAmountFirst.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณากรอกจำนวนเงินก่อนกดคำนวณภาษี'**
+  String get whtEnterAmountFirst;
+
+  /// No description provided for @whtFieldLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ภาษีหัก ณ ที่จ่าย (บาท)'**
+  String get whtFieldLabel;
+
+  /// No description provided for @whtShortLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'หัก ณ ที่จ่าย'**
+  String get whtShortLabel;
+
+  /// No description provided for @whtRateNone.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่หัก'**
+  String get whtRateNone;
+
+  /// No description provided for @whtGrossAmountLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'จำนวนเงินก่อนหักภาษี (บาท)'**
+  String get whtGrossAmountLabel;
+
+  /// No description provided for @whtNetCreditedLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ยอดสุทธิเข้าบัญชีจริง'**
+  String get whtNetCreditedLabel;
+
+  /// No description provided for @whtBatchRateLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ภาษีหัก ณ ที่จ่ายทั้งรอบ'**
+  String get whtBatchRateLabel;
+
+  /// No description provided for @whtBatchGrossTotal.
+  ///
+  /// In th, this message translates to:
+  /// **'ยอดรวมก่อนหัก'**
+  String get whtBatchGrossTotal;
+
+  /// No description provided for @whtBatchTotal.
+  ///
+  /// In th, this message translates to:
+  /// **'รวมภาษีหัก ณ ที่จ่าย'**
+  String get whtBatchTotal;
+
+  /// No description provided for @invTabDividends.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล/ดอกเบี้ย'**
+  String get invTabDividends;
+
+  /// No description provided for @invDividendHeroTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล/ดอกเบี้ยสุทธิรวม'**
+  String get invDividendHeroTitle;
+
+  /// No description provided for @invDividendHeroYearTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล/ดอกเบี้ย ปี ค.ศ. {year}'**
+  String invDividendHeroYearTitle(int year);
+
+  /// No description provided for @invDividendGrossLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ก่อนหักภาษี'**
+  String get invDividendGrossLabel;
+
+  /// No description provided for @invDividendWhtLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'หัก ณ ที่จ่าย'**
+  String get invDividendWhtLabel;
+
+  /// No description provided for @invDividendCountLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'จำนวนรายการ'**
+  String get invDividendCountLabel;
+
+  /// No description provided for @invDividendItemsCount.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} รายการ'**
+  String invDividendItemsCount(int count);
+
+  /// No description provided for @invDividendEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีประวัติเงินปันผลหรือดอกเบี้ย'**
+  String get invDividendEmpty;
+
+  /// No description provided for @invDividendNoMatch.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่พบรายการปันผลที่ตรงกับคำค้นหา'**
+  String get invDividendNoMatch;
+
+  /// No description provided for @invDividendSearchHint.
+  ///
+  /// In th, this message translates to:
+  /// **'ค้นหาชื่อหุ้น บัญชี หรือบันทึก...'**
+  String get invDividendSearchHint;
+
+  /// No description provided for @invDividendRecordAction.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกปันผล / ดอกเบี้ย'**
+  String get invDividendRecordAction;
+
+  /// No description provided for @invDividendEditTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขเงินปันผล / ดอกเบี้ย'**
+  String get invDividendEditTitle;
+
+  /// No description provided for @invDividendSaveChanges.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกการแก้ไข'**
+  String get invDividendSaveChanges;
+
+  /// No description provided for @invDividendDateLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'วันที่รับปันผล / ดอกเบี้ย'**
+  String get invDividendDateLabel;
+
+  /// No description provided for @invDividendTypeDividend.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผล'**
+  String get invDividendTypeDividend;
+
+  /// No description provided for @invDividendTypeInterest.
+  ///
+  /// In th, this message translates to:
+  /// **'ดอกเบี้ย'**
+  String get invDividendTypeInterest;
+
+  /// No description provided for @invDividendTypeCoupon.
+  ///
+  /// In th, this message translates to:
+  /// **'คูปอง'**
+  String get invDividendTypeCoupon;
+
+  /// No description provided for @invDividendTypeOther.
+  ///
+  /// In th, this message translates to:
+  /// **'อื่นๆ'**
+  String get invDividendTypeOther;
+
+  /// No description provided for @invDividendForeignBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ต่างประเทศ'**
+  String get invDividendForeignBadge;
+
+  /// No description provided for @invDividendThaiBadge.
+  ///
+  /// In th, this message translates to:
+  /// **'ในประเทศ'**
+  String get invDividendThaiBadge;
+
+  /// No description provided for @invDividendViewForAsset.
+  ///
+  /// In th, this message translates to:
+  /// **'ดูประวัติปันผลของสินทรัพย์นี้'**
+  String get invDividendViewForAsset;
+
+  /// No description provided for @invDividendEditAction.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขรายการปันผล'**
+  String get invDividendEditAction;
+
+  /// No description provided for @invDividendDeleteAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการปันผล'**
+  String get invDividendDeleteAction;
+
+  /// No description provided for @invDividendDeleteTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ยืนยันลบรายการปันผล'**
+  String get invDividendDeleteTitle;
+
+  /// No description provided for @invDividendDeleteBody.
+  ///
+  /// In th, this message translates to:
+  /// **'ต้องการลบรายการปันผล/ดอกเบี้ยของ {symbol} ใช่หรือไม่? รายการในบัญชีเงินสดจะถูกลบไปด้วย'**
+  String invDividendDeleteBody(String symbol);
+
+  /// No description provided for @invDividendDeleted.
+  ///
+  /// In th, this message translates to:
+  /// **'ลบรายการปันผลเรียบร้อยแล้ว'**
+  String get invDividendDeleted;
+
+  /// No description provided for @invDividendTotalReceived.
+  ///
+  /// In th, this message translates to:
+  /// **'ปันผลสะสม'**
+  String get invDividendTotalReceived;
+
+  /// No description provided for @invManageInInvestments.
+  ///
+  /// In th, this message translates to:
+  /// **'จัดการในหน้าการลงทุน'**
+  String get invManageInInvestments;
+
+  /// No description provided for @invManageDividendHint.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขข้อมูลและภาษีได้ที่แท็บปันผล/ดอกเบี้ย'**
+  String get invManageDividendHint;
+
+  /// No description provided for @invManageTradeHint.
+  ///
+  /// In th, this message translates to:
+  /// **'ดูและจัดการได้ที่หน้าพอร์ตการลงทุน'**
+  String get invManageTradeHint;
+
+  /// No description provided for @invLinkedBuyTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ซื้อสินทรัพย์ลงทุน'**
+  String get invLinkedBuyTitle;
+
+  /// No description provided for @invLinkedSellTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ขายสินทรัพย์ลงทุน'**
+  String get invLinkedSellTitle;
+
+  /// No description provided for @invLinkedIncomeTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'เงินปันผล / ดอกเบี้ย'**
+  String get invLinkedIncomeTitle;
+
+  /// No description provided for @invLinkedTradeInfo.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการนี้เชื่อมโยงกับพอร์ตการลงทุน เพื่อรักษาความถูกต้องของข้อมูล FIFO และกำไร/ขาดทุน กรุณาจัดการผ่านเมนูการลงทุน'**
+  String get invLinkedTradeInfo;
+
+  /// No description provided for @invLinkedIncomeInfo.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการนี้เชื่อมโยงกับประวัติปันผลในพอร์ตการลงทุน เพื่อรักษาความถูกต้องของภาษีและยอดสรุป กรุณาแก้ไขหรือลบผ่านแท็บ \"ปันผล/ดอกเบี้ย\" ในเมนูการลงทุน'**
+  String get invLinkedIncomeInfo;
+
+  /// No description provided for @invOpenInvestments.
+  ///
+  /// In th, this message translates to:
+  /// **'ไปที่เมนูลงทุน'**
+  String get invOpenInvestments;
+
+  /// No description provided for @invTaxStatusLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ประเภทภาษีเงินได้'**
+  String get invTaxStatusLabel;
 }
 
 class _AppLocalizationsDelegate

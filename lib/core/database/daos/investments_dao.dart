@@ -151,6 +151,46 @@ class InvestmentTradeRecord {
   });
 }
 
+class InvestmentIncomeRecord {
+  final String id;
+  final String transactionId;
+  final String assetId;
+  final Asset? asset;
+  final String? accountId;
+  final String? accountName;
+  final String incomeType; // dividend, interest, bond_coupon, other
+  final DateTime incomeDate;
+  final int grossAmountOriginalSatang;
+  final String currencyCode;
+  final Decimal fxRate;
+  final int grossAmountThbSatang;
+  final int withholdingTaxThbSatang;
+  final int dividendTaxCreditSatang;
+  final int netAmountThbSatang;
+  final bool isForeignIncome;
+  final String? note;
+
+  const InvestmentIncomeRecord({
+    required this.id,
+    required this.transactionId,
+    required this.assetId,
+    this.asset,
+    this.accountId,
+    this.accountName,
+    required this.incomeType,
+    required this.incomeDate,
+    required this.grossAmountOriginalSatang,
+    required this.currencyCode,
+    required this.fxRate,
+    required this.grossAmountThbSatang,
+    required this.withholdingTaxThbSatang,
+    required this.dividendTaxCreditSatang,
+    required this.netAmountThbSatang,
+    required this.isForeignIncome,
+    this.note,
+  });
+}
+
 @DriftAccessor(tables: [
   Assets,
   InvestmentLots,
@@ -1661,6 +1701,260 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     );
 
     return incomeId;
+  }
+
+  Future<List<InvestmentIncomeRecord>> getInvestmentIncomes({
+    String? assetId,
+    int? year,
+  }) async {
+    final query = select(investmentIncomes)
+      ..where((i) {
+        final base = i.deletedAt.isNull();
+        return assetId != null ? base & i.assetId.equals(assetId) : base;
+      });
+    final incomeRows = await query.get();
+    if (incomeRows.isEmpty) return [];
+
+    final txIds = incomeRows.map((i) => i.transactionId).toSet().toList();
+    final txRows = await (select(transactions)..where((t) => t.id.isIn(txIds))).get();
+    final txMap = {for (final t in txRows) t.id: t};
+
+    final allAssets = await (select(assets)).get();
+    final assetMap = {for (final a in allAssets) a.id: a};
+
+    final allAccounts = await (select(accounts)).get();
+    final accountMap = {for (final acc in allAccounts) acc.id: acc};
+
+    final records = <InvestmentIncomeRecord>[];
+    for (final inc in incomeRows) {
+      final tx = txMap[inc.transactionId];
+      // Exclude orphan incomes whose linked ledger transaction was soft-deleted.
+      if (tx != null && tx.deletedAt != null) continue;
+
+      final incomeDate = tx?.transactionDate ?? inc.createdAt;
+      if (year != null && incomeDate.toLocal().year != year) continue;
+
+      final accountId = tx?.destinationAccountId ?? tx?.sourceAccountId;
+      final acc = accountId != null ? accountMap[accountId] : null;
+      final fx = Decimal.tryParse(inc.fxRate) ?? Decimal.one;
+
+      records.add(InvestmentIncomeRecord(
+        id: inc.id,
+        transactionId: inc.transactionId,
+        assetId: inc.assetId,
+        asset: assetMap[inc.assetId],
+        accountId: accountId,
+        accountName: acc?.name,
+        incomeType: inc.incomeType,
+        incomeDate: incomeDate,
+        grossAmountOriginalSatang: inc.grossAmountOriginalSatang,
+        currencyCode: inc.currencyCode,
+        fxRate: fx,
+        grossAmountThbSatang: inc.grossAmountThbSatang,
+        withholdingTaxThbSatang: inc.withholdingTaxThbSatang,
+        dividendTaxCreditSatang: inc.dividendTaxCreditSatang,
+        netAmountThbSatang: inc.netAmountThbSatang,
+        isForeignIncome: inc.isForeignIncome,
+        note: inc.note ?? tx?.note,
+      ));
+    }
+
+    records.sort((a, b) {
+      final cmp = b.incomeDate.compareTo(a.incomeDate);
+      if (cmp != 0) return cmp;
+      return b.id.compareTo(a.id);
+    });
+    return records;
+  }
+
+  Future<InvestmentIncomeRecord?> getInvestmentIncomeByTransactionId(String transactionId) async {
+    final inc = await (select(investmentIncomes)
+          ..where((i) => i.transactionId.equals(transactionId) & i.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (inc == null) return null;
+
+    final tx = await (select(transactions)..where((t) => t.id.equals(transactionId))).getSingleOrNull();
+    if (tx != null && tx.deletedAt != null) return null;
+
+    final asset = await getAssetById(inc.assetId);
+    final accountId = tx?.destinationAccountId ?? tx?.sourceAccountId;
+    final acc = accountId != null
+        ? await (select(accounts)..where((a) => a.id.equals(accountId))).getSingleOrNull()
+        : null;
+
+    return InvestmentIncomeRecord(
+      id: inc.id,
+      transactionId: inc.transactionId,
+      assetId: inc.assetId,
+      asset: asset,
+      accountId: accountId,
+      accountName: acc?.name,
+      incomeType: inc.incomeType,
+      incomeDate: tx?.transactionDate ?? inc.createdAt,
+      grossAmountOriginalSatang: inc.grossAmountOriginalSatang,
+      currencyCode: inc.currencyCode,
+      fxRate: Decimal.tryParse(inc.fxRate) ?? Decimal.one,
+      grossAmountThbSatang: inc.grossAmountThbSatang,
+      withholdingTaxThbSatang: inc.withholdingTaxThbSatang,
+      dividendTaxCreditSatang: inc.dividendTaxCreditSatang,
+      netAmountThbSatang: inc.netAmountThbSatang,
+      isForeignIncome: inc.isForeignIncome,
+      note: inc.note ?? tx?.note,
+    );
+  }
+
+  Future<bool> updateInvestmentIncome({
+    required String incomeId,
+    required String assetId,
+    required String accountId,
+    required String incomeType,
+    required DateTime incomeDate,
+    required int grossAmountOriginalSatang,
+    required String currencyCode,
+    required Decimal fxRate,
+    required int withholdingTaxThbSatang,
+    required int dividendTaxCreditSatang,
+    required int netAmountThbSatang,
+    required bool isForeignIncome,
+    String? note,
+  }) async {
+    final now = DateTime.now();
+    final updated = await transaction(() async {
+      final existing = await (select(investmentIncomes)
+            ..where((i) => i.id.equals(incomeId) & i.deletedAt.isNull()))
+          .getSingleOrNull();
+      if (existing == null) return false;
+
+      final existingTx = await (select(transactions)
+            ..where((t) => t.id.equals(existing.transactionId)))
+          .getSingleOrNull();
+
+      final asset = await getAssetById(assetId);
+      final symbol = asset?.symbol ?? 'ASSET';
+      final grossThbSatang =
+          (Decimal.fromInt(grossAmountOriginalSatang) * fxRate).round().toBigInt().toInt();
+      final effectiveTaxCredit = isForeignIncome ? 0 : dividendTaxCreditSatang;
+      final trimmedNote = note?.trim();
+      final effectiveNote = (trimmedNote != null && trimmedNote.isNotEmpty)
+          ? trimmedNote
+          : 'เงินปันผล/ดอกเบี้ย $symbol';
+
+      if (currencyCode != 'THB' && fxRate != Decimal.one) {
+        await into(fxRates).insert(
+          FxRatesCompanion.insert(
+            id: _uuid.v4(),
+            baseCurrency: currencyCode,
+            targetCurrency: 'THB',
+            rate: fxRate.toString(),
+            effectiveDate: incomeDate,
+            note: Value('Auto-recorded from updated $incomeType $symbol'),
+            createdAt: now,
+            updatedAt: now,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+      }
+
+      await (update(investmentIncomes)..where((i) => i.id.equals(incomeId))).write(
+        InvestmentIncomesCompanion(
+          assetId: Value(assetId),
+          incomeType: Value(incomeType),
+          grossAmountOriginalSatang: Value(grossAmountOriginalSatang),
+          currencyCode: Value(currencyCode),
+          fxRate: Value(fxRate.toString()),
+          grossAmountThbSatang: Value(grossThbSatang),
+          withholdingTaxThbSatang: Value(withholdingTaxThbSatang),
+          dividendTaxCreditSatang: Value(effectiveTaxCredit),
+          netAmountThbSatang: Value(netAmountThbSatang),
+          isForeignIncome: Value(isForeignIncome),
+          note: Value((trimmedNote != null && trimmedNote.isNotEmpty) ? trimmedNote : null),
+          updatedAt: Value(now),
+        ),
+      );
+
+      final taxCategory =
+          isForeignIncome ? '40_4_dividend_foreign' : '40_4_dividend_th';
+      final newTag = 'investment_income:$assetId';
+
+      if (existingTx != null) {
+        await (update(transactions)..where((t) => t.id.equals(existingTx.id))).write(
+          TransactionsCompanion(
+            taxCategory: Value(taxCategory),
+            amountOriginalSatang: Value(grossAmountOriginalSatang),
+            currencyCode: Value(currencyCode),
+            fxRate: Value(fxRate.toString()),
+            amountThbSatang: Value(netAmountThbSatang),
+            feeThbSatang: Value(withholdingTaxThbSatang),
+            withholdingTaxSatang: Value(withholdingTaxThbSatang),
+            sourceAccountId: Value(accountId),
+            destinationAccountId: Value(accountId),
+            assetId: Value(assetId),
+            transactionDate: Value(incomeDate),
+            note: Value(effectiveNote),
+            tag: Value(newTag),
+            updatedAt: Value(now),
+          ),
+        );
+
+        await into(auditLogs).insert(
+          AuditLogsCompanion.insert(
+            id: _uuid.v4(),
+            entityTable: 'transactions',
+            entityId: existingTx.id,
+            action: 'UPDATE',
+            beforeDataJson: Value(jsonEncode({
+              'asset_id': existingTx.assetId,
+              'source_account_id': existingTx.sourceAccountId,
+              'amount_original_satang': existingTx.amountOriginalSatang,
+              'amount_thb_satang': existingTx.amountThbSatang,
+              'withholding_tax_satang': existingTx.withholdingTaxSatang,
+              'transaction_date': existingTx.transactionDate.toIso8601String(),
+              'note': existingTx.note,
+            })),
+            afterDataJson: Value(jsonEncode({
+              'asset_id': assetId,
+              'source_account_id': accountId,
+              'amount_original_satang': grossAmountOriginalSatang,
+              'amount_thb_satang': netAmountThbSatang,
+              'withholding_tax_satang': withholdingTaxThbSatang,
+              'transaction_date': incomeDate.toIso8601String(),
+              'note': effectiveNote,
+            })),
+            changeTimestamp: now,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+      }
+
+      return true;
+    });
+
+    if (updated) {
+      attachedDatabase.transactionsDao.onLedgerModified?.call();
+    }
+    return updated;
+  }
+
+  Future<bool> softDeleteInvestmentIncome(String incomeId) async {
+    final existing = await (select(investmentIncomes)
+          ..where((i) => i.id.equals(incomeId) & i.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (existing == null) return false;
+
+    final txDeleted = await attachedDatabase.transactionsDao
+        .softDeleteTransaction(existing.transactionId);
+    if (!txDeleted) {
+      final now = DateTime.now();
+      await (update(investmentIncomes)..where((i) => i.id.equals(incomeId))).write(
+        InvestmentIncomesCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+        ),
+      );
+      attachedDatabase.transactionsDao.onLedgerModified?.call();
+    }
+    return true;
   }
 
   // -------------------------------------------------------------

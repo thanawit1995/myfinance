@@ -907,5 +907,67 @@
       "count": { "type": "int" }
     }
   },
-  "notificationShowLessUpcoming": "ย่อรายการ"
+  "notificationShowLessUpcoming": "ย่อรายการ",
+  "whtQuickCalcLabel": "คำนวณอัตโนมัติ",
+  "whtEnterAmountFirst": "กรุณากรอกจำนวนเงินก่อนกดคำนวณภาษี",
+  "whtFieldLabel": "ภาษีหัก ณ ที่จ่าย (บาท)",
+  "whtShortLabel": "หัก ณ ที่จ่าย",
+  "whtRateNone": "ไม่หัก",
+  "whtGrossAmountLabel": "จำนวนเงินก่อนหักภาษี (บาท)",
+  "whtNetCreditedLabel": "ยอดสุทธิเข้าบัญชีจริง",
+  "whtBatchRateLabel": "ภาษีหัก ณ ที่จ่ายทั้งรอบ",
+  "whtBatchGrossTotal": "ยอดรวมก่อนหัก",
+  "whtBatchTotal": "รวมภาษีหัก ณ ที่จ่าย",
+  "invTabDividends": "ปันผล/ดอกเบี้ย",
+  "invDividendHeroTitle": "ปันผล/ดอกเบี้ยสุทธิรวม",
+  "invDividendHeroYearTitle": "ปันผล/ดอกเบี้ย ปี ค.ศ. {year}",
+  "@invDividendHeroYearTitle": {
+    "placeholders": {
+      "year": { "type": "int" }
+    }
+  },
+  "invDividendGrossLabel": "ก่อนหักภาษี",
+  "invDividendWhtLabel": "หัก ณ ที่จ่าย",
+  "invDividendCountLabel": "จำนวนรายการ",
+  "invDividendItemsCount": "{count} รายการ",
+  "@invDividendItemsCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invDividendEmpty": "ยังไม่มีประวัติเงินปันผลหรือดอกเบี้ย",
+  "invDividendNoMatch": "ไม่พบรายการปันผลที่ตรงกับคำค้นหา",
+  "invDividendSearchHint": "ค้นหาชื่อหุ้น บัญชี หรือบันทึก...",
+  "invDividendRecordAction": "บันทึกปันผล / ดอกเบี้ย",
+  "invDividendEditTitle": "แก้ไขเงินปันผล / ดอกเบี้ย",
+  "invDividendSaveChanges": "บันทึกการแก้ไข",
+  "invDividendDateLabel": "วันที่รับปันผล / ดอกเบี้ย",
+  "invDividendTypeDividend": "ปันผล",
+  "invDividendTypeInterest": "ดอกเบี้ย",
+  "invDividendTypeCoupon": "คูปอง",
+  "invDividendTypeOther": "อื่นๆ",
+  "invDividendForeignBadge": "ต่างประเทศ",
+  "invDividendThaiBadge": "ในประเทศ",
+  "invDividendViewForAsset": "ดูประวัติปันผลของสินทรัพย์นี้",
+  "invDividendEditAction": "แก้ไขรายการปันผล",
+  "invDividendDeleteAction": "ลบรายการปันผล",
+  "invDividendDeleteTitle": "ยืนยันลบรายการปันผล",
+  "invDividendDeleteBody": "ต้องการลบรายการปันผล/ดอกเบี้ยของ {symbol} ใช่หรือไม่? รายการในบัญชีเงินสดจะถูกลบไปด้วย",
+  "@invDividendDeleteBody": {
+    "placeholders": {
+      "symbol": { "type": "String" }
+    }
+  },
+  "invDividendDeleted": "ลบรายการปันผลเรียบร้อยแล้ว",
+  "invDividendTotalReceived": "ปันผลสะสม",
+  "invManageInInvestments": "จัดการในหน้าการลงทุน",
+  "invManageDividendHint": "แก้ไขข้อมูลและภาษีได้ที่แท็บปันผล/ดอกเบี้ย",
+  "invManageTradeHint": "ดูและจัดการได้ที่หน้าพอร์ตการลงทุน",
+  "invLinkedBuyTitle": "ซื้อสินทรัพย์ลงทุน",
+  "invLinkedSellTitle": "ขายสินทรัพย์ลงทุน",
+  "invLinkedIncomeTitle": "เงินปันผล / ดอกเบี้ย",
+  "invLinkedTradeInfo": "รายการนี้เชื่อมโยงกับพอร์ตการลงทุน เพื่อรักษาความถูกต้องของข้อมูล FIFO และกำไร/ขาดทุน กรุณาจัดการผ่านเมนูการลงทุน",
+  "invLinkedIncomeInfo": "รายการนี้เชื่อมโยงกับประวัติปันผลในพอร์ตการลงทุน เพื่อรักษาความถูกต้องของภาษีและยอดสรุป กรุณาแก้ไขหรือลบผ่านแท็บ \"ปันผล/ดอกเบี้ย\" ในเมนูการลงทุน",
+  "invOpenInvestments": "ไปที่เมนูลงทุน",
+  "invTaxStatusLabel": "ประเภทภาษีเงินได้"
 }

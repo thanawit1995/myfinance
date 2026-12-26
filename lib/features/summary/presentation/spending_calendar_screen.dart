@@ -10,6 +10,8 @@ import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../transactions/presentation/edit_transaction_dialog.dart';
+import '../../investments/domain/investment_tx_helper.dart';
+import '../../investments/presentation/investment_linked_tx_dialog.dart';
 import '../../transactions/presentation/quick_add_screen.dart';
 import '../domain/spending_calendar_engine.dart';
 
@@ -144,6 +146,19 @@ class _SpendingCalendarScreenState
   }
 
   Future<void> _openEditTransaction(Transaction tx) async {
+    if (InvestmentTxHelper.isInvestmentLinked(tx)) {
+      await showInvestmentLinkedTxDialog(
+        context,
+        tx,
+        onReturnedFromPortfolio: () {
+          if (mounted) {
+            ref.read(transactionsVersionProvider.notifier).state++;
+            _loadData();
+          }
+        },
+      );
+      return;
+    }
     final changed = await EditTransactionDialog.show(context, tx);
     if (changed == true && mounted) {
       ref.read(transactionsVersionProvider.notifier).state++;

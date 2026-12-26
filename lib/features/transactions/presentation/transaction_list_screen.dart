@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/money/money.dart';
+import '../../../../core/money/wht_calculator.dart';
 import '../../../../core/theme/vault_theme.dart';
+import '../../../../core/widgets/adaptive_form_modal.dart';
 import '../../../../core/widgets/category_color_helper.dart';
 import '../../../../core/widgets/category_name_helper.dart';
+import '../../../../core/widgets/wht_quick_rate_chips.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../investments/domain/investment_tx_helper.dart';
+import '../../investments/presentation/investment_linked_tx_dialog.dart';
 import '../../investments/presentation/portfolio_screen.dart';
 import '../../summary/presentation/spending_calendar_screen.dart';
 import 'edit_transaction_dialog.dart';
@@ -729,10 +735,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
     }
     final subtitleText = subtitleParts.join(' · ');
 
-    final isInvestTrade = tx.tag != null &&
-        (tx.tag!.startsWith('investment_buy:') ||
-            tx.tag!.startsWith('investment_sell:') ||
-            tx.tag!.startsWith('investment_income:'));
+    final isInvestTrade = InvestmentTxHelper.isInvestmentLinked(tx);
 
     return Material(
       color: Colors.transparent,
@@ -740,7 +743,14 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         borderRadius: BorderRadius.circular(10),
         onTap: () async {
           if (isInvestTrade) {
-            await _showInvestmentTradeReadOnlyDialog(tx, isThai);
+            await showInvestmentLinkedTxDialog(
+              context,
+              tx,
+              onDelete: () => _confirmDelete(tx, isThai),
+              onReturnedFromPortfolio: () {
+                if (mounted) _loadTransactions();
+              },
+            );
             return;
           }
           final changed = await EditTransactionDialog.show(context, tx);
@@ -859,11 +869,9 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
   }
 
   Future<void> _showTransactionActionSheet(Transaction tx, bool isThai) async {
-    final isInvestTrade = tx.tag != null &&
-        (tx.tag!.startsWith('investment_buy:') ||
-            tx.tag!.startsWith('investment_sell:') ||
-            tx.tag!.startsWith('dividend:') ||
-            tx.tag!.startsWith('interest:'));
+    final l10n = AppLocalizations.of(context);
+    final isInvestIncome = InvestmentTxHelper.isInvestmentIncome(tx);
+    final isInvestTrade = InvestmentTxHelper.isInvestmentLinked(tx);
 
     showModalBottomSheet(
       context: context,
@@ -871,6 +879,13 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
+        final isDark = VaultTheme.isDark(ctx);
+        final primaryText = VaultTheme.primaryText(ctx);
+        final secondaryText = VaultTheme.secondaryText(ctx);
+        final accent = VaultTheme.accent(ctx);
+        final negative = VaultTheme.negative(ctx);
+        final positive = VaultTheme.positive(ctx);
+
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -882,7 +897,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.4),
+                    color: VaultTheme.border(ctx).withValues(alpha: isDark ? 0.6 : 0.8),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -893,25 +908,31 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                       Expanded(
                         child: Text(
                           tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'ธุรกรรม' : 'Transaction'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: primaryText,
+                          ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         '฿${Money(tx.amountThbSatang).format(symbol: "")}',
-                        style: TextStyle(
+                        style: VaultTheme.tabular(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
-                          color: tx.transactionType == 'expense' ? Colors.red : Colors.green,
+                          color: tx.transactionType == 'expense' ? negative : positive,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Divider(),
+                Divider(color: VaultTheme.border(ctx).withValues(alpha: isDark ? 0.45 : 0.65)),
                 if (!isInvestTrade) ...[
                   ListTile(
-                    leading: const Icon(Icons.edit_outlined),
+                    leading: Icon(Icons.edit_outlined, color: primaryText),
                     title: Text(isThai ? 'แก้ไขรายการ' : 'Edit Transaction'),
                     onTap: () async {
                       Navigator.pop(ctx);
@@ -922,19 +943,49 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                     },
                   ),
                   ListTile(
-                    leading: const Icon(Icons.copy_rounded, color: Colors.blue),
+                    leading: Icon(Icons.copy_rounded, color: accent),
                     title: Text(isThai ? 'ทำซ้ำรายการ (Duplicate)' : 'Duplicate Transaction'),
                     onTap: () async {
                       Navigator.pop(ctx);
                       _duplicateTransaction(tx, isThai);
                     },
                   ),
+                ] else ...[
+                  ListTile(
+                    leading: Icon(Icons.open_in_new_rounded, color: accent),
+                    title: Text(
+                      l10n?.invManageInInvestments ??
+                          (isThai ? 'จัดการในหน้าการลงทุน' : 'Manage in Investments'),
+                      style: TextStyle(fontWeight: FontWeight.w600, color: primaryText),
+                    ),
+                    subtitle: Text(
+                      isInvestIncome
+                          ? (l10n?.invManageDividendHint ??
+                              (isThai
+                                  ? 'แก้ไขข้อมูลและภาษีได้ที่แท็บปันผล/ดอกเบี้ย'
+                                  : 'Edit details and tax in the Dividends tab'))
+                          : (l10n?.invManageTradeHint ??
+                              (isThai
+                                  ? 'ดูและจัดการได้ที่หน้าพอร์ตการลงทุน'
+                                  : 'View and manage in your investment portfolio')),
+                      style: TextStyle(fontSize: 12, color: secondaryText),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PortfolioScreen(initialTab: isInvestIncome ? 3 : 2),
+                        ),
+                      );
+                      if (mounted) _loadTransactions();
+                    },
+                  ),
                 ],
                 ListTile(
-                  leading: const Icon(Icons.delete_outline, color: Colors.red),
+                  leading: Icon(Icons.delete_outline, color: negative),
                   title: Text(
                     isThai ? 'ลบรายการ' : 'Delete',
-                    style: const TextStyle(color: Colors.red),
+                    style: TextStyle(color: negative, fontWeight: FontWeight.w600),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -1016,271 +1067,252 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
 
     String selectedAccountId = accounts.first.id;
     DateTime receivedDate = DateTime.now();
-    final defaultAmount = (tx.expectedAmountSatang ?? tx.amountThbSatang) / 100.0;
-    final amountController = TextEditingController(text: defaultAmount.toStringAsFixed(2));
+    final defaultAmountSatang = tx.expectedAmountSatang ?? tx.amountThbSatang;
+    final amountController = TextEditingController(
+      text: Money(defaultAmountSatang).toDecimal.toStringAsFixed(2),
+    );
+    final whtController = TextEditingController(
+      text: tx.withholdingTaxSatang > 0
+          ? Money(tx.withholdingTaxSatang).toDecimal.toStringAsFixed(2)
+          : '',
+    );
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Icon(Icons.account_balance_wallet, color: VaultTheme.positive(ctx), size: 24),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้ค้างรับ' : 'Income'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                if (tx.workPeriod != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${isThai ? "รอบการทำงาน" : "Period"}: ${TransactionsDao.formatPeriodToTag(tx.workPeriod!)}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final l10n = AppLocalizations.of(ctx);
+            final isDark = VaultTheme.isDark(ctx);
+            final primaryText = VaultTheme.primaryText(ctx);
+            final secondaryText = VaultTheme.secondaryText(ctx);
+            final border = VaultTheme.border(ctx);
+            final surface = VaultTheme.surface(ctx);
+            final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+            final accent = VaultTheme.accent(ctx);
+            final positive = VaultTheme.positive(ctx);
+
+            final grossSatang =
+                Money.tryParse(amountController.text.trim().replaceAll(',', ''))?.satang ?? 0;
+            final whtSatang =
+                Money.tryParse(whtController.text.trim().replaceAll(',', ''))?.satang ?? 0;
+            final netSatang = WhtCalculator.computeNetSatang(
+              grossSatang: grossSatang,
+              whtSatang: whtSatang,
+            );
+
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai ? 'บันทึกรับเงินเข้าบัญชี' : 'Record Deposit',
+              leadingIcon: Icons.account_balance_wallet,
+              accentColor: positive,
+              maxDialogWidth: 480,
+              body: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    tx.note?.isNotEmpty == true ? tx.note! : (isThai ? 'รายได้ค้างรับ' : 'Income'),
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5,
+                      color: primaryText,
                     ),
                   ),
-                const SizedBox(height: 16),
-
-                // Select Account
-                Text(isThai ? 'บัญชีที่เงินเข้า *' : 'Target Account *', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                AppDropdownFormField<String>(
-                  initialValue: selectedAccountId,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  items: accounts.map((a) {
-                    return DropdownMenuItem(
-                      value: a.id,
-                      child: Text('${a.name} (${a.currencyCode})', style: const TextStyle(fontSize: 13)),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedAccountId = val);
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // Actual Amount Received
-                Text(isThai ? 'จำนวนเงินที่ได้รับจริง (บาท) *' : 'Actual Amount (THB) *', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    prefixText: '฿ ',
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Received Date
-                Text(isThai ? 'วันที่เงินเข้าจริง *' : 'Deposit Date *', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(DateFormat('dd/MM/yyyy').format(receivedDate), style: const TextStyle(fontSize: 13)),
-                  style: OutlinedButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: receivedDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2035),
-                    );
-                    if (picked != null) {
-                      setDialogState(() => receivedDate = picked);
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(isThai ? 'ยกเลิก' : 'Cancel'),
-            ),
-            FilledButton.icon(
-              icon: const Icon(Icons.check, size: 16),
-              label: Text(isThai ? 'ยืนยันรับเงิน' : 'Confirm'),
-              style: FilledButton.styleFrom(
-                backgroundColor: VaultTheme.positive(ctx),
-              ),
-              onPressed: () async {
-                final moneyParsed = Money.tryParse(amountController.text);
-                if (moneyParsed == null || moneyParsed.isZero) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    SnackBar(content: Text(isThai ? 'กรุณากรอกจำนวนเงินที่ถูกต้อง' : 'Please enter valid amount.')),
-                  );
-                  return;
-                }
-
-                Navigator.pop(ctx);
-                final success = await ref.read(transactionsDaoProvider).markIncomeAsReceived(
-                  tx.id,
-                  accountId: selectedAccountId,
-                  receivedDate: receivedDate,
-                  actualAmountSatang: moneyParsed.satang,
-                );
-
-                if (mounted) {
-                  if (success) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(isThai ? 'บันทึกรับเงินเข้าบัญชีเรียบร้อย ยอดเงินสดปรับปรุงแล้ว' : 'Income marked as received!')),
-                    );
-                    _loadTransactions();
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(isThai ? 'เกิดข้อผิดพลาดในการบันทึก' : 'Error updating income.')),
-                    );
-                  }
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showInvestmentTradeReadOnlyDialog(Transaction tx, bool isThai) async {
-    final isBuy = tx.tag?.startsWith('investment_buy:') == true;
-    final isSell = tx.tag?.startsWith('investment_sell:') == true;
-
-    final typeLabel = isBuy
-        ? (isThai ? 'ซื้อสินทรัพย์ลงทุน' : 'Buy Asset')
-        : (isSell
-            ? (isThai ? 'ขายสินทรัพย์ลงทุน' : 'Sell Asset')
-            : (isThai ? 'เงินปันผล/ดอกเบี้ย' : 'Dividend / Interest'));
-
-    final dateStr = DateFormat('dd/MM/yyyy HH:mm').format(tx.transactionDate);
-    final originalAmount = '${(tx.amountOriginalSatang / 100).toStringAsFixed(2)} ${tx.currencyCode}';
-    final thbAmount = Money(tx.amountThbSatang).format(symbol: '฿');
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.show_chart, color: Colors.blueAccent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                typeLabel,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tx.note ?? '',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              _buildDetailRow(isThai ? 'วันที่ทำรายการ' : 'Date', dateStr),
-              _buildDetailRow(isThai ? 'มูลค่าเดิม' : 'Original Amount', originalAmount),
-              if (tx.currencyCode != 'THB') ...[
-                _buildDetailRow(isThai ? 'อัตราแลกเปลี่ยน' : 'Exchange Rate', tx.fxRate),
-                _buildDetailRow(isThai ? 'มูลค่าเงินบาท' : 'THB Amount', thbAmount),
-              ],
-              if (tx.feeThbSatang > 0)
-                _buildDetailRow(isThai ? 'ค่าธรรมเนียม' : 'Fee', Money(tx.feeThbSatang).format(symbol: '฿')),
-              if (tx.withholdingTaxSatang > 0)
-                _buildDetailRow(isThai ? 'ภาษีหัก ณ ที่จ่าย' : 'Withholding Tax', Money(tx.withholdingTaxSatang).format(symbol: '฿')),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.info_outline, color: Colors.blue, size: 16),
-                    const SizedBox(width: 6),
-                    Expanded(
+                  if (tx.workPeriod != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        isThai
-                            ? '💡 รายการนี้เชื่อมโยงกับระบบพอร์ตการลงทุน เพื่อรักษาความถูกต้องของข้อมูล FIFO และกำไร/ขาดทุน หากต้องการแก้ไขเชิงลึก กรุณาทำผ่านเมนู "การลงทุน"'
-                            : '💡 This transaction is linked to your investment portfolio. To edit units or prices, please manage it directly from the Investments menu.',
-                        style: const TextStyle(fontSize: 11.5, height: 1.3),
+                        '${isThai ? "รอบการทำงาน" : "Period"}: ${TransactionsDao.formatPeriodToTag(tx.workPeriod!)}',
+                        style: TextStyle(fontSize: 12, color: secondaryText),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  AppDropdownFormField<String>(
+                    isExpanded: true,
+                    dropdownColor: surface,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, color: primaryText, fontSize: 14),
+                    initialValue: selectedAccountId,
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: isThai ? 'บัญชีที่เงินเข้า' : 'Target Account',
+                    ),
+                    items: accounts.map((a) {
+                      return DropdownMenuItem(
+                        value: a.id,
+                        child: Text('${a.name} (${a.currencyCode})', overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) setDialogState(() => selectedAccountId = val);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    style: VaultTheme.tabular(fontSize: 15, fontWeight: FontWeight.w700, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: l10n?.whtGrossAmountLabel ??
+                          (isThai ? 'จำนวนเงินก่อนหักภาษี (บาท)' : 'Gross Amount (THB)'),
+                      prefixText: '฿ ',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('quick_receive_wht_field'),
+                    controller: whtController,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    style: VaultTheme.tabular(fontSize: 14, fontWeight: FontWeight.w600, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      ctx,
+                      labelText: l10n?.whtFieldLabel ??
+                          (isThai ? 'ภาษีหัก ณ ที่จ่าย (บาท)' : 'Withholding Tax (THB)'),
+                      prefixText: '฿ ',
+                    ),
+                    onChanged: (_) => setDialogState(() {}),
+                  ),
+                  WhtQuickRateChips(
+                    baseSatang: grossSatang,
+                    currentWhtSatang: whtSatang,
+                    onSelectRate: (_, computedSatang) {
+                      whtController.text = Money(computedSatang).toDecimal.toStringAsFixed(2);
+                      setDialogState(() {});
+                    },
+                  ),
+                  if (whtSatang > 0 && grossSatang > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: positive.withValues(alpha: isDark ? 0.14 : 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: positive.withValues(alpha: isDark ? 0.42 : 0.28),
+                          width: 0.75,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n?.whtNetCreditedLabel ??
+                                  (isThai ? 'ยอดสุทธิเข้าบัญชีจริง' : 'Net Credited to Account'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: primaryText,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            Money(netSatang).format(symbol: '฿'),
+                            style: VaultTheme.tabular(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: positive,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: receivedDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2035),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => receivedDate = picked);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: surfaceSubtle.withValues(alpha: isDark ? 0.5 : 0.45),
+                        border: Border.all(color: border.withValues(alpha: 0.75), width: 0.8),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_today, size: 17, color: accent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${isThai ? 'วันที่เงินเข้าจริง' : 'Deposit Date'}: ${DateFormat('dd/MM/yyyy').format(receivedDate)}',
+                              style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 13.5, color: primaryText),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, size: 18, color: secondaryText),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(isThai ? 'ปิด' : 'Close'),
-          ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
-            label: Text(isThai ? 'ลบรายการ' : 'Delete', style: const TextStyle(color: Colors.red)),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await _confirmDelete(tx, isThai);
-            },
-          ),
-          FilledButton.icon(
-            icon: const Icon(Icons.open_in_new, size: 16),
-            label: Text(isThai ? 'ไปที่เมนูลงทุน' : 'Open Investments'),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PortfolioScreen()),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
+              footer: AdaptiveFormFooter(
+                cancelLabel: isThai ? 'ยกเลิก' : 'Cancel',
+                submitLabel: isThai ? 'ยืนยันรับเงิน' : 'Confirm',
+                onCancel: () => Navigator.pop(ctx),
+                onSubmit: () async {
+                  final moneyParsed = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+                  if (moneyParsed == null || moneyParsed.isZero) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      SnackBar(content: Text(isThai ? 'กรุณากรอกจำนวนเงินที่ถูกต้อง' : 'Please enter valid amount.')),
+                    );
+                    return;
+                  }
+                  final parsedWht = Money.tryParse(whtController.text.trim().replaceAll(',', ''))?.satang ?? 0;
 
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2.5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
+                  Navigator.pop(ctx);
+                  final success = await ref.read(transactionsDaoProvider).markIncomeAsReceived(
+                    tx.id,
+                    accountId: selectedAccountId,
+                    receivedDate: receivedDate,
+                    actualAmountSatang: moneyParsed.satang,
+                    withholdingTaxSatang: parsedWht,
+                  );
+
+                  if (mounted) {
+                    if (success) {
+                      ref.read(transactionsVersionProvider.notifier).state++;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(isThai ? 'บันทึกรับเงินเข้าบัญชีเรียบร้อย ยอดเงินสดปรับปรุงแล้ว' : 'Income marked as received!'),
+                          backgroundColor: VaultTheme.positive(context),
+                        ),
+                      );
+                      _loadTransactions();
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(isThai ? 'เกิดข้อผิดพลาดในการบันทึก' : 'Error updating income.')),
+                      );
+                    }
+                  }
+                },
+              ),
+            );
+          },
+        ),
+      );
+    } finally {
+      amountController.dispose();
+      whtController.dispose();
+    }
   }
 
   Future<void> _confirmDelete(Transaction tx, bool isThai) async {

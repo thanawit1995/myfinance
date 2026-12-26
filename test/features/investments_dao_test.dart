@@ -1620,6 +1620,132 @@ void main() {
       expect(Decimal.parse(fixedLot.remainingQuantity), Decimal.zero);
       expect(fixedLot.remainingCostThbSatang, 0);
     });
+
+    test('getInvestmentIncomes, updateInvestmentIncome, and softDeleteInvestmentIncome keep tables in sync', () async {
+      final now = DateTime.now();
+      const assetId = 'asset-div-track';
+      await db.investmentsDao.createAsset(
+        AssetsCompanion.insert(
+          id: assetId,
+          symbol: 'ADVANC',
+          name: 'Advanced Info Service',
+          assetType: 'thai_stock',
+          currencyCode: 'THB',
+          defaultAccountId: defaultAccountId,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      final div2025Id = await db.investmentsDao.recordInvestmentIncome(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        incomeType: 'dividend',
+        incomeDate: DateTime(2025, 9, 10),
+        grossAmountOriginalSatang: 50000, // 500 THB
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        withholdingTaxThbSatang: 5000, // 10%
+        dividendTaxCreditSatang: 12500,
+        netAmountThbSatang: 45000,
+        isForeignIncome: false,
+        note: 'Q2 2025 div',
+      );
+
+      final div2026Id = await db.investmentsDao.recordInvestmentIncome(
+        assetId: assetId,
+        accountId: defaultAccountId,
+        incomeType: 'dividend',
+        incomeDate: DateTime(2026, 4, 15),
+        grossAmountOriginalSatang: 100000, // 1,000 THB
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        withholdingTaxThbSatang: 10000, // 10%
+        dividendTaxCreditSatang: 25000,
+        netAmountThbSatang: 90000,
+        isForeignIncome: false,
+        note: 'FY2025 div',
+      );
+
+      // 1. All records sorted desc by incomeDate
+      final all = await db.investmentsDao.getInvestmentIncomes();
+      expect(all.map((e) => e.id).toList(), [div2026Id, div2025Id]);
+
+      // 2. Filter by year & assetId
+      final only2026 = await db.investmentsDao.getInvestmentIncomes(assetId: assetId, year: 2026);
+      expect(only2026.length, 1);
+      expect(only2026.single.id, div2026Id);
+      expect(only2026.single.grossAmountThbSatang, 100000);
+      expect(only2026.single.withholdingTaxThbSatang, 10000);
+      expect(only2026.single.netAmountThbSatang, 90000);
+
+      // 3. Update atomically updates investment_incomes + transactions + audit_logs
+      final okUpdate = await db.investmentsDao.updateInvestmentIncome(
+        incomeId: div2026Id,
+        assetId: assetId,
+        accountId: defaultAccountId,
+        incomeType: 'dividend',
+        incomeDate: DateTime(2026, 5, 2),
+        grossAmountOriginalSatang: 120000, // 1,200 THB
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        withholdingTaxThbSatang: 8400, // 7%
+        dividendTaxCreditSatang: 30000,
+        netAmountThbSatang: 111600,
+        isForeignIncome: false,
+        note: 'FY2025 div updated',
+      );
+      expect(okUpdate, isTrue);
+
+      final updatedRec = (await db.investmentsDao.getInvestmentIncomes(year: 2026)).single;
+      expect(updatedRec.grossAmountThbSatang, 120000);
+      expect(updatedRec.withholdingTaxThbSatang, 8400);
+      expect(updatedRec.netAmountThbSatang, 111600);
+      expect(updatedRec.incomeDate.month, 5);
+      expect(updatedRec.incomeDate.day, 2);
+      expect(updatedRec.note, 'FY2025 div updated');
+
+      final linkedTx = await db.transactionsDao.getTransactionById(updatedRec.transactionId);
+      expect(linkedTx!.amountOriginalSatang, 120000);
+      expect(linkedTx.amountThbSatang, 111600);
+      expect(linkedTx.withholdingTaxSatang, 8400);
+      expect(linkedTx.note, 'FY2025 div updated');
+
+      final audits = await (db.select(db.auditLogs)
+            ..where((a) => a.entityId.equals(updatedRec.transactionId) & a.action.equals('UPDATE')))
+          .get();
+      expect(audits, isNotEmpty);
+
+      // 4. Updating to foreign income forces dividendTaxCreditSatang to 0
+      await db.investmentsDao.updateInvestmentIncome(
+        incomeId: div2025Id,
+        assetId: assetId,
+        accountId: defaultAccountId,
+        incomeType: 'dividend',
+        incomeDate: DateTime(2025, 9, 10),
+        grossAmountOriginalSatang: 50000,
+        currencyCode: 'THB',
+        fxRate: Decimal.one,
+        withholdingTaxThbSatang: 7500,
+        dividendTaxCreditSatang: 99999,
+        netAmountThbSatang: 42500,
+        isForeignIncome: true,
+        note: 'Foreign switched',
+      );
+      final foreignRow = await (db.select(db.investmentIncomes)..where((i) => i.id.equals(div2025Id))).getSingle();
+      expect(foreignRow.dividendTaxCreditSatang, 0);
+
+      // 5. Soft delete removes both investment_incomes and linked transaction
+      final txIdToDelete = updatedRec.transactionId;
+      final okDel = await db.investmentsDao.softDeleteInvestmentIncome(div2026Id);
+      expect(okDel, isTrue);
+
+      final remaining = await db.investmentsDao.getInvestmentIncomes();
+      expect(remaining.map((e) => e.id).toList(), [div2025Id]);
+
+      final deletedTx = await db.transactionsDao.getTransactionById(txIdToDelete);
+      expect(deletedTx!.deletedAt, isNotNull);
+    });
   });
 }
 

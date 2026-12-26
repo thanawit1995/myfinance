@@ -24,7 +24,14 @@ import '../../../../core/widgets/app_icon_selector.dart';
 import '../../../../core/widgets/category_icon_helper.dart';
 
 class PortfolioScreen extends ConsumerStatefulWidget {
-  const PortfolioScreen({super.key});
+  final int initialTab;
+  final String? initialDividendSearch;
+
+  const PortfolioScreen({
+    super.key,
+    this.initialTab = 0,
+    this.initialDividendSearch,
+  });
 
   @override
   ConsumerState<PortfolioScreen> createState() => _PortfolioScreenState();
@@ -42,12 +49,25 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   String _tradeTypeFilter = 'all'; // 'all', 'buy', 'sell'
   bool _isTradeSearchExpanded = false;
   final TextEditingController _tradeSearchController = TextEditingController();
+  int? _selectedDividendYear;
+  bool _groupDividendsByAsset = false;
+  bool _isDividendSearchExpanded = false;
+  final TextEditingController _dividendSearchController = TextEditingController();
+  Map<String, int> _dividendTotalsByAsset = {};
   late Future<List<dynamic>> _dataFuture;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      initialIndex: widget.initialTab.clamp(0, 3),
+      vsync: this,
+    );
+    if (widget.initialDividendSearch != null && widget.initialDividendSearch!.trim().isNotEmpty) {
+      _dividendSearchController.text = widget.initialDividendSearch!.trim();
+      _isDividendSearchExpanded = true;
+    }
     _reloadFuture();
   }
 
@@ -58,6 +78,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       invDao.getAllPortfolios(),
       invDao.getRealizedGainLossByYear(),
       invDao.getInvestmentTrades(),
+      invDao.getInvestmentIncomes(),
     ]);
   }
 
@@ -114,6 +135,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
   void dispose() {
     _tabController.dispose();
     _tradeSearchController.dispose();
+    _dividendSearchController.dispose();
     super.dispose();
   }
 
@@ -343,6 +365,49 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                       ),
                     ),
                   ),
+                  if ((_dividendTotalsByAsset[holding.asset.id] ?? 0) > 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppTheme.incomeColor(sheetContext).withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppTheme.incomeColor(sheetContext).withValues(alpha: 0.28),
+                            width: 0.75,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.savings_outlined,
+                              size: 16,
+                              color: AppTheme.incomeColor(sheetContext),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n?.invDividendTotalReceived ?? (isThai ? 'ปันผลสะสม' : 'Total Dividends'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: sheetTheme.colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '+${Money(_dividendTotalsByAsset[holding.asset.id]!).format(symbol: '฿')}',
+                              style: VaultTheme.tabular(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.incomeColor(sheetContext),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   const Divider(height: 1),
                   ListTile(
                     visualDensity: VisualDensity.compact,
@@ -378,6 +443,23 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                         ref.read(transactionsVersionProvider.notifier).state++;
                         _refreshData();
                       }
+                    },
+                  ),
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: Icon(Icons.savings_outlined, color: AppTheme.incomeColor(sheetContext)),
+                    title: Text(
+                      l10n?.invDividendViewForAsset ??
+                          (isThai ? 'ดูประวัติปันผลของสินทรัพย์นี้' : 'View Dividend History'),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      setState(() {
+                        _selectedDividendYear = null;
+                        _dividendSearchController.text = holding.asset.symbol;
+                        _isDividendSearchExpanded = true;
+                      });
+                      _tabController.animateTo(3);
                     },
                   ),
                   ListTile(
@@ -1095,6 +1177,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                   Tab(height: 42, text: l10n?.holdings ?? (isThai ? 'สินทรัพย์ที่ถือครอง' : 'Holdings')),
                   Tab(height: 42, text: l10n?.realizedPnl ?? (isThai ? 'กำไรที่รับรู้แล้ว' : 'Realized P&L')),
                   Tab(height: 42, text: l10n?.history ?? (isThai ? 'ประวัติการซื้อ-ขาย' : 'Trade History')),
+                  Tab(height: 42, text: l10n?.invTabDividends ?? (isThai ? 'ปันผล/ดอกเบี้ย' : 'Dividends')),
                 ],
               ),
               Divider(
@@ -1119,6 +1202,15 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             final portfolios = (snapshot.data?[1] as List<InvestmentPortfolio>?) ?? [];
             final realizedYears = (snapshot.data?[2] as List<RealizedGainLossYearSummary>?) ?? [];
             final tradeHistory = (snapshot.data?[3] as List<InvestmentTradeRecord>?) ?? [];
+            final dividendIncomes = (snapshot.data != null && snapshot.data!.length > 4
+                    ? (snapshot.data![4] as List<InvestmentIncomeRecord>?)
+                    : null) ??
+                [];
+            final divTotals = <String, int>{};
+            for (final inc in dividendIncomes) {
+              divTotals[inc.assetId] = (divTotals[inc.assetId] ?? 0) + inc.netAmountThbSatang;
+            }
+            _dividendTotalsByAsset = divTotals;
             final holdings = summary?.holdings ?? [];
 
             return TabBarView(
@@ -1132,6 +1224,9 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
 
                 // Tab 3: Trade History
                 _buildTradeHistoryTab(context, tradeHistory, isThai),
+
+                // Tab 4: Dividends & Interest Tracking
+                _buildDividendsTab(context, dividendIncomes, isThai),
               ],
             );
           },
@@ -3964,6 +4059,1013 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
         );
       },
     );
+  }
+
+  // ------------------------------------------------------------------
+  // TAB 4: DIVIDENDS & INTEREST (Modern Boardless UX/UI)
+  // ------------------------------------------------------------------
+
+  String _dividendTypeLabel(String incomeType, AppLocalizations? l10n, bool isThai) {
+    switch (incomeType) {
+      case 'dividend':
+        return l10n?.invDividendTypeDividend ?? (isThai ? 'ปันผล' : 'Dividend');
+      case 'interest':
+        return l10n?.invDividendTypeInterest ?? (isThai ? 'ดอกเบี้ย' : 'Interest');
+      case 'bond_coupon':
+        return l10n?.invDividendTypeCoupon ?? (isThai ? 'คูปอง' : 'Coupon');
+      default:
+        return l10n?.invDividendTypeOther ?? (isThai ? 'อื่นๆ' : 'Other');
+    }
+  }
+
+  Widget _buildDividendsTab(
+    BuildContext context,
+    List<InvestmentIncomeRecord> allIncomes,
+    bool isThai,
+  ) {
+    final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    if (allIncomes.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.payments_outlined, size: 60, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(height: 12),
+              Text(
+                l10n?.invDividendEmpty ??
+                    (isThai ? 'ยังไม่มีประวัติเงินปันผลหรือดอกเบี้ย' : 'No dividend or interest records yet'),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                icon: const Icon(Icons.add),
+                label: Text(
+                  l10n?.invDividendRecordAction ??
+                      (isThai ? 'บันทึกปันผล / ดอกเบี้ย' : 'Record Dividend / Interest'),
+                ),
+                onPressed: () async {
+                  final ok = await DividendIncomeDialog.show(context);
+                  if (ok == true && mounted) {
+                    ref.read(transactionsVersionProvider.notifier).state++;
+                    _refreshData();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final availableYears = allIncomes
+        .map((r) => r.incomeDate.toLocal().year)
+        .toSet()
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    final int? effectiveYear = (_selectedDividendYear != null &&
+            availableYears.contains(_selectedDividendYear))
+        ? _selectedDividendYear
+        : null;
+
+    final query = _dividendSearchController.text.trim().toLowerCase();
+    final filtered = allIncomes.where((r) {
+      if (effectiveYear != null && r.incomeDate.toLocal().year != effectiveYear) {
+        return false;
+      }
+      if (query.isNotEmpty) {
+        final sym = (r.asset?.symbol ?? '').toLowerCase();
+        final name = (r.asset?.name ?? '').toLowerCase();
+        final acc = (r.accountName ?? '').toLowerCase();
+        final note = (r.note ?? '').toLowerCase();
+        if (!sym.contains(query) && !name.contains(query) && !acc.contains(query) && !note.contains(query)) {
+          return false;
+        }
+      }
+      return true;
+    }).toList();
+
+    final sumNetSatang = filtered.fold<int>(0, (s, r) => s + r.netAmountThbSatang);
+    final sumGrossSatang = filtered.fold<int>(0, (s, r) => s + r.grossAmountThbSatang);
+    final sumWhtSatang = filtered.fold<int>(0, (s, r) => s + r.withholdingTaxThbSatang);
+    final hairlineColor = theme.colorScheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.65);
+
+    return RefreshIndicator(
+      onRefresh: () async => _refreshData(),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: Column(
+            children: [
+              // 1. Compact Boardless Hero Summary
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: _buildDividendHeroCard(
+                  context,
+                  isThai: isThai,
+                  l10n: l10n,
+                  effectiveYear: effectiveYear,
+                  netSatang: sumNetSatang,
+                  grossSatang: sumGrossSatang,
+                  whtSatang: sumWhtSatang,
+                  count: filtered.length,
+                ),
+              ),
+
+              // 2. Year Filter Pills (when > 1 year exists)
+              if (availableYears.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildCompactPill(
+                            context,
+                            label: l10n?.invRealizedAllYears ?? (isThai ? 'ทุกปี' : 'All Years'),
+                            isSelected: effectiveYear == null,
+                            activeColor: theme.colorScheme.primary,
+                            onTap: () => setState(() => _selectedDividendYear = null),
+                          ),
+                          const SizedBox(width: 6),
+                          ...availableYears.map((y) {
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _buildCompactPill(
+                                context,
+                                label: '$y',
+                                isSelected: effectiveYear == y,
+                                activeColor: theme.colorScheme.primary,
+                                onTap: () => setState(() => _selectedDividendYear = y),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+              // 3. Mode Switch (By Date vs By Asset) + Search + Add
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 10, 4),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: isDark ? 0.45 : 0.65),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildSegmentedModeOption(
+                                  context,
+                                  label: l10n?.invTradeGroupByTime ?? (isThai ? 'ตามเวลา' : 'By Date'),
+                                  icon: Icons.schedule_rounded,
+                                  isSelected: !_groupDividendsByAsset,
+                                  onTap: () => setState(() => _groupDividendsByAsset = false),
+                                ),
+                                const SizedBox(width: 2),
+                                _buildSegmentedModeOption(
+                                  context,
+                                  label: l10n?.invTradeGroupByAsset ?? (isThai ? 'ตามสินทรัพย์' : 'By Asset'),
+                                  icon: Icons.layers_outlined,
+                                  isSelected: _groupDividendsByAsset,
+                                  onTap: () => setState(() => _groupDividendsByAsset = true),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _isDividendSearchExpanded ? Icons.close : Icons.search_rounded,
+                        size: 21,
+                        color: (_isDividendSearchExpanded || _dividendSearchController.text.isNotEmpty)
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      tooltip: isThai ? 'ค้นหา' : 'Search',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        setState(() {
+                          _isDividendSearchExpanded = !_isDividendSearchExpanded;
+                          if (!_isDividendSearchExpanded && _dividendSearchController.text.isNotEmpty) {
+                            _dividendSearchController.clear();
+                          }
+                        });
+                      },
+                    ),
+                    IconButton(
+                      key: const Key('dividend_tab_add_btn'),
+                      icon: Icon(Icons.add_circle_outline_rounded, size: 22, color: theme.colorScheme.primary),
+                      tooltip: l10n?.invDividendRecordAction ?? (isThai ? 'บันทึกปันผล / ดอกเบี้ย' : 'Record Dividend / Interest'),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () async {
+                        final ok = await DividendIncomeDialog.show(context);
+                        if (ok == true && mounted) {
+                          ref.read(transactionsVersionProvider.notifier).state++;
+                          _refreshData();
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+
+              // 4. Expandable Search Bar
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeInOut,
+                child: (_isDividendSearchExpanded || _dividendSearchController.text.isNotEmpty)
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                        child: TextField(
+                          controller: _dividendSearchController,
+                          autofocus: false,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: l10n?.invDividendSearchHint ??
+                                (isThai ? 'ค้นหาชื่อหุ้น บัญชี หรือบันทึก...' : 'Search symbol, account, or note...'),
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            suffixIcon: _dividendSearchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18),
+                                    onPressed: () => setState(() => _dividendSearchController.clear()),
+                                  )
+                                : null,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+
+              // 5. Boardless Dividend List
+              Expanded(
+                child: filtered.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(
+                            height: 220,
+                            child: Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.search_off_rounded, size: 48, color: theme.colorScheme.onSurfaceVariant),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    l10n?.invDividendNoMatch ??
+                                        (isThai ? 'ไม่พบรายการปันผลที่ตรงกับคำค้นหา' : 'No matching dividend records'),
+                                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : _groupDividendsByAsset
+                        ? _buildDividendsGroupedByAssetList(
+                            context,
+                            filtered,
+                            isThai: isThai,
+                            l10n: l10n,
+                            hairlineColor: hairlineColor,
+                          )
+                        : _buildDividendsGroupedByMonthList(
+                            context,
+                            filtered,
+                            isThai: isThai,
+                            l10n: l10n,
+                            hairlineColor: hairlineColor,
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDividendHeroCard(
+    BuildContext context, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required int? effectiveYear,
+    required int netSatang,
+    required int grossSatang,
+    required int whtSatang,
+    required int count,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final positive = AppTheme.incomeColor(context);
+    final whtColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
+    final heroBg = isDark ? const Color(0xFF1A2332) : const Color(0xFFF0FDF4);
+    final heroBorder = isDark ? const Color(0x2E34D399) : const Color(0xFFBBF7D0);
+
+    final titleText = effectiveYear == null
+        ? (l10n?.invDividendHeroTitle ?? (isThai ? 'ปันผล/ดอกเบี้ยสุทธิรวม' : 'Total Net Dividends'))
+        : (l10n?.invDividendHeroYearTitle(effectiveYear) ??
+            (isThai ? 'ปันผล/ดอกเบี้ย ปี ค.ศ. $effectiveYear' : 'Dividends · $effectiveYear'));
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: heroBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: heroBorder, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  titleText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '+${Money(netSatang).format(symbol: '฿')}',
+                    style: VaultTheme.tabular(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: positive,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Divider(
+            height: 1,
+            thickness: 0.7,
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _CompactSummaryMetric(
+                  label: l10n?.invDividendGrossLabel ?? (isThai ? 'ก่อนหักภาษี' : 'Gross'),
+                  value: Money(grossSatang).format(symbol: '฿'),
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                  valueColor: theme.colorScheme.onSurface,
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 24,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+              Expanded(
+                child: _CompactSummaryMetric(
+                  label: l10n?.invDividendWhtLabel ?? (isThai ? 'หัก ณ ที่จ่าย' : 'WHT'),
+                  value: Money(whtSatang).format(symbol: '฿'),
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                  valueColor: whtSatang > 0 ? whtColor : theme.colorScheme.onSurface,
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 24,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+              ),
+              Expanded(
+                child: _CompactSummaryMetric(
+                  label: l10n?.invDividendCountLabel ?? (isThai ? 'จำนวนรายการ' : 'Records'),
+                  value: l10n?.invDividendItemsCount(count) ?? (isThai ? '$count รายการ' : '$count records'),
+                  labelColor: theme.colorScheme.onSurfaceVariant,
+                  valueColor: theme.colorScheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDividendsGroupedByMonthList(
+    BuildContext context,
+    List<InvestmentIncomeRecord> incomes, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required Color hairlineColor,
+  }) {
+    final theme = Theme.of(context);
+    final grouped = <DateTime, List<InvestmentIncomeRecord>>{};
+    for (final r in incomes) {
+      final local = r.incomeDate.toLocal();
+      final key = DateTime(local.year, local.month);
+      grouped.putIfAbsent(key, () => []).add(r);
+    }
+    final sortedMonths = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+    final monthFmt = DateFormat('MMMM yyyy', isThai ? 'th_TH' : 'en_US');
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      itemCount: sortedMonths.length,
+      itemBuilder: (context, mIdx) {
+        final monthKey = sortedMonths[mIdx];
+        final monthItems = grouped[monthKey]!..sort((a, b) => b.incomeDate.compareTo(a.incomeDate));
+        final netSumSatang = monthItems.fold<int>(0, (s, r) => s + r.netAmountThbSatang);
+        final countLabel = l10n?.invDividendItemsCount(monthItems.length) ??
+            (isThai ? '${monthItems.length} รายการ' : '${monthItems.length} records');
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: mIdx == sortedMonths.length - 1 ? 0 : 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 6, 2, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${monthFmt.format(monthKey)} · $countLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '+${Money(netSumSatang).format(symbol: '฿')}',
+                      style: VaultTheme.tabular(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.incomeColor(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, thickness: 0.7, color: hairlineColor),
+              ...monthItems.asMap().entries.map((entry) {
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildCompactDividendRow(
+                      context,
+                      entry.value,
+                      isThai: isThai,
+                      l10n: l10n,
+                      showAssetIdentity: true,
+                    ),
+                    if (entry.key < monthItems.length - 1)
+                      Divider(height: 1, indent: 48, thickness: 0.6, color: hairlineColor),
+                  ],
+                );
+              }),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDividendsGroupedByAssetList(
+    BuildContext context,
+    List<InvestmentIncomeRecord> incomes, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required Color hairlineColor,
+  }) {
+    final theme = Theme.of(context);
+    final grouped = <String, List<InvestmentIncomeRecord>>{};
+    for (final r in incomes) {
+      grouped.putIfAbsent(r.assetId, () => []).add(r);
+    }
+
+    final entries = grouped.entries.map((e) {
+      final list = List<InvestmentIncomeRecord>.from(e.value)
+        ..sort((a, b) => b.incomeDate.compareTo(a.incomeDate));
+      final netSum = list.fold<int>(0, (s, r) => s + r.netAmountThbSatang);
+      return (key: e.key, list: list, netSum: netSum);
+    }).toList()
+      ..sort((a, b) => b.netSum.compareTo(a.netSum));
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      itemCount: entries.length,
+      itemBuilder: (context, gIdx) {
+        final group = entries[gIdx];
+        final asset = group.list.first.asset;
+        final symbol = asset?.symbol ?? 'ASSET';
+        final whtSum = group.list.fold<int>(0, (s, r) => s + r.withholdingTaxThbSatang);
+        final countLabel = l10n?.invDividendItemsCount(group.list.length) ??
+            (isThai ? '${group.list.length} รายการ' : '${group.list.length} records');
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Theme(
+              data: theme.copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                initiallyExpanded: gIdx == 0,
+                tilePadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                childrenPadding: EdgeInsets.zero,
+                dense: true,
+                leading: _buildCompactAssetIcon(theme, asset?.icon, symbol),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        symbol,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    if (asset?.currencyCode != null && asset!.currencyCode != 'THB') ...[
+                      const SizedBox(width: 6),
+                      _buildMicroBadge(
+                        context,
+                        label: asset.currencyCode,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  whtSum > 0
+                      ? '$countLabel · ${l10n?.invDividendWhtLabel ?? (isThai ? 'หัก ณ ที่จ่าย' : 'WHT')} ${Money(whtSum).format(symbol: '฿')}'
+                      : countLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                ),
+                trailing: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 130),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '+${Money(group.netSum).format(symbol: '฿')}',
+                      style: VaultTheme.tabular(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: AppTheme.incomeColor(context),
+                      ),
+                    ),
+                  ),
+                ),
+                children: group.list.asMap().entries.map((entry) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 10),
+                        child: _buildCompactDividendRow(
+                          context,
+                          entry.value,
+                          isThai: isThai,
+                          l10n: l10n,
+                          showAssetIdentity: false,
+                        ),
+                      ),
+                      if (entry.key < group.list.length - 1)
+                        Divider(height: 1, indent: 52, thickness: 0.6, color: hairlineColor),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+            if (gIdx < entries.length - 1)
+              Divider(height: 1, thickness: 0.7, color: hairlineColor),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCompactDividendRow(
+    BuildContext context,
+    InvestmentIncomeRecord record, {
+    required bool isThai,
+    required AppLocalizations? l10n,
+    required bool showAssetIdentity,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final symbol = record.asset?.symbol ?? 'ASSET';
+    final positive = AppTheme.incomeColor(context);
+    final whtColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
+    final typeLabel = _dividendTypeLabel(record.incomeType, l10n, isThai);
+
+    final shortDate = showAssetIdentity
+        ? DateFormat('d MMM yyyy', isThai ? 'th_TH' : 'en_US').format(record.incomeDate.toLocal())
+        : DateFormat('d MMM yyyy', isThai ? 'th_TH' : 'en_US').format(record.incomeDate.toLocal());
+
+    final subtitleParts = <String>[
+      if (showAssetIdentity) shortDate,
+      if (record.accountName != null && record.accountName!.trim().isNotEmpty) record.accountName!,
+      if (record.note != null && record.note!.trim().isNotEmpty) record.note!.trim(),
+    ];
+
+    final microBadges = <Widget>[];
+    if (record.withholdingTaxThbSatang > 0) {
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label: '${l10n?.invDividendWhtLabel ?? (isThai ? 'หัก ณ ที่จ่าย' : 'WHT')} ${Money(record.withholdingTaxThbSatang).format(symbol: '฿')}',
+          color: whtColor,
+          strongBg: true,
+        ),
+      );
+    }
+    if (record.currencyCode != 'THB') {
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label: '${isThai ? 'เรต' : 'Rate'} ${record.fxRate}',
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    if (record.isForeignIncome) {
+      microBadges.add(
+        _buildMicroBadge(
+          context,
+          label: l10n?.invDividendForeignBadge ?? (isThai ? 'ต่างประเทศ' : 'Foreign'),
+          color: theme.colorScheme.primary,
+        ),
+      );
+    }
+
+    final leadingWidget = showAssetIdentity
+        ? _buildCompactAssetIcon(theme, record.asset?.icon, symbol)
+        : Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: positive.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.payments_outlined, size: 16, color: positive),
+          );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('dividend_row_${record.id}'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _showDividendActionSheet(context, record, isThai),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              leadingWidget,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            showAssetIdentity ? symbol : shortDate,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: showAssetIdentity ? 14 : 13,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _buildMicroBadge(
+                          context,
+                          label: typeLabel,
+                          color: positive,
+                          strongBg: true,
+                        ),
+                        if (showAssetIdentity && record.currencyCode != 'THB') ...[
+                          const SizedBox(width: 4),
+                          _buildMicroBadge(
+                            context,
+                            label: record.currencyCode,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (subtitleParts.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (microBadges.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: microBadges,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '+${Money(record.netAmountThbSatang).format(symbol: '฿')}',
+                        style: VaultTheme.tabular(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: positive,
+                        ),
+                      ),
+                    ),
+                    if (record.withholdingTaxThbSatang > 0)
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '${l10n?.invDividendGrossLabel ?? (isThai ? 'ก่อนหัก' : 'Gross')} ${Money(record.grossAmountThbSatang).format(symbol: '฿')}',
+                          style: VaultTheme.tabular(
+                            fontSize: 10.5,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDividendActionSheet(
+    BuildContext context,
+    InvestmentIncomeRecord record,
+    bool isThai,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final symbol = record.asset?.symbol ?? 'ASSET';
+    final fullDate = DateFormat('d MMM yyyy', isThai ? 'th_TH' : 'en_US').format(record.incomeDate.toLocal());
+    final currSym = record.currencyCode == 'THB' ? '฿' : (record.currencyCode == 'USD' ? '\$' : '${record.currencyCode} ');
+    final typeLabel = _dividendTypeLabel(record.incomeType, l10n, isThai);
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (sheetCtx) {
+        final sheetTheme = Theme.of(sheetCtx);
+        final isDark = sheetTheme.brightness == Brightness.dark;
+        final maxSheetHeight = MediaQuery.sizeOf(sheetCtx).height * 0.78;
+        final positive = AppTheme.incomeColor(sheetCtx);
+        final whtColor = isDark ? const Color(0xFFFBBF24) : Colors.orange.shade800;
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      _buildCompactAssetIcon(sheetTheme, record.asset?.icon, symbol),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    symbol,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _buildMicroBadge(
+                                  sheetCtx,
+                                  label: typeLabel,
+                                  color: positive,
+                                  strongBg: true,
+                                ),
+                              ],
+                            ),
+                            Text(
+                              fullDate,
+                              style: TextStyle(fontSize: 12, color: sheetTheme.colorScheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '+${Money(record.netAmountThbSatang).format(symbol: '฿')}',
+                        style: VaultTheme.tabular(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: positive,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: sheetTheme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        _buildKeyValueRow(
+                          sheetCtx,
+                          l10n?.invDividendGrossLabel ?? (isThai ? 'ก่อนหักภาษี' : 'Gross'),
+                          record.currencyCode == 'THB'
+                              ? Money(record.grossAmountThbSatang).format(symbol: '฿')
+                              : '${Money(record.grossAmountOriginalSatang).format(symbol: currSym)} (${Money(record.grossAmountThbSatang).format(symbol: '฿')})',
+                        ),
+                        _buildKeyValueRow(
+                          sheetCtx,
+                          l10n?.invDividendWhtLabel ?? (isThai ? 'หัก ณ ที่จ่าย' : 'WHT'),
+                          record.withholdingTaxThbSatang > 0
+                              ? '-${Money(record.withholdingTaxThbSatang).format(symbol: '฿')}'
+                              : Money(0).format(symbol: '฿'),
+                          valueColor: record.withholdingTaxThbSatang > 0 ? whtColor : null,
+                        ),
+                        _buildKeyValueRow(
+                          sheetCtx,
+                          l10n?.whtNetCreditedLabel ?? (isThai ? 'ยอดสุทธิเข้าบัญชีจริง' : 'Net Received'),
+                          Money(record.netAmountThbSatang).format(symbol: '฿'),
+                          valueColor: positive,
+                        ),
+                        if (record.currencyCode != 'THB')
+                          _buildKeyValueRow(sheetCtx, isThai ? 'อัตราแลกเปลี่ยน' : 'FX Rate', '${record.fxRate}'),
+                        if (record.accountName != null && record.accountName!.isNotEmpty)
+                          _buildKeyValueRow(sheetCtx, isThai ? 'บัญชีรับเงิน' : 'Account', record.accountName!),
+                        _buildKeyValueRow(
+                          sheetCtx,
+                          l10n?.invTaxStatusLabel ?? (isThai ? 'ประเภทภาษีเงินได้' : 'Income Source'),
+                          record.isForeignIncome
+                              ? (l10n?.invDividendForeignBadge ?? (isThai ? 'ต่างประเทศ' : 'Foreign'))
+                              : (l10n?.invDividendThaiBadge ?? (isThai ? 'ในประเทศ' : 'Domestic')),
+                        ),
+                        if (record.note != null && record.note!.trim().isNotEmpty)
+                          _buildKeyValueRow(sheetCtx, isThai ? 'บันทึก' : 'Note', record.note!.trim()),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: Icon(Icons.edit_outlined, color: sheetTheme.colorScheme.primary),
+                    title: Text(
+                      l10n?.invDividendEditAction ?? (isThai ? 'แก้ไขรายการปันผล' : 'Edit Dividend Record'),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(sheetCtx);
+                      final ok = await DividendIncomeDialog.show(context, incomeToEdit: record);
+                      if (ok == true && mounted) {
+                        ref.read(transactionsVersionProvider.notifier).state++;
+                        _refreshData();
+                      }
+                    },
+                  ),
+                  ListTile(
+                    visualDensity: VisualDensity.compact,
+                    leading: const Icon(Icons.delete_outline, color: Colors.red),
+                    title: Text(
+                      l10n?.invDividendDeleteAction ?? (isThai ? 'ลบรายการปันผล' : 'Delete Record'),
+                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      _confirmDeleteDividend(record);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDeleteDividend(InvestmentIncomeRecord record) async {
+    final l10n = AppLocalizations.of(context);
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final symbol = record.asset?.symbol ?? 'ASSET';
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          l10n?.invDividendDeleteTitle ?? (isThai ? 'ยืนยันลบรายการปันผล' : 'Delete Dividend Record?'),
+        ),
+        content: Text(
+          l10n?.invDividendDeleteBody(symbol) ??
+              (isThai
+                  ? 'ต้องการลบรายการปันผล/ดอกเบี้ยของ $symbol ใช่หรือไม่? รายการในบัญชีเงินสดจะถูกลบไปด้วย'
+                  : 'Delete this dividend/interest record for $symbol? The linked cash transaction will also be removed.'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(isThai ? 'ยกเลิก' : 'Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(isThai ? 'ลบรายการ' : 'Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await ref.read(investmentsDaoProvider).softDeleteInvestmentIncome(record.id);
+      if (mounted) {
+        ref.read(transactionsVersionProvider.notifier).state++;
+        _refreshData();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n?.invDividendDeleted ?? (isThai ? 'ลบรายการปันผลเรียบร้อยแล้ว' : 'Dividend record deleted')),
+          ),
+        );
+      }
+    }
   }
 }
 

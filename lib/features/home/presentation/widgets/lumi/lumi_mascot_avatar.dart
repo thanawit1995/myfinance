@@ -28,7 +28,7 @@ class LumiMascotAvatar extends StatelessWidget {
       ),
       child: ClipOval(
         child: Image.asset(
-          'assets/images/lumi_cat_crisp.png',
+          'assets/images/app_logo.png',
           width: size,
           height: size,
           fit: BoxFit.cover,

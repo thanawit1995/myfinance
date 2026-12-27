@@ -1,6 +1,27 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 3 — SQL Indexes v17, N+1/O(N²) Fixes, Single-Pass Trend Engine & Background AES Isolate)
+อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 4 — ลดขนาดแอป Android R8/Split-ABI, ลบรูปซ้ำ/แพ็กเกจ/โค้ดตาย — ครบทั้ง 4 ชุดแล้ว!)
+
+- [x] **Code Review Audit Phase 4 — App Sizing Reduction & Dead Code/Asset Cleanup (`pubspec.yaml`, `pubspec.lock`, `lumi_mascot_avatar.dart`, `assets/images/*`, `lib/features/dashboard/*`, `lib/features/home/presentation/widgets/lumi/goals_card.dart`, `lib/core/services/file_saver/*`, `android/app/build.gradle.kts`, `android/app/proguard-rules.pro`, `android/app/src/main/res/raw/keep.xml`) (27 ธ.ค. 2026)**:
+  - **ลบรูปซ้ำและรูปที่ไม่ได้ใช้งาน (`assets/images/`)** — ลดขนาดทั้ง Android & Web ทันที **~774 KB**:
+    - เปลี่ยน `LumiMascotAvatar` ให้ชี้ไปที่ `assets/images/app_logo.png` แทน และลบ `lumi_cat_crisp.png` (649.5 KB — ซ้ำกับ `app_logo.png` ทุกไบต์)
+    - ลบ `lumi_budget_character.png` (64.8 KB), `lumi_summary_header.png` (40.5 KB), และ `lumi_savings_cat.png` (18.9 KB)
+    - คงรูปมาสคอต Lumi ทั้ง 6 รูปและไอคอน Web PWA ไว้ครบทั้งหมด
+  - **ถอดแพ็กเกจที่ไม่ได้ใช้ (`pubspec.yaml` + `flutter pub get`)**:
+    - ลบ `cupertino_icons` (ลดฟอนต์ `CupertinoIcons.ttf` 113.2 KB ที่ไม่ได้ใช้), `vector_math` (ย้ายเป็น transitive อัตโนมัติ), และ `csv`
+  - **ลบไฟล์โค้ดตาย Tier 1 (0 references ทั้งใน `lib/` และ `test/`)**:
+    - ลบ `lib/features/dashboard/presentation/dashboard_screen.dart` (28.8 KB), `lib/features/home/presentation/widgets/lumi/goals_card.dart` (10.7 KB), และโฟลเดอร์ `lib/core/services/file_saver/` (4 ไฟล์)
+    - คงไฟล์ Tier 2 ที่มีเทสต์ครอบคลุมไว้ครบ (ระบบ build ตัดออกให้อัตโนมัติ 0 ไบต์ในแอปจริง)
+  - **เปิด Android R8 Code & Resource Shrinking อย่างปลอดภัย**:
+    - ตั้ง `isMinifyEnabled = true` และ `isShrinkResources = true` ใน `android/app/build.gradle.kts`
+    - เพิ่มกฎ `-keep` ใน `android/app/proguard-rules.pro` คุ้มครอง `MainActivity`, Home Widget (`home_widget`), การแจ้งเตือน (`flutter_local_notifications`, `gson`), `flutter_secure_storage` (`tink`), สแกนนิ้ว/ใบหน้า (`androidx.biometric`), และ SQLite (`org.sqlite`)
+    - เพิ่ม `android/app/src/main/res/raw/keep.xml` ล็อกทรัพยากร `@mipmap/ic_launcher`, `@drawable/widget_*`, `@layout/widget_*`, `@xml/widget_info_*`
+  - **ผลวัดขนาดไฟล์ติดตั้งจริงหลังปรับปรุง**:
+    - **Android `app-arm64-v8a-release.apk` (สำหรับ OPPO Find X9)**: **17.41 MB** (ลดจากเดิม `app-release.apk` **47.82 MB** → **ลดลง 63.6% / ประหยัดไป 30.41 MB!**)
+    - **Android `app-armeabi-v7a-release.apk`**: **17.46 MB**, **`app-x86_64-release.apk`**: **17.66 MB**
+    - **Web PWA (`build/web`)**: **50.82 MB** (build ผ่านสมบูรณ์พร้อม deploy ขึ้น GitHub Pages)
+  - **สถานะแผนปรับปรุงทั้ง 4 ชุด**: เสร็จสมบูรณ์ครบทุกชุดแล้ว (Phase 1 `ac4f365`, Phase 2 `11f05e6`, Phase 3 `66c43fe`, Phase 4 ล่าสุด)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **554/554** tests, `flutter build apk --release --split-per-abi` ผ่าน, `flutter build web --release --base-href /myfinance/` ผ่าน
 
 - [x] **Code Review Audit Phase 3 — Performance, SQL Indexes v17, N+1 Fixes, Single-Pass Trend Engine & Background AES Isolate (`app_database.dart`, `categories_dao.dart`, `investments_dao.dart`, `sync_dao.dart`, `accounts_dao.dart`, `financial_health_dao.dart`, `financial_reports_service.dart`, `sqlite_reader_native.dart`, `sqlite_reader_web.dart`, `backup_crypto_helper.dart`, `backup_restore_service.dart`, `net_worth_trend_engine.dart`, `vault_home_screen.dart`, `accounts_screen.dart`, `portfolio_screen.dart`, `transaction_list_screen.dart`, `main_shell.dart`, `market_price_sync_controller.dart`, `time_machine_service.dart`, `sync_service.dart`, `phase3_performance_and_algorithm_test.dart`, `investments_dao_test.dart`) (27 ธ.ค. 2026)**:
   - **Schema v17 & SQL Indexes (`app_database.dart`)**:

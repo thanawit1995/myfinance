@@ -33,8 +33,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
-
   # Database (SQLite + Drift)
   drift: ^2.24.2
   sqlite3: ^2.4.6
@@ -51,7 +49,6 @@ dependencies:
   uuid: ^4.5.1
   intl: ^0.20.2
   crypto: ^3.0.6
-  vector_math: ^2.1.4
 
   # Security & Biometric
   flutter_secure_storage: ^9.2.4
@@ -72,7 +69,6 @@ dependencies:
   timezone: ^0.10.0
 
   # File Import & Local Backup
-  csv: ^6.0.0
   file_picker: ^8.1.4
   drift_flutter: ^0.2.8
   archive: ^3.6.1

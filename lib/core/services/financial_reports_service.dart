@@ -1009,6 +1009,10 @@ class FinancialReportsService {
         .map((c) => c.id)
         .toSet();
 
+    // Load accounts once for both Step 3 (offshore vs domestic check) and Step 4 (remittances)
+    final allAccounts = await accountsDao.getAllAccounts();
+    final accMap = {for (final a in allAccounts) a.id: a};
+
     // Index investment_incomes for the year by transactionId so Thai dividends use actual gross & credit
     final yearInvestmentIncomes = await investmentsDao.getInvestmentIncomes(year: taxYear);
     final invIncomeByTxId = {for (final inc in yearInvestmentIncomes) inc.transactionId: inc};
@@ -1026,8 +1030,22 @@ class FinancialReportsService {
         if (cat == 'non_taxable') continue;
 
         final linkedInc = invIncomeByTxId[tx.id];
+        final depositAccount = accMap[tx.destinationAccountId ?? tx.sourceAccountId];
+        final isForeignSourceIncome = cat == '40_4_dividend_foreign' ||
+            cat == '40_4_foreign_stock_gain' ||
+            (linkedInc?.isForeignIncome ?? false);
+        final isOffshoreDeposit = depositAccount != null &&
+            (!depositAccount.isDomestic || depositAccount.accountType == 'offshore');
+
+        // Unremitted foreign income staying in an offshore account is not Thai-assessable yet;
+        // it will be assessed only when remitted via foreign_remittances.
+        if (isForeignSourceIncome && isOffshoreDeposit) continue;
+
         final gross = linkedInc?.grossAmountThbSatang ?? tx.amountThbSatang;
-        final wht = linkedInc?.withholdingTaxThbSatang ?? tx.withholdingTaxSatang;
+        // Foreign WHT paid to a foreign tax authority is not refundable Thai WHT.
+        final wht = isForeignSourceIncome
+            ? 0
+            : (linkedInc?.withholdingTaxThbSatang ?? tx.withholdingTaxSatang);
         final divCredit = linkedInc != null
             ? linkedInc.dividendTaxCreditSatang
             : (cat == '40_4_dividend_th'
@@ -1070,8 +1088,6 @@ class FinancialReportsService {
 
     // 4. Foreign Remittances
     final remList = await remittancesDao.getRemittancesForYear(taxYear);
-    final allAccounts = await accountsDao.getAllAccounts();
-    final accMap = {for (final a in allAccounts) a.id: a};
 
     final remItems = <RemittanceReportItem>[];
     int totalRemittanceSatang = 0;

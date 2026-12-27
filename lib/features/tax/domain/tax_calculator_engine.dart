@@ -182,12 +182,15 @@ class TaxCalculatorEngine {
           }
           break;
         case '40_4_dividend_foreign':
-          totalWht += inc.withholdingTaxSatang;
+          // Foreign WHT paid abroad is not refundable Thai withholding tax.
           gross404DividendForeign += inc.grossSatang;
           break;
         case '40_4_crypto':
-        case '40_4_foreign_stock_gain':
           totalWht += inc.withholdingTaxSatang;
+          gross404CapitalGains += inc.grossSatang;
+          break;
+        case '40_4_foreign_stock_gain':
+          // Foreign WHT paid abroad is not refundable Thai withholding tax.
           gross404CapitalGains += inc.grossSatang;
           break;
         case '40_6_medical':

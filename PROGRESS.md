@@ -1,6 +1,15 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 4 — ลดขนาดแอป Android R8/Split-ABI, ลบรูปซ้ำ/แพ็กเกจ/โค้ดตาย — ครบทั้ง 4 ชุดแล้ว!)
+อัปเดตล่าสุด: 27 ธันวาคม 2026 (แก้ภาษีหัก ณ ที่จ่าย WHT — ตัดปันผลต่างประเทศที่ยังไม่เข้าไทยและ WHT ต่างประเทศออกจากรายงานภาษีไทย)
+
+- [x] **Tax Fix — Exclude Unremitted Foreign Dividends & Foreign WHT from Thai Tax Report (`financial_reports_service.dart`, `tax_calculator_engine.dart`, `foreign_dividend_wht_tax_test.dart`) (27 ธ.ค. 2026)**:
+  - **`FinancialReportsService.generateTaxPreparationReport`**:
+    - โหลดบัญชีครั้งเดียวก่อนลูปรายรับเพื่อแยกบัญชีในประเทศ (`isDomestic == true`) vs ต่างประเทศ (`!isDomestic || accountType == 'offshore'`)
+    - ข้ามรายรับจากต่างประเทศ (`40_4_dividend_foreign`, `40_4_foreign_stock_gain`, `investment_incomes.isForeignIncome == true`) ที่ยังพักอยู่ในบัญชีต่างประเทศ เพื่อไม่ให้คิดภาษีล่วงหน้าหรือคิดซ้ำกับ `foreign_remittances` เมื่อโอนเข้าไทย
+    - ไม่นำภาษีหัก ณ ที่จ่ายต่างประเทศ (เช่น US WHT 15%) ไปรวมในยอด WHT ของไทย (`wht = 0` สำหรับรายได้จากต่างประเทศ)
+  - **`TaxCalculatorEngine.calculateTax`**:
+    - ไม่บวก `withholdingTaxSatang` ของ `40_4_dividend_foreign` และ `40_4_foreign_stock_gain` เข้า `totalWht` (คงไว้เฉพาะ `40_4_crypto` และรายได้ในไทย)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **558/558** tests (+4 tests ใหม่ใน `foreign_dividend_wht_tax_test.dart`)
 
 - [x] **Code Review Audit Phase 4 — App Sizing Reduction & Dead Code/Asset Cleanup (`pubspec.yaml`, `pubspec.lock`, `lumi_mascot_avatar.dart`, `assets/images/*`, `lib/features/dashboard/*`, `lib/features/home/presentation/widgets/lumi/goals_card.dart`, `lib/core/services/file_saver/*`, `android/app/build.gradle.kts`, `android/app/proguard-rules.pro`, `android/app/src/main/res/raw/keep.xml`) (27 ธ.ค. 2026)**:
   - **ลบรูปซ้ำและรูปที่ไม่ได้ใช้งาน (`assets/images/`)** — ลดขนาดทั้ง Android & Web ทันที **~774 KB**:

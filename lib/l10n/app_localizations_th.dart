@@ -2179,4 +2179,67 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get invTaxStatusLabel => 'ประเภทภาษีเงินได้';
+
+  @override
+  String get invExportMenuTitle => 'ส่งออกพอร์ตเพื่อจัดพอร์ต / Rebalance';
+
+  @override
+  String get invExportSheetSubtitle =>
+      'ส่งออกสินทรัพย์ทั้งหมดพร้อมสูตรคำนวณ Rebalance หรือคัดลอกให้ AI วิเคราะห์';
+
+  @override
+  String get invExportScopeLabel => 'ขอบเขตข้อมูล';
+
+  @override
+  String get invExportScopeAll => 'ทั้งพอร์ตรวม';
+
+  @override
+  String invExportScopeCurrent(String name) {
+    return 'เฉพาะพอร์ต · $name';
+  }
+
+  @override
+  String get invExportIncludeCashTitle =>
+      'รวมเงินสด / FCD / เงินรอลงทุนต่างประเทศ';
+
+  @override
+  String get invExportIncludeCashDesc =>
+      'เพิ่มแถว Cash (THB, FCD, Offshore) เพื่อดูสัดส่วนเงินสดเทียบพอร์ตลงทุน (ไม่ใส่เลขบัญชี)';
+
+  @override
+  String invExportPreviewAssets(int count) {
+    return '$count สินทรัพย์';
+  }
+
+  @override
+  String invExportPreviewCashBuckets(int count) {
+    return '$count กลุ่มเงินสด';
+  }
+
+  @override
+  String get invExportPreviewTotal => 'มูลค่ารวมที่จะส่งออก';
+
+  @override
+  String get invExportExcelAction =>
+      'ส่งออกไฟล์ Excel พร้อมสูตร Rebalance (.xlsx)';
+
+  @override
+  String get invExportCopyAiAction => 'คัดลอกสรุปส่งให้ AI (Markdown)';
+
+  @override
+  String get invExportShareAiAction => 'แชร์ข้อความสรุป';
+
+  @override
+  String get invExportExcelSuccess => 'ส่งออกไฟล์ Excel เรียบร้อยแล้ว';
+
+  @override
+  String get invExportCopiedAi => 'คัดลอกสรุปพอร์ตพร้อมส่งให้ AI แล้ว';
+
+  @override
+  String invExportStalePriceNote(int count) {
+    return 'มี $count สินทรัพย์ที่ราคายังไม่อัปเดตเกิน 7 วัน';
+  }
+
+  @override
+  String get invExportEmptyNote => 'ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก';
 }

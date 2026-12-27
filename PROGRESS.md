@@ -1,6 +1,18 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 27 ธันวาคม 2026 (แก้ภาษีหัก ณ ที่จ่าย WHT — ตัดปันผลต่างประเทศที่ยังไม่เข้าไทยและ WHT ต่างประเทศออกจากรายงานภาษีไทย)
+อัปเดตล่าสุด: 27 ธันวาคม 2026 (เพิ่มฟีเจอร์ Export สรุปพอร์ต + ตาราง Rebalance Excel พร้อมสูตร & สรุปสำหรับ AI)
+
+- [x] **Portfolio Allocation & Rebalance Export (`portfolio_rebalance_export_service.dart`, `portfolio_export_sheet.dart`, `portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_rebalance_export_test.dart`) (27 ธ.ค. 2026)**:
+  - **บริการสร้างไฟล์ Export (`PortfolioRebalanceExportService`)**:
+    - แบบ Read-only ไม่แก้ไขข้อมูลและไม่เปิดเผยชื่อ/เลขบัญชีธนาคาร
+    - รองรับขอบเขตทั้งพอร์ตรวมหรือเฉพาะพอร์ตย่อยที่กำลังกรองอยู่ และรองรับเปิด/ปิดรวมเงินสด 3 กลุ่ม (`CASH-THB`, `CASH-FCD`, `CASH-OFFSHORE`) ที่มียอด > 0 (ไม่รวมหนี้บัตรเครดิต/ยอดติดลบ)
+    - สร้างไฟล์ **Excel 3 ชีต (`.xlsx`)** พร้อมสูตร Rebalance แบบไม่ต้องเขียนเอง (`Rebalance Planner` มีช่องกรอกเงินเติมเพิ่มและ Target %, `Allocation Summary` แยกประเภท/สกุลเงิน/พอร์ตย่อย/Cash Breakdown, `Holdings Detail` ละเอียดครบทุกตัวรวม Price P&L vs FX P&L และวันที่อัปเดตราคา)
+    - สร้างข้อความสรุป **Markdown** พร้อมส่งให้ AI วิเคราะห์การจัดพอร์ตและ Rebalance
+    - รองรับครบทุกแพลตฟอร์ม: Windows Save Dialog, Android Share Sheet, และ Web PWA Direct Download
+  - **UI & เมนู (`PortfolioExportSheet`, `PortfolioScreen`)**:
+    - เพิ่มเฉพาะในเมนูเพิ่มเติม **3 จุด** ของหน้าพอร์ตการลงทุน (`export_rebalance`) ตามที่ผู้ใช้กำหนด (ไม่เพิ่มปุ่มไอคอนบนแถบ AppBar)
+    - รองรับ 2 ภาษา (TH/EN), ธีม **VAULT & Lumi** (Light/Dark), Responsive ทั้งมือถือ 360px (OPPO Find X9) และ PC/Tablet
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **564/564** tests (+6 unit/widget tests ใหม่ใน `portfolio_rebalance_export_test.dart`)
 
 - [x] **Tax Fix — Exclude Unremitted Foreign Dividends & Foreign WHT from Thai Tax Report (`financial_reports_service.dart`, `tax_calculator_engine.dart`, `foreign_dividend_wht_tax_test.dart`) (27 ธ.ค. 2026)**:
   - **`FinancialReportsService.generateTaxPreparationReport`**:

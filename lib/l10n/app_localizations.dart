@@ -4063,6 +4063,108 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ประเภทภาษีเงินได้'**
   String get invTaxStatusLabel;
+
+  /// No description provided for @invExportMenuTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งออกพอร์ตเพื่อจัดพอร์ต / Rebalance'**
+  String get invExportMenuTitle;
+
+  /// No description provided for @invExportSheetSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งออกสินทรัพย์ทั้งหมดพร้อมสูตรคำนวณ Rebalance หรือคัดลอกให้ AI วิเคราะห์'**
+  String get invExportSheetSubtitle;
+
+  /// No description provided for @invExportScopeLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'ขอบเขตข้อมูล'**
+  String get invExportScopeLabel;
+
+  /// No description provided for @invExportScopeAll.
+  ///
+  /// In th, this message translates to:
+  /// **'ทั้งพอร์ตรวม'**
+  String get invExportScopeAll;
+
+  /// No description provided for @invExportScopeCurrent.
+  ///
+  /// In th, this message translates to:
+  /// **'เฉพาะพอร์ต · {name}'**
+  String invExportScopeCurrent(String name);
+
+  /// No description provided for @invExportIncludeCashTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รวมเงินสด / FCD / เงินรอลงทุนต่างประเทศ'**
+  String get invExportIncludeCashTitle;
+
+  /// No description provided for @invExportIncludeCashDesc.
+  ///
+  /// In th, this message translates to:
+  /// **'เพิ่มแถว Cash (THB, FCD, Offshore) เพื่อดูสัดส่วนเงินสดเทียบพอร์ตลงทุน (ไม่ใส่เลขบัญชี)'**
+  String get invExportIncludeCashDesc;
+
+  /// No description provided for @invExportPreviewAssets.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} สินทรัพย์'**
+  String invExportPreviewAssets(int count);
+
+  /// No description provided for @invExportPreviewCashBuckets.
+  ///
+  /// In th, this message translates to:
+  /// **'{count} กลุ่มเงินสด'**
+  String invExportPreviewCashBuckets(int count);
+
+  /// No description provided for @invExportPreviewTotal.
+  ///
+  /// In th, this message translates to:
+  /// **'มูลค่ารวมที่จะส่งออก'**
+  String get invExportPreviewTotal;
+
+  /// No description provided for @invExportExcelAction.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งออกไฟล์ Excel พร้อมสูตร Rebalance (.xlsx)'**
+  String get invExportExcelAction;
+
+  /// No description provided for @invExportCopyAiAction.
+  ///
+  /// In th, this message translates to:
+  /// **'คัดลอกสรุปส่งให้ AI (Markdown)'**
+  String get invExportCopyAiAction;
+
+  /// No description provided for @invExportShareAiAction.
+  ///
+  /// In th, this message translates to:
+  /// **'แชร์ข้อความสรุป'**
+  String get invExportShareAiAction;
+
+  /// No description provided for @invExportExcelSuccess.
+  ///
+  /// In th, this message translates to:
+  /// **'ส่งออกไฟล์ Excel เรียบร้อยแล้ว'**
+  String get invExportExcelSuccess;
+
+  /// No description provided for @invExportCopiedAi.
+  ///
+  /// In th, this message translates to:
+  /// **'คัดลอกสรุปพอร์ตพร้อมส่งให้ AI แล้ว'**
+  String get invExportCopiedAi;
+
+  /// No description provided for @invExportStalePriceNote.
+  ///
+  /// In th, this message translates to:
+  /// **'มี {count} สินทรัพย์ที่ราคายังไม่อัปเดตเกิน 7 วัน'**
+  String invExportStalePriceNote(int count);
+
+  /// No description provided for @invExportEmptyNote.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก'**
+  String get invExportEmptyNote;
 }
 
 class _AppLocalizationsDelegate

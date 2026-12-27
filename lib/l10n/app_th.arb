@@ -969,5 +969,42 @@
   "invLinkedTradeInfo": "รายการนี้เชื่อมโยงกับพอร์ตการลงทุน เพื่อรักษาความถูกต้องของข้อมูล FIFO และกำไร/ขาดทุน กรุณาจัดการผ่านเมนูการลงทุน",
   "invLinkedIncomeInfo": "รายการนี้เชื่อมโยงกับประวัติปันผลในพอร์ตการลงทุน เพื่อรักษาความถูกต้องของภาษีและยอดสรุป กรุณาแก้ไขหรือลบผ่านแท็บ \"ปันผล/ดอกเบี้ย\" ในเมนูการลงทุน",
   "invOpenInvestments": "ไปที่เมนูลงทุน",
-  "invTaxStatusLabel": "ประเภทภาษีเงินได้"
+  "invTaxStatusLabel": "ประเภทภาษีเงินได้",
+  "invExportMenuTitle": "ส่งออกพอร์ตเพื่อจัดพอร์ต / Rebalance",
+  "invExportSheetSubtitle": "ส่งออกสินทรัพย์ทั้งหมดพร้อมสูตรคำนวณ Rebalance หรือคัดลอกให้ AI วิเคราะห์",
+  "invExportScopeLabel": "ขอบเขตข้อมูล",
+  "invExportScopeAll": "ทั้งพอร์ตรวม",
+  "invExportScopeCurrent": "เฉพาะพอร์ต · {name}",
+  "@invExportScopeCurrent": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "invExportIncludeCashTitle": "รวมเงินสด / FCD / เงินรอลงทุนต่างประเทศ",
+  "invExportIncludeCashDesc": "เพิ่มแถว Cash (THB, FCD, Offshore) เพื่อดูสัดส่วนเงินสดเทียบพอร์ตลงทุน (ไม่ใส่เลขบัญชี)",
+  "invExportPreviewAssets": "{count} สินทรัพย์",
+  "@invExportPreviewAssets": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportPreviewCashBuckets": "{count} กลุ่มเงินสด",
+  "@invExportPreviewCashBuckets": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportPreviewTotal": "มูลค่ารวมที่จะส่งออก",
+  "invExportExcelAction": "ส่งออกไฟล์ Excel พร้อมสูตร Rebalance (.xlsx)",
+  "invExportCopyAiAction": "คัดลอกสรุปส่งให้ AI (Markdown)",
+  "invExportShareAiAction": "แชร์ข้อความสรุป",
+  "invExportExcelSuccess": "ส่งออกไฟล์ Excel เรียบร้อยแล้ว",
+  "invExportCopiedAi": "คัดลอกสรุปพอร์ตพร้อมส่งให้ AI แล้ว",
+  "invExportStalePriceNote": "มี {count} สินทรัพย์ที่ราคายังไม่อัปเดตเกิน 7 วัน",
+  "@invExportStalePriceNote": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportEmptyNote": "ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก"
 }

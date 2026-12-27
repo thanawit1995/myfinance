@@ -13,10 +13,12 @@ import 'asset_form_dialog.dart';
 import 'buy_sell_trade_dialog.dart';
 import 'dividend_income_dialog.dart';
 import 'monthly_valuation_screen.dart';
+import 'portfolio_export_sheet.dart';
 import 'lot_inspection_screen.dart';
 import 'price_sync_summary_sheet.dart';
 import '../data/market_price_sync_controller.dart';
 import '../domain/portfolio_icon_helper.dart';
+import '../domain/portfolio_rebalance_export_service.dart';
 import '../../settings/presentation/trash_bin_screen.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../core/widgets/adaptive_form_modal.dart';
@@ -1141,6 +1143,27 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
               } else if (val == 'valuation') {
                 final ok = await MonthlyValuationScreen.show(context);
                 if (ok == true && mounted) _refreshData();
+              } else if (val == 'export_rebalance') {
+                String? filterId;
+                String? filterName;
+                if (_isPortfolioFilterMode && _selectedPortfolioFilter != null) {
+                  filterId = _selectedPortfolioFilter;
+                  if (filterId == PortfolioRebalanceExportService.unassignedPortfolioKey) {
+                    filterName = isThai ? 'ทั่วไป (ไม่มีพอร์ต)' : 'Unassigned';
+                  } else {
+                    final portfolios = await invDao.getAllPortfolios();
+                    filterName = portfolios
+                        .where((p) => p.id == filterId)
+                        .firstOrNull
+                        ?.name;
+                  }
+                }
+                if (!context.mounted) return;
+                await PortfolioExportSheet.show(
+                  context,
+                  activePortfolioFilterId: filterId,
+                  activePortfolioFilterName: filterName,
+                );
               } else if (val == 'trash') {
                 await Navigator.push(
                   context,
@@ -1157,6 +1180,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
               PopupMenuItem(value: 'new_asset', child: Row(children: [const Icon(Icons.add), const SizedBox(width: 8), Text(isThai ? 'เพิ่มสินทรัพย์ใหม่' : 'Add New Asset')])),
               PopupMenuItem(value: 'income', child: Row(children: [const Icon(Icons.attach_money), const SizedBox(width: 8), Text(isThai ? 'บันทึกเงินปันผล/ดอกเบี้ย' : 'Record Dividend / Interest')])),
               PopupMenuItem(value: 'valuation', child: Row(children: [const Icon(Icons.price_change_outlined), const SizedBox(width: 8), Text(isThai ? 'อัปเดตราคาตลาดสิ้นเดือน' : 'Update Monthly Valuation')])),
+              PopupMenuItem(value: 'export_rebalance', child: Row(children: [Icon(Icons.file_download_outlined, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 8), Flexible(child: Text(l10n?.invExportMenuTitle ?? (isThai ? 'ส่งออกพอร์ตเพื่อจัดพอร์ต / Rebalance' : 'Export Portfolio & Rebalance'), overflow: TextOverflow.ellipsis))])),
               PopupMenuItem(value: 'trash', child: Row(children: [const Icon(Icons.delete_outline), const SizedBox(width: 8), Text(isThai ? 'ถังขยะหุ้น (กู้คืนหุ้นที่ลบ)' : 'Trash Bin (Restore Assets)')])),
             ],
           ),

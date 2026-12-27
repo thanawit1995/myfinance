@@ -969,5 +969,42 @@
   "invLinkedTradeInfo": "This transaction is linked to your investment portfolio. To preserve FIFO cost and P&L accuracy, please manage it from the Investments menu.",
   "invLinkedIncomeInfo": "This transaction is linked to your dividend history. To keep tax and summary figures accurate, please edit or delete it from the Dividends tab in Investments.",
   "invOpenInvestments": "Open Investments",
-  "invTaxStatusLabel": "Income Source"
+  "invTaxStatusLabel": "Income Source",
+  "invExportMenuTitle": "Export Portfolio & Rebalance",
+  "invExportSheetSubtitle": "Export all holdings with live rebalance formulas or copy for AI review",
+  "invExportScopeLabel": "Portfolio Scope",
+  "invExportScopeAll": "All Portfolios",
+  "invExportScopeCurrent": "Portfolio · {name}",
+  "@invExportScopeCurrent": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "invExportIncludeCashTitle": "Include Cash / FCD / Offshore Cash",
+  "invExportIncludeCashDesc": "Adds Cash rows (THB, FCD, Offshore) for Cash vs Invested allocation (no account numbers)",
+  "invExportPreviewAssets": "{count} assets",
+  "@invExportPreviewAssets": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportPreviewCashBuckets": "{count} cash buckets",
+  "@invExportPreviewCashBuckets": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportPreviewTotal": "Total Export Value",
+  "invExportExcelAction": "Export Excel Rebalance Planner (.xlsx)",
+  "invExportCopyAiAction": "Copy AI Summary (Markdown)",
+  "invExportShareAiAction": "Share Summary Text",
+  "invExportExcelSuccess": "Excel file exported successfully",
+  "invExportCopiedAi": "Copied AI portfolio summary to clipboard",
+  "invExportStalePriceNote": "{count} assets have prices older than 7 days",
+  "@invExportStalePriceNote": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "invExportEmptyNote": "No holdings or cash balances to export"
 }

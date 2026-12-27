@@ -2173,4 +2173,65 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invTaxStatusLabel => 'Income Source';
+
+  @override
+  String get invExportMenuTitle => 'Export Portfolio & Rebalance';
+
+  @override
+  String get invExportSheetSubtitle =>
+      'Export all holdings with live rebalance formulas or copy for AI review';
+
+  @override
+  String get invExportScopeLabel => 'Portfolio Scope';
+
+  @override
+  String get invExportScopeAll => 'All Portfolios';
+
+  @override
+  String invExportScopeCurrent(String name) {
+    return 'Portfolio · $name';
+  }
+
+  @override
+  String get invExportIncludeCashTitle => 'Include Cash / FCD / Offshore Cash';
+
+  @override
+  String get invExportIncludeCashDesc =>
+      'Adds Cash rows (THB, FCD, Offshore) for Cash vs Invested allocation (no account numbers)';
+
+  @override
+  String invExportPreviewAssets(int count) {
+    return '$count assets';
+  }
+
+  @override
+  String invExportPreviewCashBuckets(int count) {
+    return '$count cash buckets';
+  }
+
+  @override
+  String get invExportPreviewTotal => 'Total Export Value';
+
+  @override
+  String get invExportExcelAction => 'Export Excel Rebalance Planner (.xlsx)';
+
+  @override
+  String get invExportCopyAiAction => 'Copy AI Summary (Markdown)';
+
+  @override
+  String get invExportShareAiAction => 'Share Summary Text';
+
+  @override
+  String get invExportExcelSuccess => 'Excel file exported successfully';
+
+  @override
+  String get invExportCopiedAi => 'Copied AI portfolio summary to clipboard';
+
+  @override
+  String invExportStalePriceNote(int count) {
+    return '$count assets have prices older than 7 days';
+  }
+
+  @override
+  String get invExportEmptyNote => 'No holdings or cash balances to export';
 }

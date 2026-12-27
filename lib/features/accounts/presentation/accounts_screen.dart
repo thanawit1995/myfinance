@@ -847,7 +847,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
 
     final controller = TextEditingController(text: account.name);
     String? editedIcon = account.icon;
-    final confirmed = await showAdaptiveFormModal<bool>(
+    bool? confirmed;
+    try {
+      confirmed = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (ctx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDlgState) {
@@ -1039,22 +1041,25 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           );
         },
       ),
-    );
+      );
 
-    if (confirmed == true) {
-      final trimmed = controller.text.trim();
-      await ref.read(accountsDaoProvider).updateAccountName(account.id, trimmed, icon: editedIcon);
-      if (mounted) {
-        _reloadData();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 4),
-            content: Text(isThai
-                ? 'อัปเดตข้อมูลบัญชี "$trimmed" สำเร็จ'
-                : 'Account "$trimmed" updated successfully'),
-          ),
-        );
+      if (confirmed == true) {
+        final trimmed = controller.text.trim();
+        await ref.read(accountsDaoProvider).updateAccountName(account.id, trimmed, icon: editedIcon);
+        if (mounted) {
+          _reloadData();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 4),
+              content: Text(isThai
+                  ? 'อัปเดตข้อมูลบัญชี "$trimmed" สำเร็จ'
+                  : 'Account "$trimmed" updated successfully'),
+            ),
+          );
+        }
       }
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     }
   }
 }

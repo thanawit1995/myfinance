@@ -11,12 +11,31 @@ import '../../summary/presentation/net_worth_trend_screen.dart';
 import '../../tax/presentation/tax_screen.dart';
 import '../../../l10n/app_localizations.dart';
 
-class PlanScreen extends ConsumerWidget {
+class PlanScreen extends ConsumerStatefulWidget {
   const PlanScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlanScreen> createState() => _PlanScreenState();
+}
+
+class _PlanScreenState extends ConsumerState<PlanScreen> {
+  Future<_PlanDashboardData>? _planFuture;
+  int? _loadedYear;
+  int? _loadedTxVersion;
+
+  void _ensureFuture(int year, int txVersion) {
+    if (_planFuture == null || _loadedYear != year || _loadedTxVersion != txVersion) {
+      _loadedYear = year;
+      _loadedTxVersion = txVersion;
+      _planFuture = _loadPlanData(year);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final now = DateTime.now();
+    final txVersion = ref.watch(transactionsVersionProvider);
+    _ensureFuture(now.year, txVersion);
 
     return Scaffold(
       backgroundColor: VaultTheme.background(context),
@@ -32,14 +51,19 @@ class PlanScreen extends ConsumerWidget {
         color: VaultTheme.accent(context),
         backgroundColor: VaultTheme.surface(context),
         onRefresh: () async {
-          ref.invalidate(financialHealthDaoProvider);
-          ref.invalidate(remittancesDaoProvider);
-          ref.invalidate(financialReportsServiceProvider);
+          final nextYear = DateTime.now().year;
+          final refreshed = _loadPlanData(nextYear);
+          setState(() {
+            _loadedYear = nextYear;
+            _loadedTxVersion = ref.read(transactionsVersionProvider);
+            _planFuture = refreshed;
+          });
+          await refreshed;
         },
         child: FutureBuilder<_PlanDashboardData>(
-          future: _loadPlanData(ref, now.year),
+          future: _planFuture,
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
+            if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
               return Center(
                 child: CircularProgressIndicator(color: VaultTheme.accent(context)),
               );
@@ -320,7 +344,7 @@ class PlanScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '\$ ${(data?.foreignPrincipalUsdSatang ?? 0) / 100.0}',
+                        Money(data?.foreignPrincipalUsdSatang ?? 0).format(symbol: r'$ '),
                         style: VaultTheme.tabular(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
@@ -492,7 +516,7 @@ class PlanScreen extends ConsumerWidget {
     );
   }
 
-  Future<_PlanDashboardData> _loadPlanData(WidgetRef ref, int year) async {
+  Future<_PlanDashboardData> _loadPlanData(int year) async {
     int estTax = 0;
     int wht = 0;
     try {

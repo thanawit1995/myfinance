@@ -14,6 +14,7 @@ class RecentActivityCard extends StatelessWidget {
   final Map<String, Category> categoriesMap;
   final VoidCallback onViewAll;
   final VoidCallback onAddTransaction;
+  final VoidCallback? onTransactionChanged;
 
   const RecentActivityCard({
     super.key,
@@ -21,6 +22,7 @@ class RecentActivityCard extends StatelessWidget {
     this.categoriesMap = const {},
     required this.onViewAll,
     required this.onAddTransaction,
+    this.onTransactionChanged,
   });
 
   @override
@@ -163,13 +165,13 @@ class RecentActivityCard extends StatelessWidget {
           await showInvestmentLinkedTxDialog(
             context,
             tx,
-            onReturnedFromPortfolio: onAddTransaction,
+            onReturnedFromPortfolio: onTransactionChanged,
           );
           return;
         }
         final changed = await EditTransactionDialog.show(context, tx);
         if (changed == true) {
-          onAddTransaction();
+          onTransactionChanged?.call();
         }
       },
       child: Padding(

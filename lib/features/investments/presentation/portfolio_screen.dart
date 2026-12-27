@@ -928,7 +928,9 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     String? selectedIconKey = PortfolioIconHelper.extractIconKey(portfolioToEdit?.color);
     final isEdit = portfolioToEdit != null;
 
-    final result = await showAdaptiveFormModal<bool>(
+    bool? result;
+    try {
+      result = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (dlgCtx, isBottomSheet) {
         final primaryText = VaultTheme.primaryText(dlgCtx);
@@ -1053,28 +1055,34 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
           ),
         );
       },
-    );
+      );
 
-    if (result == true) {
-      final encodedColor = PortfolioIconHelper.encodeIconKey(selectedIconKey) ??
-          (PortfolioIconHelper.extractIconKey(portfolioToEdit?.color) == null
-              ? portfolioToEdit?.color
-              : null);
-      if (isEdit) {
-        await invDao.updatePortfolio(
-          id: portfolioToEdit.id,
-          name: nameCtrl.text.trim(),
-          description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
-          color: encodedColor,
-        );
-      } else {
-        await invDao.createPortfolio(
-          name: nameCtrl.text.trim(),
-          description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
-          color: encodedColor,
-        );
+      if (result == true) {
+        final encodedColor = PortfolioIconHelper.encodeIconKey(selectedIconKey) ??
+            (PortfolioIconHelper.extractIconKey(portfolioToEdit?.color) == null
+                ? portfolioToEdit?.color
+                : null);
+        if (isEdit) {
+          await invDao.updatePortfolio(
+            id: portfolioToEdit.id,
+            name: nameCtrl.text.trim(),
+            description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+            color: encodedColor,
+          );
+        } else {
+          await invDao.createPortfolio(
+            name: nameCtrl.text.trim(),
+            description: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
+            color: encodedColor,
+          );
+        }
+        if (mounted) setState(() {});
       }
-      if (mounted) setState(() {});
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        nameCtrl.dispose();
+        descCtrl.dispose();
+      });
     }
   }
 

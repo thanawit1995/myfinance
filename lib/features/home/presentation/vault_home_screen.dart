@@ -185,6 +185,11 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
                       onNavigateToTransactions: widget.onNavigateToMoney,
                     );
                   },
+                  onTransactionChanged: () {
+                    if (mounted) {
+                      ref.read(transactionsVersionProvider.notifier).state++;
+                    }
+                  },
                   onNavigateToAccruedIncome: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AccruedIncomeScreen()),
@@ -1494,21 +1499,33 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
       }
     } catch (_) {}
 
-    // 5. Credit Cards (Total outstanding debt across all cycles)
+    // 5. Credit Cards (Total outstanding debt across all cycles; surface closest/most urgent cutoff)
     int ccDebt = 0;
     String ccNextClose = isThai ? 'ไม่มีหนี้ค้างชำระ' : 'No balance due';
     bool ccHasWarning = false;
+    int? closestDaysToClose;
     for (final a in activeAccounts) {
       if (a.accountType == 'credit_card') {
         final summary = await ccDao.getSummary(a.id, now);
         if (summary != null) {
           ccDebt += summary.totalDebtSatang;
           final daysToClose = summary.cycle.daysRemaining;
-          if (daysToClose <= 7 && daysToClose >= 0) {
-            ccNextClose = isThai ? 'ตัดรอบในอีก $daysToClose วัน' : 'Due in $daysToClose days';
-            ccHasWarning = true;
-          } else {
-            ccNextClose = isThai ? 'ตัดรอบวันที่ ${summary.cycle.statementDay}' : 'Closes on day ${summary.cycle.statementDay}';
+          final isUrgent = daysToClose <= 7 && daysToClose >= 0;
+          final shouldReplace = closestDaysToClose == null ||
+              (isUrgent && !ccHasWarning) ||
+              (isUrgent == ccHasWarning && daysToClose < closestDaysToClose);
+          if (shouldReplace) {
+            closestDaysToClose = daysToClose;
+            if (isUrgent) {
+              ccNextClose = isThai
+                  ? 'ตัดรอบในอีก $daysToClose วัน'
+                  : 'Due in $daysToClose days';
+              ccHasWarning = true;
+            } else {
+              ccNextClose = isThai
+                  ? 'ตัดรอบวันที่ ${summary.cycle.statementDay}'
+                  : 'Closes on day ${summary.cycle.statementDay}';
+            }
           }
         }
       }

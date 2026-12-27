@@ -42,9 +42,18 @@ class _LotInspectionScreenState extends ConsumerState<LotInspectionScreen> {
         .getSingleOrNull();
     final noteCtrl = TextEditingController(text: tx?.note ?? '');
 
-    if (!mounted) return;
+    if (!mounted) {
+      qtyCtrl.dispose();
+      priceCtrl.dispose();
+      fxCtrl.dispose();
+      feeCtrl.dispose();
+      noteCtrl.dispose();
+      return;
+    }
 
-    final updated = await showAdaptiveFormModal<bool>(
+    bool? updated;
+    try {
+      updated = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (dlgCtx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDlgState) {
@@ -205,37 +214,46 @@ class _LotInspectionScreenState extends ConsumerState<LotInspectionScreen> {
           );
         },
       ),
-    );
-
-    if (updated == true && mounted) {
-      final q = Decimal.parse(qtyCtrl.text.trim());
-      final p = Decimal.parse(priceCtrl.text.trim());
-      final pSatang = (p * Decimal.fromInt(100)).round().toBigInt().toInt();
-      final fx = Decimal.parse(fxCtrl.text.trim());
-      final feeSatang = Money.tryParse(feeCtrl.text.trim().replaceAll(',', ''))?.satang ?? 0;
-
-      await invDao.updateBuyLotAndTransaction(
-        lotId: lot.id,
-        buyDate: editDate,
-        quantity: q,
-        priceOriginalSatang: pSatang,
-        pricePerUnitOriginal: p,
-        fxRate: fx,
-        feeThbSatang: feeSatang,
-        note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
       );
 
-      ref.read(transactionsVersionProvider.notifier).state++;
-      setState(() {});
+      if (updated == true && mounted) {
+        final q = Decimal.parse(qtyCtrl.text.trim());
+        final p = Decimal.parse(priceCtrl.text.trim());
+        final pSatang = (p * Decimal.fromInt(100)).round().toBigInt().toInt();
+        final fx = Decimal.parse(fxCtrl.text.trim());
+        final feeSatang = Money.tryParse(feeCtrl.text.trim().replaceAll(',', ''))?.satang ?? 0;
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isThai ? 'อัปเดตข้อมูล Lot และคำนวณ FIFO ใหม่สำเร็จ' : 'Updated Lot and recalculated FIFO successfully'),
-            duration: const Duration(seconds: 3),
-          ),
+        await invDao.updateBuyLotAndTransaction(
+          lotId: lot.id,
+          buyDate: editDate,
+          quantity: q,
+          priceOriginalSatang: pSatang,
+          pricePerUnitOriginal: p,
+          fxRate: fx,
+          feeThbSatang: feeSatang,
+          note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
         );
+
+        ref.read(transactionsVersionProvider.notifier).state++;
+        setState(() {});
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isThai ? 'อัปเดตข้อมูล Lot และคำนวณ FIFO ใหม่สำเร็จ' : 'Updated Lot and recalculated FIFO successfully'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
       }
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        qtyCtrl.dispose();
+        priceCtrl.dispose();
+        fxCtrl.dispose();
+        feeCtrl.dispose();
+        noteCtrl.dispose();
+      });
     }
   }
 

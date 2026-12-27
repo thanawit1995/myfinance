@@ -81,6 +81,7 @@ class LumiDesktopLayout extends StatelessWidget {
   final VoidCallback onNavigateToPlan;
   final VoidCallback onViewMonthlySummary;
   final VoidCallback onAddTransaction;
+  final VoidCallback? onTransactionChanged;
   final VoidCallback? onNavigateToAccruedIncome;
   final VoidCallback? onNavigateToInsurance;
   final VoidCallback? onNavigateToSpecialProjects;
@@ -99,6 +100,7 @@ class LumiDesktopLayout extends StatelessWidget {
     required this.onNavigateToPlan,
     required this.onViewMonthlySummary,
     required this.onAddTransaction,
+    this.onTransactionChanged,
     this.onNavigateToAccruedIncome,
     this.onNavigateToInsurance,
     this.onNavigateToSpecialProjects,
@@ -178,6 +180,7 @@ class LumiDesktopLayout extends StatelessWidget {
       categoriesMap: data.categoriesMap,
       onViewAll: onNavigateToMoney,
       onAddTransaction: onAddTransaction,
+      onTransactionChanged: onTransactionChanged,
     );
 
     return Center(

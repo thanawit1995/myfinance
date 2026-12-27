@@ -133,6 +133,12 @@ class SyncService extends StateNotifier<SyncState> {
   DateTime? _lastResumeSyncTime;
   void Function()? onSyncCompleted;
 
+  void _setState(SyncState next) {
+    if (mounted) {
+      state = next;
+    }
+  }
+
   void _beginSyncLock() {
     _isPerformingSync = true;
     final prev = _activeSyncCompleter;
@@ -539,7 +545,7 @@ class SyncService extends StateNotifier<SyncState> {
     final prefs = await SharedPreferences.getInstance();
     final ts = prefs.getString(_prefLastSync);
     if (ts != null) {
-      state = state.copyWith(lastSyncAt: DateTime.tryParse(ts));
+      _setState(state.copyWith(lastSyncAt: DateTime.tryParse(ts)));
     }
 
     _connectivitySub = Connectivity().onConnectivityChanged.listen((results) async {
@@ -552,7 +558,7 @@ class SyncService extends StateNotifier<SyncState> {
           await quickStartupSync(silent: true);
         }
       } else if (!online) {
-        state = state.copyWith(status: SyncStatus.offline);
+        _setState(state.copyWith(status: SyncStatus.offline));
       }
     });
 
@@ -565,7 +571,7 @@ class SyncService extends StateNotifier<SyncState> {
           await quickStartupSync(silent: true);
         }
       } else {
-        state = const SyncState();
+        _setState(const SyncState());
       }
     });
 
@@ -633,7 +639,7 @@ class SyncService extends StateNotifier<SyncState> {
     final pushSince = basePushSince.subtract(const Duration(seconds: 10));
 
     _beginSyncLock();
-    state = state.copyWith(isBackgroundSyncing: true);
+    _setState(state.copyWith(isBackgroundSyncing: true));
     bool pushSucceeded = false;
 
     try {
@@ -711,7 +717,7 @@ class SyncService extends StateNotifier<SyncState> {
         _lastPushAt = DateTime.now();
       }
       _endSyncLock();
-      state = state.copyWith(isBackgroundSyncing: false);
+      _setState(state.copyWith(isBackgroundSyncing: false));
     }
   }
 
@@ -920,21 +926,21 @@ class SyncService extends StateNotifier<SyncState> {
         } catch (_) {}
       }
 
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.idle,
         isBackgroundSyncing: false,
         lastSyncAt: now,
         masterDeviceName: _getDeviceDisplayName(),
         totalSynced: txCount,
-      );
+      ));
       debugPrint('[Sync] Quick startup sync completed (pulled=$pulledRows, repaired=$repairedRows, deduped=$dedupedRows, posted=$postedRecurring) at $now.');
     } catch (e) {
       debugPrint('[Sync] Quick startup sync error: $e');
-      state = state.copyWith(status: SyncStatus.idle, isBackgroundSyncing: false);
+      _setState(state.copyWith(status: SyncStatus.idle, isBackgroundSyncing: false));
     } finally {
       _endSyncLock();
       if (state.isBackgroundSyncing) {
-        state = state.copyWith(isBackgroundSyncing: false);
+        _setState(state.copyWith(isBackgroundSyncing: false));
       }
       if (shouldNotifyUiAfterSync(
         pulledRows: pulledRows,
@@ -953,7 +959,7 @@ class SyncService extends StateNotifier<SyncState> {
   Future<({int pushed, int pulled, int repaired})> reconcileAndSyncAll({bool silent = false}) async {
     if (!_auth.isLoggedIn) {
       if (!silent) {
-        state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนซิงค์');
+        _setState(state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนซิงค์'));
       }
       return (pushed: 0, pulled: 0, repaired: 0);
     }
@@ -1114,13 +1120,13 @@ class SyncService extends StateNotifier<SyncState> {
         });
       } catch (_) {}
 
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.idle,
         isBackgroundSyncing: false,
         lastSyncAt: now,
         masterDeviceName: _getDeviceDisplayName(),
         totalSynced: txCount,
-      );
+      ));
 
       debugPrint(
         '[Sync] Reconcile sync complete (txPushed=$txPushed, pulled=$totalPulled, '
@@ -1129,16 +1135,16 @@ class SyncService extends StateNotifier<SyncState> {
       return (pushed: txPushed, pulled: totalPulled, repaired: totalRepaired);
     } catch (e, stack) {
       debugPrint('[Sync] Reconcile sync error: $e\n$stack');
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.error,
         isBackgroundSyncing: false,
         errorMessage: e.toString(),
-      );
+      ));
       return (pushed: txPushed, pulled: totalPulled, repaired: totalRepaired);
     } finally {
       _endSyncLock();
       if (state.isBackgroundSyncing) {
-        state = state.copyWith(isBackgroundSyncing: false);
+        _setState(state.copyWith(isBackgroundSyncing: false));
       }
       if (txPushed > 0 ||
           shouldNotifyUiAfterSync(
@@ -1159,7 +1165,7 @@ class SyncService extends StateNotifier<SyncState> {
   Future<int> cleanDuplicates() async {
     if (state.status == SyncStatus.syncing || _isPerformingSync) return 0;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
+    _setState(state.copyWith(status: SyncStatus.syncing, clearError: true));
 
     try {
       final repairedIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1246,17 +1252,17 @@ class SyncService extends StateNotifier<SyncState> {
         } catch (_) {}
       }
 
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.idle,
         clearError: true,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: txCount ?? 0,
-      );
+      ));
       return deletedIds.length;
     } catch (e) {
       debugPrint('[Sync] Error cleaning duplicates: $e');
-      state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
+      _setState(state.copyWith(status: SyncStatus.error, errorMessage: e.toString()));
       return 0;
     } finally {
       _endSyncLock();
@@ -1268,18 +1274,18 @@ class SyncService extends StateNotifier<SyncState> {
   /// ลบข้อมูลธุรกรรมเก่าบน Supabase และส่งข้อมูลสะอาดจากเครื่องขึ้นไปแทนที่ครบทุกตาราง
   Future<bool> forcePushLocalToCloud() async {
     if (!_auth.isLoggedIn) {
-      state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ');
+      _setState(state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ'));
       return false;
     }
     final ready = await _waitForActiveSyncIfNeeded();
     if (!ready) {
-      state = state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่');
+      _setState(state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่'));
       return false;
     }
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []);
+    _setState(state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []));
 
     try {
       // Purge any legacy historical settle transactions before push
@@ -1428,14 +1434,14 @@ class SyncService extends StateNotifier<SyncState> {
       await prefs.remove(_prefForcePushNext);
 
       final sortedMissing = missingTables.toList()..sort();
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.idle,
         clearError: true,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: localTx.length,
         missingCloudTables: sortedMissing,
-      );
+      ));
       if (sortedMissing.isNotEmpty) {
         debugPrint(
           '[Sync] Force Push completed with ${sortedMissing.length} missing cloud tables '
@@ -1447,7 +1453,7 @@ class SyncService extends StateNotifier<SyncState> {
       return true;
     } catch (e) {
       debugPrint('[Sync] Error force pushing to cloud: $e');
-      state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
+      _setState(state.copyWith(status: SyncStatus.error, errorMessage: e.toString()));
       return false;
     } finally {
       _endSyncLock();
@@ -1459,29 +1465,29 @@ class SyncService extends StateNotifier<SyncState> {
   /// สร้าง Safety Backup ในเครื่องให้อัตโนมัติก่อนล้างข้อมูลเก่า และไม่ลบหากคลาวด์ยังไม่มีข้อมูล
   Future<bool> forcePullCloudToLocal({bool createSafetyBackup = true}) async {
     if (!_auth.isLoggedIn) {
-      state = state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ');
+      _setState(state.copyWith(status: SyncStatus.error, errorMessage: 'กรุณาเข้าสู่ระบบคลาวด์ก่อนดำเนินการ'));
       return false;
     }
     final ready = await _waitForActiveSyncIfNeeded();
     if (!ready) {
-      state = state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่');
+      _setState(state.copyWith(errorMessage: 'ระบบกำลังซิงค์ข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่'));
       return false;
     }
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []);
+    _setState(state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []));
 
     try {
       return await _performForcePullCloudToLocal(userId, createSafetyBackup: createSafetyBackup);
     } catch (e) {
       debugPrint('[Sync] Error force pulling from cloud: $e');
-      state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
+      _setState(state.copyWith(status: SyncStatus.error, errorMessage: e.toString()));
       return false;
     } finally {
       _endSyncLock();
-      if (state.isBackgroundSyncing) {
-        state = state.copyWith(isBackgroundSyncing: false);
+      if (mounted && state.isBackgroundSyncing) {
+        _setState(state.copyWith(isBackgroundSyncing: false));
       }
       onSyncCompleted?.call();
     }
@@ -1502,18 +1508,18 @@ class SyncService extends StateNotifier<SyncState> {
       hasCloudData = accSample.isNotEmpty || txSample.isNotEmpty || catSample.isNotEmpty;
     } catch (e) {
       debugPrint('[Sync] Cloud reachability check failed before Force Pull: $e');
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.error,
         errorMessage: 'ไม่สามารถตรวจสอบข้อมูลบนคลาวด์ได้ (ยกเลิกเพื่อความปลอดภัย)',
-      );
+      ));
       return false;
     }
 
     if (!hasCloudData) {
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.error,
         errorMessage: 'ไม่พบข้อมูลบนคลาวด์ จึงยกเลิกการล้างข้อมูลในเครื่อง',
-      );
+      ));
       return false;
     }
 
@@ -1622,14 +1628,14 @@ class SyncService extends StateNotifier<SyncState> {
         .getSingle();
 
     final sortedMissing = missingTables.toList()..sort();
-    state = state.copyWith(
+    _setState(state.copyWith(
       status: SyncStatus.idle,
       isBackgroundSyncing: false,
       lastSyncAt: now,
       masterDeviceName: _getDeviceDisplayName(),
       totalSynced: txCount ?? 0,
       missingCloudTables: sortedMissing,
-    );
+    ));
     return true;
   }
 
@@ -1823,7 +1829,8 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
+    _isWritingFromSync = true;
+    _setState(state.copyWith(status: SyncStatus.syncing, clearError: true));
 
     try {
       final base64Payload = await _fetchMasterSnapshotBase64(userId);
@@ -1868,18 +1875,23 @@ class SyncService extends StateNotifier<SyncState> {
           .map((row) => row.read(_db.transactions.id.count()))
           .getSingle();
 
-      state = state.copyWith(
-        status: SyncStatus.idle,
-        lastSyncAt: now,
-        masterDeviceName: 'Cloud Master Vault',
-        totalSynced: txCount ?? 0,
-      );
+      if (mounted) {
+        _setState(state.copyWith(
+          status: SyncStatus.idle,
+          lastSyncAt: now,
+          masterDeviceName: 'Cloud Master Vault',
+          totalSynced: txCount ?? 0,
+        ));
+      }
       return true;
     } catch (e) {
       debugPrint('[Sync] Error pulling master snapshot from cloud: $e');
-      state = state.copyWith(status: SyncStatus.error, errorMessage: e.toString());
+      if (mounted) {
+        _setState(state.copyWith(status: SyncStatus.error, errorMessage: e.toString()));
+      }
       return false;
     } finally {
+      _isWritingFromSync = false;
       _endSyncLock();
       onSyncCompleted?.call();
     }
@@ -1904,16 +1916,31 @@ class SyncService extends StateNotifier<SyncState> {
   }
 
   Future<bool> restoreTimeMachineCheckpoint(TimeMachineCheckpoint checkpoint) async {
+    final ready = await _waitForActiveSyncIfNeeded();
+    if (!ready) return false;
+
     final isLoggedIn = _auth.isLoggedIn;
-    final ok = await TimeMachineService.restoreCheckpoint(
-      db: _db,
-      checkpoint: checkpoint,
-      supabase: isLoggedIn ? _supabase : null,
-      userId: _auth.currentUser?.id,
-      deviceName: _getDeviceDisplayName(),
-      pushRestoredToCloud: isLoggedIn ? () => forcePushLocalToCloud() : null,
-    );
+    _beginSyncLock();
+    _isWritingFromSync = true;
+    bool ok = false;
+    try {
+      ok = await TimeMachineService.restoreCheckpoint(
+        db: _db,
+        checkpoint: checkpoint,
+        supabase: isLoggedIn ? _supabase : null,
+        userId: _auth.currentUser?.id,
+        deviceName: _getDeviceDisplayName(),
+        pushRestoredToCloud: null,
+      );
+    } finally {
+      _isWritingFromSync = false;
+      _endSyncLock();
+    }
+
     if (ok) {
+      if (isLoggedIn) {
+        await forcePushLocalToCloud();
+      }
       onSyncCompleted?.call();
     }
     return ok;
@@ -1993,7 +2020,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
+    _setState(state.copyWith(status: SyncStatus.syncing, clearError: true));
 
     try {
       await _executeFullSync(userId, forceFullSync: forceFullSync);
@@ -2015,19 +2042,19 @@ class SyncService extends StateNotifier<SyncState> {
       _lastPushAt = now;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefLastSync, now.toIso8601String());
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.idle,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: txCount ?? 0,
-      );
+      ));
       debugPrint('[Sync] Full cross-module sync completed successfully at $now.');
     } catch (e, stack) {
       debugPrint('[Sync] Error during syncAll: $e\n$stack');
-      state = state.copyWith(
+      _setState(state.copyWith(
         status: SyncStatus.error,
         errorMessage: e.toString(),
-      );
+      ));
     } finally {
       _endSyncLock();
       onSyncCompleted?.call();

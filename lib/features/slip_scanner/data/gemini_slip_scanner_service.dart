@@ -35,6 +35,7 @@ class GeminiSlipScannerService {
   static const Duration _requestTimeout = Duration(seconds: 45);
 
   final http.Client _httpClient;
+  final bool _ownsClient;
   final String _supabaseProjectUrl;
   final String _supabaseAnonKey;
   final FutureOr<String?> Function() _accessTokenProvider;
@@ -45,10 +46,17 @@ class GeminiSlipScannerService {
     String? supabaseAnonKey,
     FutureOr<String?> Function()? accessTokenProvider,
   })  : _httpClient = httpClient ?? http.Client(),
+        _ownsClient = httpClient == null,
         _supabaseProjectUrl =
             (supabaseProjectUrl ?? SupabaseConfig.projectUrl).replaceAll(RegExp(r'/+$'), ''),
         _supabaseAnonKey = supabaseAnonKey ?? SupabaseConfig.anonKey,
         _accessTokenProvider = accessTokenProvider ?? _defaultAccessToken;
+
+  void dispose() {
+    if (_ownsClient) {
+      _httpClient.close();
+    }
+  }
 
   static Future<String?> _defaultAccessToken() async {
     try {

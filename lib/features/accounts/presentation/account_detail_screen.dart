@@ -615,8 +615,9 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
   Future<void> _editAccount(bool isThai) async {
     final controller = TextEditingController(text: _accountName);
     String? editedIcon = _accountIcon;
-
-    final confirmed = await showAdaptiveFormModal<bool>(
+    bool? confirmed;
+    try {
+      confirmed = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (ctx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDlgState) {
@@ -726,25 +727,28 @@ class _AccountDetailScreenState extends ConsumerState<AccountDetailScreen> {
           );
         },
       ),
-    );
+      );
 
-    if (confirmed == true) {
-      final trimmed = controller.text.trim();
-      await ref.read(accountsDaoProvider).updateAccountName(widget.account.id, trimmed, icon: editedIcon);
-      if (mounted) {
-        setState(() {
-          _accountName = trimmed;
-          _accountIcon = editedIcon;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 4),
-            content: Text(isThai
-                ? 'แก้ไขข้อมูลบัญชี "$trimmed" สำเร็จ'
-                : 'Account "$trimmed" updated successfully'),
-          ),
-        );
+      if (confirmed == true) {
+        final trimmed = controller.text.trim();
+        await ref.read(accountsDaoProvider).updateAccountName(widget.account.id, trimmed, icon: editedIcon);
+        if (mounted) {
+          setState(() {
+            _accountName = trimmed;
+            _accountIcon = editedIcon;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 4),
+              content: Text(isThai
+                  ? 'แก้ไขข้อมูลบัญชี "$trimmed" สำเร็จ'
+                  : 'Account "$trimmed" updated successfully'),
+            ),
+          );
+        }
       }
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
     }
   }
 }

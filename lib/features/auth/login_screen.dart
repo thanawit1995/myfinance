@@ -296,12 +296,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         color: isDark ? Colors.black87 : Colors.white,
                                       ),
                                     )
-                                  : Image.asset(
-                                      'assets/images/google_logo.png',
-                                      width: 20,
-                                      height: 20,
-                                      errorBuilder: (_, _, _) => const Icon(Icons.login_rounded, size: 20),
-                                    ),
+                                  : const Icon(Icons.login_rounded, size: 20),
                               label: Text(
                                 _loading
                                     ? (isThai

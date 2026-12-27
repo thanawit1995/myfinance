@@ -41,6 +41,7 @@ class _SpendingCalendarScreenState
   Map<String, Category> _categoriesMap = {};
   Map<String, Account> _accountsMap = {};
   bool _isLoading = true;
+  String? _loadError;
   int _loadGeneration = 0;
 
   @override
@@ -61,7 +62,10 @@ class _SpendingCalendarScreenState
   Future<void> _loadData() async {
     final gen = ++_loadGeneration;
     if (_monthData == null) {
-      setState(() => _isLoading = true);
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
     }
 
     try {
@@ -85,11 +89,15 @@ class _SpendingCalendarScreenState
         if (_selectedDay > monthData.daysInMonth) {
           _selectedDay = monthData.daysInMonth;
         }
+        _loadError = null;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted || gen != _loadGeneration) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _loadError = e.toString();
+        _isLoading = false;
+      });
     }
   }
 
@@ -274,10 +282,45 @@ class _SpendingCalendarScreenState
                   color: VaultTheme.accent(context),
                 ),
               )
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  final isWide = constraints.maxWidth >= 840;
-                  final data = _monthData!;
+            : _monthData == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 44,
+                            color: VaultTheme.negative(context),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _loadError != null && _loadError!.isNotEmpty
+                                ? (isThai
+                                    ? 'โหลดข้อมูลปฏิทินไม่สำเร็จ'
+                                    : 'Failed to load calendar data')
+                                : (isThai ? 'ไม่พบข้อมูล' : 'No data available'),
+                            style: TextStyle(
+                              fontFamily: VaultTheme.fontFamily,
+                              fontWeight: FontWeight.w600,
+                              color: VaultTheme.primaryText(context),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton.icon(
+                            onPressed: _loadData,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: Text(isThai ? 'ลองใหม่' : 'Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isWide = constraints.maxWidth >= 840;
+                      final data = _monthData!;
 
                   if (isWide) {
                     return Center(

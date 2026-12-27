@@ -11,9 +11,7 @@ import '../../../../core/database/daos/projects_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/amount_expression_evaluator.dart';
 import '../../../../core/money/money.dart';
-import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../budget/data/special_project_mode_provider.dart';
@@ -87,6 +85,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
   List<Account> _accounts = [];
   List<Category> _currentCategories = [];
   List<Project> _projects = [];
+  int? _remainingForeignPrincipalSatang;
 
   // Accrued income & Tax classification options
   bool _isAccruedIncome = false;
@@ -187,12 +186,19 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
       policyName = p?.policyName;
     }
 
+    int? remainingForeignPrincipal;
+    try {
+      remainingForeignPrincipal =
+          await ref.read(remittancesDaoProvider).getRemainingForeignPrincipalSatang();
+    } catch (_) {}
+
     if (mounted) {
       setState(() {
         _accounts = accounts;
         _currentCategories = categories;
         _projects = projects;
         _activeSpecialProjectStatus = activeProjectStatus;
+        _remainingForeignPrincipalSatang = remainingForeignPrincipal ?? 0;
         if (spState.isEnabled &&
             spState.activeProjectId != null &&
             widget.initialPolicyId == null &&
@@ -906,10 +912,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
       );
     }
 
-    // Update Widget
-    _updateWidget();
-
-    // Notify listeners across app of transaction change
+    // Notify listeners across app of transaction change (MainShell handles Home Widget sync once)
     ref.read(transactionsVersionProvider.notifier).state++;
 
     if (mounted) {
@@ -1131,24 +1134,6 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         });
       }
     }
-  }
-
-  Future<void> _updateWidget() async {
-    if (!mounted) return;
-    final isThai = Localizations.localeOf(context).languageCode == 'th';
-    final isDark = VaultTheme.isDark(context);
-    final isLumi = VaultTheme.isLumi(context);
-    await WidgetService.syncFromDatabase(
-      budgetsDao: ref.read(budgetsDaoProvider),
-      transactionsDao: ref.read(transactionsDaoProvider),
-      categoriesDao: ref.read(categoriesDaoProvider),
-      projectsDao: ref.read(projectsDaoProvider),
-      specialProjectState: ref.read(specialProjectModeProvider),
-      themeStyle: isLumi ? AppThemeStyle.lumi : AppThemeStyle.vault,
-      themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-      isDark: isDark,
-      isThai: isThai,
-    );
   }
 
   String _formatType(String type, [bool isThai = true]) {
@@ -1709,7 +1694,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                 firstDate: DateTime(2000),
                 lastDate: DateTime(2100),
               );
-              if (picked != null) {
+              if (picked != null && mounted) {
                 setState(() {
                   _transactionDate = DateTime(picked.year, picked.month, picked.day, _transactionDate.hour, _transactionDate.minute);
                 });
@@ -1740,6 +1725,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
         );
         if (chosen != null && mounted) {
           final updatedCats = await ref.read(categoriesDaoProvider).getActiveCategories(_transactionType);
+          if (!mounted) return;
           setState(() {
             _currentCategories = updatedCats;
             _selectedCategoryId = chosen.id;
@@ -2432,7 +2418,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
                   firstDate: DateTime(2020),
                   lastDate: DateTime.now().add(const Duration(days: 365)),
                 );
-                if (picked != null) {
+                if (picked != null && mounted) {
                   setState(() {
                     _accruedWorkPeriod = '${picked.year}-${picked.month.toString().padLeft(2, '0')}';
                   });
@@ -2683,241 +2669,227 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
   }
 
   Widget _buildCrossCurrencyTransferCard(ThemeData theme) {
-    return FutureBuilder<List<Account>>(
-      future: ref.read(accountsDaoProvider).getActiveAccounts(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData || snapshot.data!.isEmpty) return const SizedBox.shrink();
-        final accounts = snapshot.data!;
-        _accounts = accounts;
-        final srcAcc = _currentSourceAccount;
-        final dstAcc = _currentDestinationAccount;
+    if (_accounts.isEmpty) return const SizedBox.shrink();
+    final srcAcc = _currentSourceAccount;
+    final dstAcc = _currentDestinationAccount;
 
-        final dstCurrency = dstAcc?.currencyCode ?? 'THB';
-        final srcCurrency = srcAcc?.currencyCode ?? 'THB';
+    final dstCurrency = dstAcc?.currencyCode ?? 'THB';
+    final srcCurrency = srcAcc?.currencyCode ?? 'THB';
 
-        // Show only if cross-currency
-        if (srcCurrency == dstCurrency) {
-          return const SizedBox.shrink();
-        }
+    // Show only if cross-currency
+    if (srcCurrency == dstCurrency) {
+      return const SizedBox.shrink();
+    }
 
-        final isThai = Localizations.localeOf(context).languageCode == 'th';
-        final isDark = theme.brightness == Brightness.dark;
-        final parsedSrc =
-            double.tryParse(_amountString.replaceAll(',', '').trim()) ?? 0.0;
-        final parsedDst =
-            double.tryParse(_usdAmountString.replaceAll(',', '').trim()) ?? 0.0;
-        String fxHint = '';
-        if (parsedSrc > 0 && parsedDst > 0) {
-          if (srcCurrency == 'THB' && dstCurrency == 'USD') {
-            final rate = parsedSrc / parsedDst; // THB / USD
-            fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 USD ≈ ${rate.toStringAsFixed(2)} THB' : 'Approx. Exchange Rate: 1 USD ≈ ${rate.toStringAsFixed(2)} THB';
-          } else if (srcCurrency == 'USD' && dstCurrency == 'THB') {
-            final rate = parsedDst / parsedSrc; // THB / USD
-            fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 USD ≈ ${rate.toStringAsFixed(2)} THB' : 'Approx. Exchange Rate: 1 USD ≈ ${rate.toStringAsFixed(2)} THB';
-          } else {
-            final rate = parsedSrc / parsedDst;
-            fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 $dstCurrency ≈ ${rate.toStringAsFixed(2)} $srcCurrency' : 'Approx. Exchange Rate: 1 $dstCurrency ≈ ${rate.toStringAsFixed(2)} $srcCurrency';
-          }
-        }
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = theme.brightness == Brightness.dark;
+    final parsedSrc =
+        double.tryParse(_amountString.replaceAll(',', '').trim()) ?? 0.0;
+    final parsedDst =
+        double.tryParse(_usdAmountString.replaceAll(',', '').trim()) ?? 0.0;
+    String fxHint = '';
+    if (parsedSrc > 0 && parsedDst > 0) {
+      if (srcCurrency == 'THB' && dstCurrency == 'USD') {
+        final rate = parsedSrc / parsedDst; // THB / USD
+        fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 USD ≈ ${rate.toStringAsFixed(2)} THB' : 'Approx. Exchange Rate: 1 USD ≈ ${rate.toStringAsFixed(2)} THB';
+      } else if (srcCurrency == 'USD' && dstCurrency == 'THB') {
+        final rate = parsedDst / parsedSrc; // THB / USD
+        fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 USD ≈ ${rate.toStringAsFixed(2)} THB' : 'Approx. Exchange Rate: 1 USD ≈ ${rate.toStringAsFixed(2)} THB';
+      } else {
+        final rate = parsedSrc / parsedDst;
+        fxHint = isThai ? 'อัตราแลกเปลี่ยนโดยประมาณ: 1 $dstCurrency ≈ ${rate.toStringAsFixed(2)} $srcCurrency' : 'Approx. Exchange Rate: 1 $dstCurrency ≈ ${rate.toStringAsFixed(2)} $srcCurrency';
+      }
+    }
 
-        final cardTitle = dstCurrency == 'THB'
-            ? (isThai ? 'ยอดเงินบาทปลายทางที่ได้รับ (THB)' : 'Destination Amount Received (THB)')
-            : (isThai ? 'ยอดเงินปลายทาง ($dstCurrency)' : 'Destination Amount ($dstCurrency)');
-        final prefixSymbol = dstCurrency == 'USD' ? '\$ ' : (dstCurrency == 'THB' ? '฿ ' : '$dstCurrency ');
+    final cardTitle = dstCurrency == 'THB'
+        ? (isThai ? 'ยอดเงินบาทปลายทางที่ได้รับ (THB)' : 'Destination Amount Received (THB)')
+        : (isThai ? 'ยอดเงินปลายทาง ($dstCurrency)' : 'Destination Amount ($dstCurrency)');
+    final prefixSymbol = dstCurrency == 'USD' ? '\$ ' : (dstCurrency == 'THB' ? '฿ ' : '$dstCurrency ');
 
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEEF2FF),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark ? const Color(0xFF334155) : const Color(0xFF818CF8).withValues(alpha: 0.5),
-              width: 1.5,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEEF2FF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? const Color(0xFF334155) : const Color(0xFF818CF8).withValues(alpha: 0.5),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F172A) : const Color(0xFFE0E7FF),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.currency_exchange,
-                      size: 18,
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      cardTitle,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF312E81),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      dstCurrency,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF3730A3),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _usdController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: const [
-                  ThousandsSeparatorInputFormatter(maxDecimalDigits: 2),
-                ],
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF0F172A) : const Color(0xFFE0E7FF),
+                  shape: BoxShape.circle,
                 ),
-                decoration: InputDecoration(
-                  prefixIcon: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    child: Text(
-                      prefixSymbol,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
-                      ),
-                    ),
-                  ),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
-                  hintText: '0.00',
-                  hintStyle: TextStyle(
-                    color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                  ),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
-                      width: 2,
-                    ),
-                  ),
+                child: Icon(
+                  Icons.currency_exchange,
+                  size: 18,
+                  color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
                 ),
-                onChanged: (val) {
-                  setState(() {
-                    _usdAmountString = val;
-                  });
-                },
               ),
-              if (fxHint.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  fxHint,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  cardTitle,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF312E81),
                   ),
                 ),
-              ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  dstCurrency,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF3730A3),
+                  ),
+                ),
+              ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 12),
+          TextField(
+            controller: _usdController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [
+              ThousandsSeparatorInputFormatter(maxDecimalDigits: 2),
+            ],
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A),
+            ),
+            decoration: InputDecoration(
+              prefixIcon: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Text(
+                  prefixSymbol,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
+                  ),
+                ),
+              ),
+              prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+              hintText: '0.00',
+              hintStyle: TextStyle(
+                color: isDark ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+              ),
+              filled: true,
+              fillColor: isDark ? const Color(0xFF0F172A) : Colors.white,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF334155) : const Color(0xFFC7D2FE),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: isDark ? const Color(0xFF818CF8) : const Color(0xFF4338CA),
+                  width: 2,
+                ),
+              ),
+            ),
+            onChanged: (val) {
+              setState(() {
+                _usdAmountString = val;
+              });
+            },
+          ),
+          if (fxHint.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              fxHint,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
   Widget _buildRemittanceSection(ThemeData theme) {
-    return FutureBuilder<List<dynamic>>(
-      future: Future.wait([
-        ref.read(accountsDaoProvider).getActiveAccounts(),
-        ref.read(remittancesDaoProvider).getRemainingForeignPrincipalSatang(),
-      ]),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) return const SizedBox.shrink();
-        final accounts = snapshot.data![0] as List<Account>;
-        final remainingPrincipalSatang = snapshot.data![1] as int;
+    if (_accounts.isEmpty) return const SizedBox.shrink();
+    final remainingPrincipalSatang = _remainingForeignPrincipalSatang ?? 0;
 
-        Account? src;
-        Account? dst;
-        for (final a in accounts) {
-          if (a.id == _selectedAccountId) src = a;
-          if (a.id == _selectedDestinationAccountId) dst = a;
-        }
+    Account? src;
+    Account? dst;
+    for (final a in _accounts) {
+      if (a.id == _selectedAccountId) src = a;
+      if (a.id == _selectedDestinationAccountId) dst = a;
+    }
 
-        final isOffshoreToDomestic = src != null && dst != null && (!src.isDomestic && dst.isDomestic);
+    final isOffshoreToDomestic = src != null && dst != null && (!src.isDomestic && dst.isDomestic);
 
-        if (!isOffshoreToDomestic) {
-          return const SizedBox.shrink();
-        }
+    if (!isOffshoreToDomestic) {
+      return const SizedBox.shrink();
+    }
 
-        final isThai = Localizations.localeOf(context).languageCode == 'th';
-        final srcClean = _amountString.replaceAll(',', '').trim();
-        final dstClean = _usdAmountString.replaceAll(',', '').trim();
-        final currentMoney = Money.tryParse(srcClean) ?? const Money.zero();
-        final secondaryMoney = Money.tryParse(dstClean) ?? const Money.zero();
-        final currentAmountThbSatang = src.currencyCode != 'THB'
-            ? (secondaryMoney.inSatang > 0
-                ? secondaryMoney.inSatang
-                : ((Decimal.tryParse(srcClean) ?? Decimal.zero) *
-                        Decimal.fromInt(35) *
-                        Decimal.fromInt(100))
-                    .round()
-                    .toBigInt()
-                    .toInt())
-            : currentMoney.inSatang;
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final srcClean = _amountString.replaceAll(',', '').trim();
+    final dstClean = _usdAmountString.replaceAll(',', '').trim();
+    final currentMoney = Money.tryParse(srcClean) ?? const Money.zero();
+    final secondaryMoney = Money.tryParse(dstClean) ?? const Money.zero();
+    final currentAmountThbSatang = src.currencyCode != 'THB'
+        ? (secondaryMoney.inSatang > 0
+            ? secondaryMoney.inSatang
+            : ((Decimal.tryParse(srcClean) ?? Decimal.zero) *
+                    Decimal.fromInt(35) *
+                    Decimal.fromInt(100))
+                .round()
+                .toBigInt()
+                .toInt())
+        : currentMoney.inSatang;
 
-        final isWithinPrincipal = remainingPrincipalSatang >= currentAmountThbSatang;
-        final currentYear = DateTime.now().year;
-        final yearList = List.generate(currentYear - 2020 + 1, (i) => currentYear - i);
-        final isDark = VaultTheme.isDark(context);
-        final surface = VaultTheme.surface(context);
-        final surfaceSubtle = VaultTheme.surfaceSubtle(context);
-        final border = VaultTheme.border(context);
-        final primaryText = VaultTheme.primaryText(context);
-        final secondaryText = VaultTheme.secondaryText(context);
-        final accent = VaultTheme.accent(context);
-        final positive = VaultTheme.positive(context);
-        final warnCol = isDark ? const Color(0xFFFB923C) : Colors.deepOrange.shade800;
+    final isWithinPrincipal = remainingPrincipalSatang >= currentAmountThbSatang;
+    final currentYear = DateTime.now().year;
+    final yearList = List.generate(currentYear - 2020 + 1, (i) => currentYear - i);
+    final isDark = VaultTheme.isDark(context);
+    final surface = VaultTheme.surface(context);
+    final surfaceSubtle = VaultTheme.surfaceSubtle(context);
+    final border = VaultTheme.border(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final positive = VaultTheme.positive(context);
+    final warnCol = isDark ? const Color(0xFFFB923C) : Colors.deepOrange.shade800;
 
-        return Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: isDark ? 0.12 : 0.07),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: accent.withValues(alpha: isDark ? 0.35 : 0.28)),
-          ),
-          child: Column(
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.12 : 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: accent.withValues(alpha: isDark ? 0.35 : 0.28)),
+      ),
+      child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -3063,8 +3035,6 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen>
             ],
           ),
         );
-      },
-    );
   }
 }
 

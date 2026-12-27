@@ -618,9 +618,14 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
     );
     DateTime paymentDate = DateTime.now();
 
-    if (!mounted) return;
+    if (!mounted) {
+      amountController.dispose();
+      return;
+    }
 
-    final confirmed = await showAdaptiveFormModal<bool>(
+    bool? confirmed;
+    try {
+      confirmed = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (sheetCtx, isBottomSheet) {
         return StatefulBuilder(
@@ -737,35 +742,38 @@ class _CreditCardSummaryScreenState extends ConsumerState<CreditCardSummaryScree
           },
         );
       },
-    );
-
-    if (confirmed == true) {
-      final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
-      if (money == null || money.satang <= 0) return;
-
-      await ref.read(creditCardDaoProvider).recordCreditCardPayment(
-        fromAccountId: selectedBankId,
-        creditCardAccountId: widget.account.id,
-        amountSatang: money.satang,
-        paymentDate: paymentDate,
       );
 
-      ref.read(transactionsVersionProvider.notifier).state++;
+      if (confirmed == true) {
+        final money = Money.tryParse(amountController.text.trim().replaceAll(',', ''));
+        if (money == null || money.satang <= 0) return;
 
-      if (mounted) {
-        setState(() {});
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 5),
-            backgroundColor: VaultTheme.positive(context),
-            content: Text(
-              isThai
-                  ? 'บันทึกการชำระหนี้บัตร ${widget.account.name} จำนวน ${money.format(symbol: '฿')} เรียบร้อยแล้ว'
-                  : 'Successfully recorded payment of ${money.format(symbol: '฿')}',
-            ),
-          ),
+        await ref.read(creditCardDaoProvider).recordCreditCardPayment(
+          fromAccountId: selectedBankId,
+          creditCardAccountId: widget.account.id,
+          amountSatang: money.satang,
+          paymentDate: paymentDate,
         );
+
+        ref.read(transactionsVersionProvider.notifier).state++;
+
+        if (mounted) {
+          setState(() {});
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              duration: const Duration(seconds: 5),
+              backgroundColor: VaultTheme.positive(context),
+              content: Text(
+                isThai
+                    ? 'บันทึกการชำระหนี้บัตร ${widget.account.name} จำนวน ${money.format(symbol: '฿')} เรียบร้อยแล้ว'
+                    : 'Successfully recorded payment of ${money.format(symbol: '฿')}',
+              ),
+            ),
+          );
+        }
       }
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => amountController.dispose());
     }
   }
 }

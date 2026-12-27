@@ -505,15 +505,16 @@ class _ForeignRemittanceScreenState
       includeSymbol: false,
     );
 
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return AdaptiveFormModalShell(
-            isBottomSheet: isBottomSheet,
-            title: isThai
-                ? 'แก้ไขข้อมูลภาษีนำเงินเข้าไทย'
-                : 'Edit Remittance Tax Details',
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai
+                  ? 'แก้ไขข้อมูลภาษีนำเงินเข้าไทย'
+                  : 'Edit Remittance Tax Details',
             subtitle: '$thbFormatted ($origFormatted ${r.currencyCode})',
             leadingIcon: Icons.flight_land_rounded,
             body: Column(
@@ -680,7 +681,10 @@ class _ForeignRemittanceScreenState
           );
         },
       ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => noteCtrl.dispose());
+    }
   }
 
   Widget _buildStatusBadge(RemittanceAssessmentResult assess, bool isThai) {
@@ -713,15 +717,17 @@ class _ForeignRemittanceScreenState
     final beYear = _selectedRemittedYear + 543;
     String? errorMsg;
 
-    final result = await showAdaptiveFormModal<int>(
-      context: context,
-      builder: (ctx, isBottomSheet) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return AdaptiveFormModalShell(
-            isBottomSheet: isBottomSheet,
-            title: isThai
-                ? 'จำนวนวันที่อยู่ในไทย'
-                : 'Days in Thailand',
+    int? result;
+    try {
+      result = await showAdaptiveFormModal<int>(
+        context: context,
+        builder: (ctx, isBottomSheet) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AdaptiveFormModalShell(
+              isBottomSheet: isBottomSheet,
+              title: isThai
+                  ? 'จำนวนวันที่อยู่ในไทย'
+                  : 'Days in Thailand',
             subtitle: isThai
                 ? 'ปี $_selectedRemittedYear (พ.ศ. $beYear)'
                 : 'Year $_selectedRemittedYear (BE $beYear)',
@@ -790,7 +796,10 @@ class _ForeignRemittanceScreenState
           );
         },
       ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => ctrl.dispose());
+    }
 
     if (result != null) {
       await ref
@@ -832,7 +841,8 @@ class _ForeignRemittanceScreenState
     final DateTime remDate = DateTime.now();
     String? errorMsg;
 
-    await showAdaptiveFormModal<void>(
+    try {
+      await showAdaptiveFormModal<void>(
       context: context,
       builder: (ctx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDialogState) {
@@ -1169,6 +1179,13 @@ class _ForeignRemittanceScreenState
           );
         },
       ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        amountCtrl.dispose();
+        fxRateCtrl.dispose();
+        yearEarnedCtrl.dispose();
+      });
+    }
   }
 }

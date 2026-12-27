@@ -108,8 +108,17 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     return curRange.start == nowRange.start;
   }
 
+  static const int _maxCachedReports = 18;
+
   void _invalidateCaches() {
     _reportFutureCache.clear();
+    _lastLoadedReportCache.clear();
+  }
+
+  void _evictOldestIfNeeded<T>(Map<String, T> cache) {
+    while (cache.length >= _maxCachedReports) {
+      cache.remove(cache.keys.first);
+    }
   }
 
   String _reportCacheKey(DateTime pageDate, int txVersion, bool isThai) {
@@ -126,7 +135,11 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
     String uncategorizedLabel,
   ) {
     final key = _reportCacheKey(pageDate, txVersion, isThai);
-    return _reportFutureCache.putIfAbsent(key, () async {
+    final existing = _reportFutureCache[key];
+    if (existing != null) return existing;
+
+    _evictOldestIfNeeded(_reportFutureCache);
+    final future = () async {
       final data = await SummaryReportEngine.loadPeriodReport(
         transactionsDao: ref.read(transactionsDaoProvider),
         categoriesDao: ref.read(categoriesDaoProvider),
@@ -138,9 +151,12 @@ class _MonthlySummaryScreenState extends ConsumerState<MonthlySummaryScreen> {
         uncategorizedLabel: uncategorizedLabel,
         customRange: _customRange,
       );
+      _evictOldestIfNeeded(_lastLoadedReportCache);
       _lastLoadedReportCache[key] = data;
       return data;
-    });
+    }();
+    _reportFutureCache[key] = future;
+    return future;
   }
 
   Future<void> _openComparisonScreen() async {

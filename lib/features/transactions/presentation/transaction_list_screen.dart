@@ -58,6 +58,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
   Map<String, Account> _accountsMap = {};
   Map<String, Category> _categoriesMap = {};
   bool _isLoading = false;
+  int _loadGeneration = 0;
+  Timer? _searchDebounce;
   StreamSubscription? _dbSubscription;
 
   @override
@@ -68,20 +70,35 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
     _selectedCategoryId = widget.initialCategoryId;
     _selectedWorkPeriod = widget.initialWorkPeriod;
     _loadTransactions();
-    // Silent background sync with database updates
-    _dbSubscription = ref.read(transactionsDaoProvider).watchRecentTransactions(limit: 1).listen((_) {
+    // Skip initial emission to avoid double-fetching right after initState._loadTransactions()
+    _dbSubscription = ref
+        .read(transactionsDaoProvider)
+        .watchRecentTransactions(limit: 1)
+        .skip(1)
+        .listen((_) {
       _silentReloadTransactions();
     });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _dbSubscription?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _onSearchChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) {
+        _loadTransactions();
+      }
+    });
+  }
+
   Future<void> _loadTransactions() async {
+    final gen = ++_loadGeneration;
     if (_transactions == null) {
       setState(() => _isLoading = true);
     }
@@ -100,7 +117,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         workPeriod: _selectedWorkPeriod,
         excludeInvestments: false,
       );
-      if (mounted) {
+      if (mounted && gen == _loadGeneration) {
         setState(() {
           _accountsMap = accountsMap;
           _categoriesMap = categoriesMap;
@@ -109,13 +126,14 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && gen == _loadGeneration) {
         setState(() => _isLoading = false);
       }
     }
   }
 
   Future<void> _silentReloadTransactions() async {
+    final gen = ++_loadGeneration;
     try {
       final accounts = await ref.read(accountsDaoProvider).getAllAccounts();
       final accountsMap = {for (final a in accounts) a.id: a};
@@ -131,7 +149,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         workPeriod: _selectedWorkPeriod,
         excludeInvestments: false,
       );
-      if (mounted) {
+      if (mounted && gen == _loadGeneration) {
         setState(() {
           _accountsMap = accountsMap;
           _categoriesMap = categoriesMap;
@@ -314,7 +332,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                             ),
-                            onChanged: (_) => _loadTransactions(),
+                            onChanged: _onSearchChanged,
                           ),
                         )
                       : const SizedBox.shrink(),
@@ -1033,6 +1051,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
     if (confirm == true) {
       final newTx = await ref.read(transactionsDaoProvider).duplicateTransaction(tx.id);
       if (newTx != null && mounted) {
+        ref.read(transactionsVersionProvider.notifier).state++;
         _loadTransactions();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1344,6 +1363,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
       });
       await ref.read(transactionsDaoProvider).softDeleteTransaction(tx.id);
       if (mounted) {
+        ref.read(transactionsVersionProvider.notifier).state++;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(isThai ? 'ลบรายการเรียบร้อยแล้ว' : 'Transaction deleted')),
         );

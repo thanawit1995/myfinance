@@ -53,6 +53,7 @@ class SlipScanReviewSheet extends ConsumerStatefulWidget {
 
 class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
   late final GeminiSlipScannerService _scanner;
+  late final bool _ownsScanner;
 
   bool _isScanning = true;
   bool _isAuthRequired = false;
@@ -65,8 +66,17 @@ class _SlipScanReviewSheetState extends ConsumerState<SlipScanReviewSheet> {
   @override
   void initState() {
     super.initState();
+    _ownsScanner = widget.scannerService == null;
     _scanner = widget.scannerService ?? GeminiSlipScannerService();
     _runScan();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsScanner) {
+      _scanner.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _runScan() async {

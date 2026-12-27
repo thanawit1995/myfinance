@@ -388,10 +388,10 @@ class _RecurringNotificationsSheetState
     }
   }
 
-  void _showEarlyPostRecurringDialog(
+  Future<void> _showEarlyPostRecurringDialog(
     RecurringRule rule,
     DateTime scheduledDueDate,
-  ) {
+  ) async {
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -426,9 +426,10 @@ class _RecurringNotificationsSheetState
     final sourceAccountId = rule.sourceAccountId;
     final categoryId = rule.categoryId;
 
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => StatefulBuilder(
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogCtx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final sourceAcc = _accountsMap[sourceAccountId];
           final cat = _categoriesMap[categoryId];
@@ -655,7 +656,13 @@ class _RecurringNotificationsSheetState
           );
         },
       ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        amountCtrl.dispose();
+        noteCtrl.dispose();
+      });
+    }
   }
 
   Widget _buildSwipeDeleteBackground({

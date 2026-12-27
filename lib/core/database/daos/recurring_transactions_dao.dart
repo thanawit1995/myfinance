@@ -777,7 +777,8 @@ class RecurringTransactionsDao extends DatabaseAccessor<AppDatabase> with _$Recu
     final txId = _uuid.v4();
 
     String? workPeriod;
-    bool isCleared = rule.autoPost;
+    // Manually confirming a non-accrued rule posts a cleared transaction so it enters cash balance immediately.
+    bool isCleared = true;
     int? expectedAmountSatang;
     String? taxCat;
 

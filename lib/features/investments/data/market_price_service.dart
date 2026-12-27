@@ -64,6 +64,8 @@ class MarketPriceService {
   Map<String, String>? _finnomenaFundIdByCompactCode;
   DateTime? _finnomenaDirectoryFetchedAt;
 
+  final bool _ownsClient;
+
   MarketPriceService({
     http.Client? httpClient,
     bool? isWebOverride,
@@ -73,10 +75,17 @@ class MarketPriceService {
     this.fundDirectoryCacheTtl = const Duration(hours: 1),
     DateTime Function()? clock,
   })  : _httpClient = httpClient ?? http.Client(),
+        _ownsClient = httpClient == null,
         _isWeb = isWebOverride ?? kIsWeb,
         _supabaseProjectUrl = supabaseProjectUrl ?? SupabaseConfig.projectUrl,
         _supabaseAnonKey = supabaseAnonKey ?? SupabaseConfig.anonKey,
         _clock = clock ?? DateTime.now;
+
+  void dispose() {
+    if (_ownsClient) {
+      _httpClient.close();
+    }
+  }
 
   void clearCache() {
     _fxCache.clear();

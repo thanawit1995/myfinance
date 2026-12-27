@@ -664,7 +664,9 @@ class _LiabilitiesInsuranceScreenState
     bool deductPrincipal = true;
     String? errorMsg;
 
-    final confirmed = await showAdaptiveFormModal<bool>(
+    bool? confirmed;
+    try {
+      confirmed = await showAdaptiveFormModal<bool>(
       context: context,
       builder: (ctx, isBottomSheet) => StatefulBuilder(
         builder: (ctx, setDialogState) {
@@ -897,6 +899,12 @@ class _LiabilitiesInsuranceScreenState
         );
         _reload();
       }
+    }
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        amountController.dispose();
+        noteController.dispose();
+      });
     }
   }
 

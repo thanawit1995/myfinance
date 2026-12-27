@@ -100,15 +100,14 @@ class _MonthlyValuationScreenState extends ConsumerState<MonthlyValuationScreen>
       savedCount++;
     }
 
+    if (!mounted) return;
     setState(() => _isSaving = false);
 
-    if (mounted) {
-      ref.read(transactionsVersionProvider.notifier).state++;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('บันทึกราคาตลาดประจำเดือนสำเร็จ $savedCount รายการ')),
-      );
-      Navigator.of(context).pop(true);
-    }
+    ref.read(transactionsVersionProvider.notifier).state++;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('บันทึกราคาตลาดประจำเดือนสำเร็จ $savedCount รายการ')),
+    );
+    Navigator.of(context).pop(true);
   }
 
   Future<void> _fetchAutoPrices() async {

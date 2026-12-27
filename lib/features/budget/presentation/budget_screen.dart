@@ -1380,9 +1380,14 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
         : (categories.isNotEmpty ? categories.first.id : null);
     final amountController = TextEditingController();
 
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      amountController.dispose();
+      return;
+    }
 
-    final result = await showAdaptiveFormModal<String>(
+    String? result;
+    try {
+      result = await showAdaptiveFormModal<String>(
       context: context,
       builder: (ctx, isBottomSheet) {
         final isThai = Localizations.localeOf(ctx).languageCode == 'th';
@@ -1509,7 +1514,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           },
         );
       },
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => amountController.dispose());
+    }
 
     if (result == '_create_new_category_' && context.mounted) {
       final newCat = await CategoryFormDialog.show(context, initialType: 'expense');
@@ -1526,15 +1534,16 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     final amountController = TextEditingController(text: initialAmount);
     final catName = b.localizedName(context);
 
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) {
-        final isThai = Localizations.localeOf(ctx).languageCode == 'th';
-        final primaryText = VaultTheme.primaryText(ctx);
-        final secondaryText = VaultTheme.secondaryText(ctx);
-        final isDark = VaultTheme.isDark(ctx);
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) {
+          final isThai = Localizations.localeOf(ctx).languageCode == 'th';
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final isDark = VaultTheme.isDark(ctx);
 
-        return AdaptiveFormModalShell(
+          return AdaptiveFormModalShell(
           isBottomSheet: isBottomSheet,
           title: isThai ? 'แก้ไขงบประมาณ: $catName' : 'Edit Budget: $catName',
           leadingIcon: Icons.tune_rounded,
@@ -1655,7 +1664,10 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           ),
         );
       },
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) => amountController.dispose());
+    }
   }
 
   Future<void> _showProjectFormDialog(BuildContext context, [Project? existing]) async {
@@ -1671,18 +1683,19 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
     DateTime endDate = existing?.endDate ?? DateTime.now().add(const Duration(days: 30));
     String selectedIcon = existing?.icon ?? ProjectIconHelper.defaultIcon;
 
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) {
-        final isThai = Localizations.localeOf(ctx).languageCode == 'th';
-        final primaryText = VaultTheme.primaryText(ctx);
-        final secondaryText = VaultTheme.secondaryText(ctx);
-        final border = VaultTheme.border(ctx);
-        final surface = VaultTheme.surface(ctx);
-        final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
-        final accent = VaultTheme.accent(ctx);
-        final isDark = VaultTheme.isDark(ctx);
-        final skyAccent = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) {
+          final isThai = Localizations.localeOf(ctx).languageCode == 'th';
+          final primaryText = VaultTheme.primaryText(ctx);
+          final secondaryText = VaultTheme.secondaryText(ctx);
+          final border = VaultTheme.border(ctx);
+          final surface = VaultTheme.surface(ctx);
+          final surfaceSubtle = VaultTheme.surfaceSubtle(ctx);
+          final accent = VaultTheme.accent(ctx);
+          final isDark = VaultTheme.isDark(ctx);
+          final skyAccent = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
 
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
@@ -1997,7 +2010,14 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> with SingleTickerPr
           },
         );
       },
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        nameController.dispose();
+        descController.dispose();
+        budgetController.dispose();
+      });
+    }
   }
 }
 

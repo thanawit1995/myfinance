@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -25,14 +26,30 @@ class ExportPdfService {
     return _compactCurrencyFormat.format(baht);
   }
 
-  /// Builds the common document theme with embedded Noto Sans Thai fonts.
+  static pw.Font? _cachedRegularFont;
+  static pw.Font? _cachedBoldFont;
+
+  /// Builds the common document theme with bundled Noto Sans Thai fonts (works offline).
   static Future<pw.ThemeData> _buildThaiTheme() async {
-    final regularFont = await PdfGoogleFonts.notoSansThaiRegular();
-    final boldFont = await PdfGoogleFonts.notoSansThaiBold();
+    try {
+      _cachedRegularFont ??= pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansThai-Regular.ttf'),
+      );
+      _cachedBoldFont ??= pw.Font.ttf(
+        await rootBundle.load('assets/fonts/NotoSansThai-Bold.ttf'),
+      );
+    } catch (_) {
+      _cachedRegularFont ??= await PdfGoogleFonts.notoSansThaiRegular();
+      _cachedBoldFont ??= await PdfGoogleFonts.notoSansThaiBold();
+    }
 
     return pw.ThemeData.withFont(
-      base: regularFont,
-      bold: boldFont,
+      base: _cachedRegularFont!,
+      bold: _cachedBoldFont!,
+      fontFallback: [
+        pw.Font.helvetica(),
+        pw.Font.helveticaBold(),
+      ],
     );
   }
 
@@ -59,7 +76,7 @@ class ExportPdfService {
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('MyFinance — สรุปข้อมูลเตรียมยื่นภาษี', style: pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+              pw.Text('MyFinance - สรุปข้อมูลเตรียมยื่นภาษี', style: pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
               pw.Text('พิมพ์เมื่อ: $dateStr', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600)),
             ],
           ),
@@ -270,7 +287,7 @@ class ExportPdfService {
         header: (context) => pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Text('MyFinance — สรุปรายรับ-รายจ่ายรายเดือน', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+            pw.Text('MyFinance - สรุปรายรับ-รายจ่ายรายเดือน', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
             pw.Text('${report.year}-${report.month.toString().padLeft(2, '0')}', style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600)),
           ],
         ),
@@ -598,7 +615,7 @@ class ExportPdfService {
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
               pw.Text(
-                'MyFinance — สรุปเปรียบเทียบรายปี ค.ศ. ${report.year} (พ.ศ. $beYear)',
+                'MyFinance - สรุปเปรียบเทียบรายปี ค.ศ. ${report.year} (พ.ศ. $beYear)',
                 style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.blueGrey800),
               ),
               pw.Text(
@@ -629,7 +646,7 @@ class ExportPdfService {
                   ),
                   pw.SizedBox(height: 2),
                   pw.Text(
-                    'แสดงข้อมูลรายเดือน (ม.ค. – ธ.ค.) แยกตามหมวดหมู่ (ตัวเลขปัดเศษเป็นบาทเต็มเพื่อความคมชัด)',
+                    'แสดงข้อมูลรายเดือน (ม.ค. - ธ.ค.) แยกตามหมวดหมู่ (ตัวเลขปัดเศษเป็นบาทเต็มเพื่อความคมชัด)',
                     style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
                   ),
                 ],

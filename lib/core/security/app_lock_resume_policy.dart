@@ -35,6 +35,14 @@ class AppLockResumePolicy {
     return now().difference(paused).inMinutes >= timeoutMinutes;
   }
 
+  /// Clears [pausedAt] after a resume check completes without locking so a
+  /// brief earlier backgrounding never lingers and causes a premature lock later.
+  void onResumeChecked({required bool locked}) {
+    if (!locked) {
+      pausedAt = null;
+    }
+  }
+
   void beginUnlockPrompt() {
     isPromptingUnlock = true;
   }

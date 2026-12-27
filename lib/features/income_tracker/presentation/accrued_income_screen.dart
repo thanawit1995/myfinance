@@ -26,13 +26,17 @@ class AccruedIncomeScreen extends ConsumerStatefulWidget {
 
 class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
   final _searchController = TextEditingController();
+  late final Stream<List<Transaction>> _accruedStream;
   String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
+    _accruedStream = ref.read(transactionsDaoProvider).watchAccruedIncomes();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(transactionsDaoProvider).autoTagExistingAccruedIncomes();
+      if (mounted) {
+        ref.read(transactionsDaoProvider).autoTagExistingAccruedIncomes();
+      }
     });
   }
 
@@ -69,7 +73,6 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final txDao = ref.watch(transactionsDaoProvider);
     final isThai = Localizations.localeOf(context).languageCode == 'th';
     final isDark = VaultTheme.isDark(context);
     final bg = VaultTheme.background(context);
@@ -117,9 +120,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 920),
             child: StreamBuilder<List<Transaction>>(
-              stream: txDao.watchAccruedIncomes(),
+              stream: _accruedStream,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                   return Center(
                     child: CircularProgressIndicator(color: accent),
                   );
@@ -568,6 +571,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                 );
                 if (confirm == true && context.mounted) {
                   await ref.read(transactionsDaoProvider).softDeleteTransaction(tx.id);
+                  if (mounted) {
+                    ref.read(transactionsVersionProvider.notifier).state++;
+                  }
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text(isThai ? 'ลบรายการแล้ว' : 'Item deleted')),
@@ -1173,10 +1179,11 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
       });
     }
 
-    await showAdaptiveFormModal<void>(
-      context: context,
-      builder: (ctx, isBottomSheet) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
+    try {
+      await showAdaptiveFormModal<void>(
+        context: context,
+        builder: (ctx, isBottomSheet) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
           final isDark = VaultTheme.isDark(ctx);
           final primaryText = VaultTheme.primaryText(ctx);
           final secondaryText = VaultTheme.secondaryText(ctx);
@@ -1446,6 +1453,9 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
                   );
                 }
 
+                if (mounted) {
+                  ref.read(transactionsVersionProvider.notifier).state++;
+                }
                 if (ctx.mounted) Navigator.pop(ctx);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1464,6 +1474,13 @@ class _AccruedIncomeScreenState extends ConsumerState<AccruedIncomeScreen> {
           );
         },
       ),
-    );
+      );
+    } finally {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        nameController.dispose();
+        amountController.dispose();
+        tagController.dispose();
+      });
+    }
   }
 }

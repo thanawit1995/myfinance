@@ -364,7 +364,9 @@ class MarketPriceSyncController {
 }
 
 final marketPriceServiceProvider = Provider<MarketPriceService>((ref) {
-  return MarketPriceService();
+  final service = MarketPriceService();
+  ref.onDispose(service.dispose);
+  return service;
 });
 
 final marketPriceSyncControllerProvider = Provider<MarketPriceSyncController>((ref) {

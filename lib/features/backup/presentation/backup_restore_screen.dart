@@ -1102,12 +1102,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   minimumSize: const Size(0, 46),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                icon: Image.asset(
-                  'assets/images/google_logo.png',
-                  width: 18,
-                  height: 18,
-                  errorBuilder: (_, _, _) => const Icon(Icons.login_rounded, size: 18),
-                ),
+                icon: const Icon(Icons.login_rounded, size: 18),
                 label: Text(
                   isThai ? 'เข้าสู่ระบบด้วย Google เพื่อเริ่มซิงค์' : 'Sign In with Google to Sync',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),

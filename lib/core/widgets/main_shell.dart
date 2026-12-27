@@ -122,7 +122,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
         bool isSyncing = false;
         try {
           final syncState = ref.read(syncServiceProvider);
-          isSyncing = syncState.status == SyncStatus.syncing;
+          isSyncing = syncState.status == SyncStatus.syncing || syncState.isBackgroundSyncing;
         } catch (_) {}
 
         int posted = 0;
@@ -411,9 +411,11 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     if (!isPinLockOn) return;
 
     final timeoutMinutes = await auth.getSessionTimeoutMinutes();
-    if (_lockPolicy.shouldLockForElapsedTimeout(timeoutMinutes)) {
+    final shouldLock = _lockPolicy.shouldLockForElapsedTimeout(timeoutMinutes);
+    if (shouldLock) {
       auth.lockSession();
     }
+    _lockPolicy.onResumeChecked(locked: shouldLock || !auth.isSessionUnlocked);
 
     if (!auth.isSessionUnlocked && mounted) {
       await _promptAppUnlock(canCancel: false);

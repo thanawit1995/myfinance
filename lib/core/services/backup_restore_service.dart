@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,7 +64,7 @@ class RollingBackupItem {
 
 final backupRestoreServiceProvider = Provider<BackupRestoreService>((ref) {
   final db = ref.watch(databaseProvider);
-  final service = BackupRestoreService(db: db);
+  final service = BackupRestoreService(db: db, enableAutoBackup: true);
   ref.onDispose(() => service.dispose());
   return service;
 });
@@ -77,9 +78,17 @@ class BackupRestoreService {
   static const String _backupMasterKeyName = 'backup_encryption_master_key';
   final FlutterSecureStorage _secureStorage;
 
-  BackupRestoreService({required this.db, FlutterSecureStorage? secureStorage})
-      : _secureStorage = secureStorage ?? const FlutterSecureStorage() {
-    _initAutoBackupListener();
+  /// Whether this instance currently holds an active auto-backup table listener.
+  bool get hasAutoBackupListener => _txSubscription != null;
+
+  BackupRestoreService({
+    required this.db,
+    FlutterSecureStorage? secureStorage,
+    bool enableAutoBackup = false,
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage() {
+    if (enableAutoBackup) {
+      _initAutoBackupListener();
+    }
   }
 
   Future<String> getOrCreateMasterBackupKey() async {
@@ -100,7 +109,8 @@ class BackupRestoreService {
     if (kIsWeb) return;
     try {
       db.transactionsDao.onLedgerModified = triggerAutoBackup;
-      _txSubscription = db.select(db.transactions).watch().skip(1).listen((_) {
+      // Listen to Drift table-update notifications instead of SELECT * FROM transactions
+      _txSubscription = db.tableUpdates(TableUpdateQuery.onTable(db.transactions)).listen((_) {
         triggerAutoBackup();
       });
     } catch (_) {}
@@ -109,6 +119,7 @@ class BackupRestoreService {
   void dispose() {
     _autoBackupDebounceTimer?.cancel();
     _txSubscription?.cancel();
+    _txSubscription = null;
     try {
       if (db.transactionsDao.onLedgerModified == triggerAutoBackup) {
         db.transactionsDao.onLedgerModified = null;

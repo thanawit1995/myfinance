@@ -2,7 +2,15 @@
 import 'dart:html' as html;
 import 'package:flutter/services.dart';
 
+int? _lastAppliedColorArgb;
+bool? _lastAppliedIsDark;
+
 void updateSystemThemeColor(Color color, {required bool isDark}) {
+  final argb = color.toARGB32();
+  if (_lastAppliedColorArgb == argb && _lastAppliedIsDark == isDark) return;
+  _lastAppliedColorArgb = argb;
+  _lastAppliedIsDark = isDark;
+
   SystemChrome.setSystemUIOverlayStyle(
     SystemUiOverlayStyle(
       statusBarColor: color,

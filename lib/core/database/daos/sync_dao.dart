@@ -21,17 +21,23 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
   Future<int> clearAllConflicts() => delete(conflictLogs).go();
 
   Future<int> countPendingSync(DateTime? lastSyncTime) async {
-    if (lastSyncTime == null) {
-      // Everything is pending if never synced
-      final txCount = await select(transactions).get().then((l) => l.length);
-      final accCount = await select(accounts).get().then((l) => l.length);
-      final catCount = await select(categories).get().then((l) => l.length);
-      return txCount + accCount + catCount;
+    final txCountExp = transactions.id.count();
+    final accCountExp = accounts.id.count();
+    final catCountExp = categories.id.count();
+
+    final txQuery = selectOnly(transactions)..addColumns([txCountExp]);
+    final accQuery = selectOnly(accounts)..addColumns([accCountExp]);
+    final catQuery = selectOnly(categories)..addColumns([catCountExp]);
+
+    if (lastSyncTime != null) {
+      txQuery.where(transactions.updatedAt.isBiggerThanValue(lastSyncTime));
+      accQuery.where(accounts.updatedAt.isBiggerThanValue(lastSyncTime));
+      catQuery.where(categories.updatedAt.isBiggerThanValue(lastSyncTime));
     }
 
-    final txCount = await (select(transactions)..where((t) => t.updatedAt.isBiggerThanValue(lastSyncTime))).get().then((l) => l.length);
-    final accCount = await (select(accounts)..where((t) => t.updatedAt.isBiggerThanValue(lastSyncTime))).get().then((l) => l.length);
-    final catCount = await (select(categories)..where((t) => t.updatedAt.isBiggerThanValue(lastSyncTime))).get().then((l) => l.length);
+    final txCount = await txQuery.map((row) => row.read(txCountExp) ?? 0).getSingle();
+    final accCount = await accQuery.map((row) => row.read(accCountExp) ?? 0).getSingle();
+    final catCount = await catQuery.map((row) => row.read(catCountExp) ?? 0).getSingle();
 
     return txCount + accCount + catCount;
   }

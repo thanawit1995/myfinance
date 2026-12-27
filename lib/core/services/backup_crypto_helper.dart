@@ -3,6 +3,13 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart' as enc;
+import 'package:flutter/foundation.dart';
+
+Uint8List _encryptPayload(({Uint8List bytes, String password}) payload) =>
+    BackupCryptoHelper.encryptDatabaseBytes(payload.bytes, payload.password);
+
+Uint8List _decryptPayload(({Uint8List bytes, String password}) payload) =>
+    BackupCryptoHelper.decryptDatabaseBytes(payload.bytes, payload.password);
 
 class BackupCryptoHelper {
   static const String headerMagic = 'MYFINANCE_ENC_V1'; // exactly 16 ASCII bytes
@@ -73,4 +80,12 @@ class BackupCryptoHelper {
   /// Alias for decryptDatabaseBytes
   static Uint8List decryptDatabase(Uint8List encryptedFileBytes, String password) =>
       decryptDatabaseBytes(encryptedFileBytes, password);
+
+  /// Encrypts database bytes off the UI thread using [compute] (runs seamlessly on Web fallback).
+  static Future<Uint8List> encryptDatabaseAsync(Uint8List plainBytes, String password) =>
+      compute(_encryptPayload, (bytes: plainBytes, password: password));
+
+  /// Decrypts database bytes off the UI thread using [compute] (runs seamlessly on Web fallback).
+  static Future<Uint8List> decryptDatabaseAsync(Uint8List encryptedFileBytes, String password) =>
+      compute(_decryptPayload, (bytes: encryptedFileBytes, password: password));
 }

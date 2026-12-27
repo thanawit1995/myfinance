@@ -239,11 +239,12 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
 
   /// Count how many transactions were deleted along with this account.
   Future<int> countTransactionsForAccount(String accountId) async {
-    final list = await (select(transactions)
-          ..where((t) =>
-              (t.sourceAccountId.equals(accountId) | t.destinationAccountId.equals(accountId))))
-        .get();
-    return list.length;
+    final countExp = transactions.id.count();
+    final query = selectOnly(transactions)
+      ..addColumns([countExp])
+      ..where(transactions.sourceAccountId.equals(accountId) |
+          transactions.destinationAccountId.equals(accountId));
+    return await query.map((row) => row.read(countExp) ?? 0).getSingle();
   }
 
   /// Permanently deletes an account and its transactions (Hard Delete),

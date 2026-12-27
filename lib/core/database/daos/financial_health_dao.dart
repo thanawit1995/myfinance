@@ -183,9 +183,11 @@ class FinancialHealthDao extends DatabaseAccessor<AppDatabase> with _$FinancialH
   // -------------------------------------------------------------
 
   Future<FinancialHealthSummary> getFinancialHealthSummary({bool isThai = true}) async {
-    // 1. Gather Assets
+    // 1. Gather Assets & Investments (compute each once)
     final liquidAssets = await getLiquidAssetsSatang();
-    final totalAssets = await getTotalAssetsSatang();
+    final portfolioSummary = await db.investmentsDao.getPortfolioSummary();
+    final portValue = portfolioSummary.totalValueThbSatang;
+    final totalAssets = liquidAssets + portValue;
 
     // 2. Gather Debts
     final totalDebts = await db.liabilitiesDao.getTotalLiabilitiesSatang();
@@ -201,21 +203,19 @@ class FinancialHealthDao extends DatabaseAccessor<AppDatabase> with _$FinancialH
     final sumInsured = await db.insuranceDao.getTotalSumInsuredSatang();
     final medicalCoverage = await db.insuranceDao.getTotalMedicalCoverageSatang();
 
-    // 5. Gather Investments
-    final portfolioSummary = await db.investmentsDao.getPortfolioSummary();
-    final portValue = portfolioSummary.totalValueThbSatang;
-
-    // 6. User Custom Thresholds from Settings
-    final generalSettings = await getSettingByMetric('general_settings');
+    // 5. User Custom Thresholds from Settings (single query)
+    final allSettings = await getAllSettings();
+    final settingsMap = {for (final s in allSettings) s.metricCode: s};
+    final generalSettings = settingsMap['general_settings'];
     final estimatedMedicalCost = generalSettings?.userParam2Satang ?? 50000000; // 500k THB default
     final familyReserve = generalSettings?.userParam1Satang ?? 0;
 
-    final basicLiqSetting = await getSettingByMetric('basic_liquidity');
-    final emergSetting = await getSettingByMetric('emergency_fund');
-    final dtaSetting = await getSettingByMetric('debt_to_asset');
-    final dtiSetting = await getSettingByMetric('dti');
-    final savingsSetting = await getSettingByMetric('savings_rate');
-    final invSetting = await getSettingByMetric('investment_ratio');
+    final basicLiqSetting = settingsMap['basic_liquidity'];
+    final emergSetting = settingsMap['emergency_fund'];
+    final dtaSetting = settingsMap['debt_to_asset'];
+    final dtiSetting = settingsMap['dti'];
+    final savingsSetting = settingsMap['savings_rate'];
+    final invSetting = settingsMap['investment_ratio'];
 
     final input = FinancialHealthInputData(
       liquidAssetsSatang: liquidAssets,

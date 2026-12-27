@@ -76,7 +76,39 @@ class TimeMachineService {
 
   /// บันทึกจุดย้อนเวลาให้อัตโนมัติ (เบื้องหลัง)
   /// หาก `!force` จะบันทึกเฉพาะเมื่อข้อมูลเปลี่ยนและห่างจากจุดล่าสุด >= 6 ชั่วโมง (หรือข้ามวัน)
+  static Future<bool>? _inFlightAutoCheckpoint;
+
   static Future<bool> maybeAutoCheckpoint({
+    required AppDatabase db,
+    SupabaseClient? supabase,
+    String? userId,
+    required String deviceName,
+    bool force = false,
+    String? label,
+  }) async {
+    if (!force && _inFlightAutoCheckpoint != null) {
+      return _inFlightAutoCheckpoint!;
+    }
+    final future = _runMaybeAutoCheckpoint(
+      db: db,
+      supabase: supabase,
+      userId: userId,
+      deviceName: deviceName,
+      force: force,
+      label: label,
+    );
+    if (!force) {
+      _inFlightAutoCheckpoint = future;
+      future.whenComplete(() {
+        if (identical(_inFlightAutoCheckpoint, future)) {
+          _inFlightAutoCheckpoint = null;
+        }
+      });
+    }
+    return future;
+  }
+
+  static Future<bool> _runMaybeAutoCheckpoint({
     required AppDatabase db,
     SupabaseClient? supabase,
     String? userId,

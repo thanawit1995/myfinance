@@ -64,6 +64,7 @@ class MarketPriceSyncController {
       marketPriceOriginal: currentPriceOriginal,
       fxRate: assetFxRate,
       supersedeFutureDates: supersedeFutureDates,
+      syncFxRate: false,
     );
 
     if (previousCloseOriginal != null && previousCloseOriginal > Decimal.zero) {
@@ -78,6 +79,7 @@ class MarketPriceSyncController {
           marketPriceOriginal: previousCloseOriginal,
           fxRate: assetFxRate,
           supersedeFutureDates: false,
+          syncFxRate: false,
         );
       }
     }
@@ -154,6 +156,7 @@ class MarketPriceSyncController {
       effectiveUsdThbRate = await investmentsDao.getLatestUsdFxRate();
     }
 
+    final latestPricesByAsset = await investmentsDao.getLatestPricesForAllAssets();
     final results = <PriceSyncItemResult>[];
     bool hasFetchedRateLimitedProvider = false;
 
@@ -196,7 +199,7 @@ class MarketPriceSyncController {
         continue;
       }
 
-      final latestRow = await investmentsDao.getLatestPriceForAsset(asset.id);
+      final latestRow = latestPricesByAsset[asset.id];
       Decimal? previousPrice;
       if (latestRow != null) {
         previousPrice = (latestRow.marketPriceOriginal != null

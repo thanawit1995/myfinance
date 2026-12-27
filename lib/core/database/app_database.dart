@@ -74,7 +74,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   @override
   MigrationStrategy get migration {
@@ -101,6 +101,7 @@ class AppDatabase extends _$AppDatabase {
           return;
         }
         await m.createAll();
+        await _ensureAllIndexesExist();
         await SeedData.insertSeedData(this);
         await SeedData.insertTaxRulesSeedData(this);
       },
@@ -190,6 +191,9 @@ class AppDatabase extends _$AppDatabase {
           await applyV16DataRepairs();
           await _ensureAllIndexesExist();
         }
+        if (from < 17) {
+          await _ensureAllIndexesExist();
+        }
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON;');
@@ -267,6 +271,7 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _ensureAllIndexesExist() async {
     const indexSqls = [
+      // Existing v1..v16 indexes
       'CREATE INDEX IF NOT EXISTS idx_trans_date ON transactions (transaction_date);',
       'CREATE INDEX IF NOT EXISTS idx_trans_source_acc ON transactions (source_account_id);',
       'CREATE INDEX IF NOT EXISTS idx_trans_category ON transactions (category_id);',
@@ -277,6 +282,31 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS idx_sales_lot ON investment_sales (lot_id);',
       'CREATE INDEX IF NOT EXISTS idx_snapshots_acc_date ON balance_snapshots (account_id, snapshot_date);',
       'CREATE INDEX IF NOT EXISTS idx_incomes_asset ON investment_incomes (asset_id);',
+      // v17 performance indexes
+      'CREATE INDEX IF NOT EXISTS idx_trans_dest_acc ON transactions (destination_account_id);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_deleted_date ON transactions (deleted_at, transaction_date);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_recurring_occ ON transactions (recurring_rule_id, occurrence_key);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_updated_at ON transactions (updated_at);',
+      'CREATE INDEX IF NOT EXISTS idx_trans_work_period ON transactions (work_period);',
+      'CREATE INDEX IF NOT EXISTS idx_asset_prices_asset_date ON asset_prices (asset_id, price_date);',
+      'CREATE INDEX IF NOT EXISTS idx_asset_prices_deleted ON asset_prices (deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_fx_rates_pair_date ON fx_rates (base_currency, target_currency, effective_date);',
+      'CREATE INDEX IF NOT EXISTS idx_lots_buy_tx ON investment_lots (buy_transaction_id);',
+      'CREATE INDEX IF NOT EXISTS idx_lots_asset_del_status ON investment_lots (asset_id, deleted_at, status);',
+      'CREATE INDEX IF NOT EXISTS idx_sales_sell_tx ON investment_sales (sell_transaction_id);',
+      'CREATE INDEX IF NOT EXISTS idx_sales_date ON investment_sales (sell_date);',
+      'CREATE INDEX IF NOT EXISTS idx_sales_deleted ON investment_sales (deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_incomes_tx ON investment_incomes (transaction_id);',
+      'CREATE INDEX IF NOT EXISTS idx_incomes_deleted ON investment_incomes (deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_remit_tx ON foreign_remittances (remittance_transaction_id);',
+      'CREATE INDEX IF NOT EXISTS idx_remit_year ON foreign_remittances (tax_year_remitted);',
+      'CREATE INDEX IF NOT EXISTS idx_remit_deleted ON foreign_remittances (deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_audit_entity_action ON audit_logs (entity_table, action);',
+      'CREATE INDEX IF NOT EXISTS idx_budgets_cat_del ON budgets (category_id, deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_tax_ded_year_del ON tax_deductions (tax_year, deleted_at);',
+      'CREATE INDEX IF NOT EXISTS idx_recurring_active_next ON recurring_rules (is_active, next_run_date);',
+      'CREATE INDEX IF NOT EXISTS idx_accounts_updated_at ON accounts (updated_at);',
+      'CREATE INDEX IF NOT EXISTS idx_categories_updated_at ON categories (updated_at);',
     ];
     for (final sql in indexSqls) {
       try {
@@ -403,6 +433,40 @@ class AppDatabase extends _$AppDatabase {
   Future<void> rollbackV16ToV15() async {
     await customStatement('DROP INDEX IF EXISTS idx_snapshots_acc_date;');
     await customStatement('PRAGMA user_version = 15;');
+  }
+
+  /// Rollback companion for Schema v17 -> v16 (drops v17 performance indexes; preserves all data).
+  Future<void> rollbackV17ToV16() async {
+    const v17Indexes = [
+      'idx_trans_dest_acc',
+      'idx_trans_deleted_date',
+      'idx_trans_recurring_occ',
+      'idx_trans_updated_at',
+      'idx_trans_work_period',
+      'idx_asset_prices_asset_date',
+      'idx_asset_prices_deleted',
+      'idx_fx_rates_pair_date',
+      'idx_lots_buy_tx',
+      'idx_lots_asset_del_status',
+      'idx_sales_sell_tx',
+      'idx_sales_date',
+      'idx_sales_deleted',
+      'idx_incomes_tx',
+      'idx_incomes_deleted',
+      'idx_remit_tx',
+      'idx_remit_year',
+      'idx_remit_deleted',
+      'idx_audit_entity_action',
+      'idx_budgets_cat_del',
+      'idx_tax_ded_year_del',
+      'idx_recurring_active_next',
+      'idx_accounts_updated_at',
+      'idx_categories_updated_at',
+    ];
+    for (final idx in v17Indexes) {
+      await customStatement('DROP INDEX IF EXISTS $idx;');
+    }
+    await customStatement('PRAGMA user_version = 16;');
   }
 }
 

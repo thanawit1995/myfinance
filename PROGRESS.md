@@ -1,6 +1,33 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 2 — แก้บั๊ก UI/State, Stream & Memory Leaks, ฟอนต์ PDF ออฟไลน์ และ Startup Races)
+อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 3 — SQL Indexes v17, N+1/O(N²) Fixes, Single-Pass Trend Engine & Background AES Isolate)
+
+- [x] **Code Review Audit Phase 3 — Performance, SQL Indexes v17, N+1 Fixes, Single-Pass Trend Engine & Background AES Isolate (`app_database.dart`, `categories_dao.dart`, `investments_dao.dart`, `sync_dao.dart`, `accounts_dao.dart`, `financial_health_dao.dart`, `financial_reports_service.dart`, `sqlite_reader_native.dart`, `sqlite_reader_web.dart`, `backup_crypto_helper.dart`, `backup_restore_service.dart`, `net_worth_trend_engine.dart`, `vault_home_screen.dart`, `accounts_screen.dart`, `portfolio_screen.dart`, `transaction_list_screen.dart`, `main_shell.dart`, `market_price_sync_controller.dart`, `time_machine_service.dart`, `sync_service.dart`, `phase3_performance_and_algorithm_test.dart`, `investments_dao_test.dart`) (27 ธ.ค. 2026)**:
+  - **Schema v17 & SQL Indexes (`app_database.dart`)**:
+    - อัปเกรด `schemaVersion` จาก 16 → 17 พร้อมเพิ่ม **24 SQL Indexes** ครอบคลุมตาราง `transactions`, `asset_prices`, `fx_rates`, `investment_lots`, `investment_sales`, `investment_incomes`, `foreign_remittances`, `audit_logs`, `budgets`, `tax_deductions`, `recurring_rules`, `accounts`, `categories`
+    - เรียก `_ensureAllIndexesExist()` ทั้งใน `onCreate` และ `onUpgrade` (`from < 17`) และเพิ่มฟังก์ชันย้อนกลับ `rollbackV17ToV16()` (ลบเฉพาะ index ไม่แตะต้องข้อมูล)
+  - **แก้ Read Path ให้ไม่เขียนทับ DB & ลด N+1 / O(N²) Queries**:
+    - `CategoriesDao`: ถอด `ensureEssentialTaxCategories()` ออกจากฟังก์ชันอ่าน และใส่เงื่อนไขกันเขียนซ้ำใน `updateStandardIncomeCategoryTaxTypes()`
+    - `InvestmentsDao`: เพิ่มพารามิเตอร์ `syncFxRate` ใน `recordAssetPrice`, เพิ่ม `getLatestPricesForAllAssets()`, ถอด `deduplicateAssetPrices()` ออกจาก `getPortfolioSummary()` (คงการลบซ้ำไว้ในเส้นทางเขียน/ซิงก์) และยุบ query ต่อสินทรัพย์ `3N` เหลือ **2 bulk queries**, ปรับ `getRealizedGainLossByYear()` เป็น Single-Pass `Map` grouping, และ parse JSON audit log ครั้งเดียวนอกลูปใน `repairOrphanedBuyLotsFromTransactions()`
+    - `SyncDao.countPendingSync` และ `AccountsDao.countTransactionsForAccount`: เปลี่ยนจากโหลดทั้งแถวมา `.length` เป็น SQL `COUNT(*)`
+    - `FinancialHealthDao.getFinancialHealthSummary`: ใช้ค่า `liquidAssets` และ `portfolioSummary` ที่คำนวณไว้แล้วซ้ำ + โหลด `getAllSettings()` ครั้งเดียว
+    - `FinancialReportsService.generateAnnualSummary`: เปลี่ยนจาก query รายเดือน 12 รอบ เป็น query ทั้งปีครั้งเดียวแล้วแบ่ง bucket 12 เดือน
+    - `sqlite_reader_native.dart` & `sqlite_reader_web.dart`: อ่านตารางจาก `sqlite_master` ครั้งเดียวแล้วกระจายจาก `allTables` พร้อมชื่อไฟล์ชั่วคราวกันชนกัน (microseconds + counter/random)
+    - `BackupRestoreService`: แคช `_cachedLocalDbFile` และรวม `INSERT OR REPLACE` หลายแถวเป็นชุด (`chunkSize <= 50` คุมไม่เกินขีดจำกัด 999 params ของ SQLite)
+  - **Single-Pass `NetWorthTrendEngine` (`net_worth_trend_engine.dart`)**:
+    - เรียงลำดับข้อมูลและจับคู่รายการชำระหนี้ระยะยาวไว้ล่วงหน้าครั้งเดียว แล้วเลื่อนตัวชี้ (cursor) ไปข้างหน้าทีละเดือนแบบ O(N + M) ให้ผลลัพธ์ตรงกับเดิม 100%
+  - **เร่งความเร็วหน้าจอ UI & โหลดข้อมูลแบบขนาน**:
+    - `VaultHomeScreen`: โหลดข้อมูลอิสระพร้อมกันด้วย `Future.wait(...)` (รวมถึงสรุปบัตรเครดิตทุกใบ)
+    - `AccountsScreen`: preload ยอดบัญชีและสรุปบัตรเครดิตทั้งหมดใน `_reloadData()` แล้วถอด `FutureBuilder` รายแถวออก
+    - `PortfolioScreen`: สร้าง `portfolioNameById` lookup ครั้งเดียว และเรียงรายการซื้อขาย/ปันผลรายเดือนนอก `itemBuilder`
+    - `TransactionListScreen`: คำนวณ `_groupedSections` และยอดสุทธิรายวันเฉพาะตอนโหลดข้อมูลและหลังลบรายการ (ไม่คำนวณซ้ำใน `build()`)
+    - `MainShell`: ใช้ `MediaQuery.sizeOf(context).width` และสร้างเฉพาะแท็บที่เปิดอยู่ด้วย `switch (_currentIndex)`
+  - **ย้ายการเข้ารหัสไป Background Isolate & กันซิงก์ซ้ำซ้อน**:
+    - `BackupCryptoHelper`: เพิ่ม `encryptDatabaseAsync` / `decryptDatabaseAsync` ผ่าน `compute(...)` และปรับ `BackupRestoreService` ทุกจุดที่เข้ารหัส/ถอดรหัสให้เรียกใช้แบบไม่บล็อกหน้าจอ
+    - `MarketPriceSyncController`: preload `getLatestPricesForAllAssets()` ครั้งเดียวและส่ง `syncFxRate: false` ใน `_persistAssetWithPreviousReference`
+    - `TimeMachineService` + `SyncService`: เพิ่ม `_inFlightAutoCheckpoint` กันเรียกสร้าง checkpoint พร้อมกัน และลบการเรียก `maybeAutoCheckpoint` ซ้ำซ้อน 2 จุด (`_pushMasterSnapshot`, `syncAll`)
+  - **งานที่เหลือในแผนปรับปรุง**: ชุดที่ 4 (ลดขนาดแอป APK/Web + ลบโค้ด/รูป/dependency ที่ไม่ใช้)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **554/554** tests (+7 tests ใหม่ใน `phase3_performance_and_algorithm_test.dart`, อัปเดต `investments_dao_test.dart` ให้แยกตรวจ read-only vs `deduplicateAssetPrices()`)
 
 - [x] **Code Review Audit Phase 2 — UI, State, Lifecycle & Resource-Leak Fixes (`backup_restore_service.dart`, `accrued_income_screen.dart`, `quick_add_screen.dart`, `recent_activity_card.dart`, `lumi_desktop_layout.dart`, `vault_home_screen.dart`, `spending_calendar_screen.dart`, `app_lock_resume_policy.dart`, `main_shell.dart`, `recurring_transactions_dao.dart`, `export_pdf_service.dart`, `plan_screen.dart`, `transaction_list_screen.dart`, `monthly_summary_screen.dart`, `market_price_service.dart`, `market_price_sync_controller.dart`, `gemini_slip_scanner_service.dart`, `slip_scan_review_sheet.dart`, `monthly_valuation_screen.dart`, `login_screen.dart`, `backup_restore_screen.dart`, `web_theme_helper_web.dart`, `web_theme_helper_stub.dart`, `sync_service.dart`, `recurring_notifications_sheet.dart`, `accounts_screen.dart`, `account_detail_screen.dart`, `credit_card_summary_screen.dart`, `lot_inspection_screen.dart`, `portfolio_screen.dart`, `budget_screen.dart`, `liabilities_insurance_screen.dart`, `foreign_remittance_screen.dart`, `phase2_ui_state_and_leak_fixes_test.dart`) (27 ธ.ค. 2026)**:
   - **ปิด Stream Leak & ลดการโหลดตาราง (`backup_restore_service.dart`)**:

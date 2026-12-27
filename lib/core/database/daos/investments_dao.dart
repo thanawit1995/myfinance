@@ -1248,6 +1248,32 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     final createBuyAudits = await (select(auditLogs)
           ..where((a) => a.entityTable.equals('investment_lots') & a.action.equals('CREATE_BUY_LOT')))
         .get();
+    final parsedBuyAudits = <({
+      DateTime changeTimestamp,
+      String assetId,
+      String? lotId,
+      int? totalCostThb,
+      String? quantity,
+      int? priceOriginal,
+      String? fxRate,
+    })>[];
+    for (final log in createBuyAudits) {
+      if (log.afterDataJson == null) continue;
+      try {
+        final data = jsonDecode(log.afterDataJson!) as Map<String, dynamic>;
+        final aid = data['assetId'] as String?;
+        if (aid == null || aid.isEmpty) continue;
+        parsedBuyAudits.add((
+          changeTimestamp: log.changeTimestamp,
+          assetId: aid,
+          lotId: data['lotId'] as String?,
+          totalCostThb: (data['totalCostThb'] as num?)?.toInt(),
+          quantity: data['quantity']?.toString(),
+          priceOriginal: (data['priceOriginal'] as num?)?.toInt(),
+          fxRate: data['fxRate']?.toString(),
+        ));
+      } catch (_) {}
+    }
 
     final noteQtyPriceRegex = RegExp(
       r'ซื้อ\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s+หน่วย\s*@\s*([0-9]+(?:\.[0-9]+)?)',
@@ -1267,30 +1293,26 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       final int recoveredFeeSatang = tx.feeThbSatang;
       String? auditLotId;
 
-      // 1. Check CREATE_BUY_LOT audit logs for exact quantity/price/fx
+      // 1. Check CREATE_BUY_LOT audit logs for exact quantity/price/fx (pre-parsed once)
       final expectedTotalCost = tx.amountThbSatang + tx.feeThbSatang;
       int bestTimeDiffMs = 5 * 60 * 1000;
-      for (final log in createBuyAudits) {
-        if (log.afterDataJson == null) continue;
-        try {
-          final data = jsonDecode(log.afterDataJson!) as Map<String, dynamic>;
-          if (data['assetId'] != assetId) continue;
-          final candidateLotId = data['lotId'] as String?;
-          if (candidateLotId != null && existingLotIds.contains(candidateLotId)) continue;
+      for (final audit in parsedBuyAudits) {
+        if (audit.assetId != assetId) continue;
+        final candidateLotId = audit.lotId;
+        if (candidateLotId != null && existingLotIds.contains(candidateLotId)) continue;
 
-          final totalCostMatch = (data['totalCostThb'] as num?)?.toInt() == expectedTotalCost;
-          final diffMs = tx.createdAt.difference(log.changeTimestamp).inMilliseconds.abs();
-          if (totalCostMatch && diffMs <= bestTimeDiffMs) {
-            bestTimeDiffMs = diffMs;
-            recoveredQty = Decimal.tryParse('${data['quantity']}');
-            final priceOrigSatang = (data['priceOriginal'] as num?)?.toInt();
-            if (priceOrigSatang != null && priceOrigSatang > 0) {
-              recoveredUnitPriceOriginal = Decimal.fromInt(priceOrigSatang) * Decimal.parse('0.01');
-            }
-            recoveredFx = Decimal.tryParse('${data['fxRate'] ?? tx.fxRate}') ?? recoveredFx;
-            auditLotId = candidateLotId;
+        final totalCostMatch = audit.totalCostThb == expectedTotalCost;
+        final diffMs = tx.createdAt.difference(audit.changeTimestamp).inMilliseconds.abs();
+        if (totalCostMatch && diffMs <= bestTimeDiffMs) {
+          bestTimeDiffMs = diffMs;
+          recoveredQty = audit.quantity != null ? Decimal.tryParse(audit.quantity!) : null;
+          final priceOrigSatang = audit.priceOriginal;
+          if (priceOrigSatang != null && priceOrigSatang > 0) {
+            recoveredUnitPriceOriginal = Decimal.fromInt(priceOrigSatang) * Decimal.parse('0.01');
           }
-        } catch (_) {}
+          recoveredFx = Decimal.tryParse(audit.fxRate ?? tx.fxRate) ?? recoveredFx;
+          auditLotId = candidateLotId;
+        }
       }
 
       // 2. Fallback: parse standard buy note ("ซื้อ SYM QTY หน่วย @ PRICE CUR")
@@ -2004,6 +2026,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     Decimal? marketPriceOriginal,
     required Decimal fxRate,
     bool supersedeFutureDates = false,
+    bool syncFxRate = true,
   }) async {
     final now = DateTime.now();
     final dayStart = DateTime(priceDate.year, priceDate.month, priceDate.day);
@@ -2081,7 +2104,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     }
 
     // Also sync the asset's actual currency FX rate into fx_rates table (never overwrite USD with non-USD rates)
-    if (fxRate != Decimal.one) {
+    if (syncFxRate && fxRate != Decimal.one) {
       final asset = await getAssetById(assetId);
       final baseCurrency = asset?.currencyCode ?? 'USD';
       if (baseCurrency != 'THB') {
@@ -2108,6 +2131,24 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           ])
           ..limit(1))
         .getSingleOrNull();
+  }
+
+  /// Returns the latest non-deleted price snapshot for every asset in a single query.
+  Future<Map<String, AssetPrice>> getLatestPricesForAllAssets() async {
+    final rows = await (select(assetPrices)
+          ..where((p) => p.deletedAt.isNull())
+          ..orderBy([
+            (p) => OrderingTerm.desc(p.priceDate),
+            (p) => OrderingTerm.desc(p.updatedAt),
+            (p) => OrderingTerm.desc(p.createdAt),
+            (p) => OrderingTerm.desc(p.id),
+          ]))
+        .get();
+    final map = <String, AssetPrice>{};
+    for (final row in rows) {
+      map.putIfAbsent(row.assetId, () => row);
+    }
+    return map;
   }
 
   /// Returns the most recent price snapshot strictly before [beforeDayStart] for an asset.
@@ -2259,10 +2300,58 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
   // -------------------------------------------------------------
 
   Future<PortfolioSummary> getPortfolioSummary() async {
-    await deduplicateAssetPrices();
     final activeAssets = await getAssets();
     final holdings = <PortfolioAssetHolding>[];
     final uninvestedAssets = <Asset>[];
+
+    if (activeAssets.isEmpty) {
+      return const PortfolioSummary(
+        totalValueThbSatang: 0,
+        totalCostThbSatang: 0,
+        totalUnrealizedPriceGainLossThbSatang: 0,
+        totalUnrealizedFxGainLossThbSatang: 0,
+        totalUnrealizedGainLossThbSatang: 0,
+        holdings: [],
+        uninvestedAssets: [],
+      );
+    }
+
+    // Bulk query 1: all open/partially_closed lots
+    final allOpenLots = await (select(investmentLots)
+          ..where((l) => l.deletedAt.isNull() & l.status.isNotValue('closed')))
+        .get();
+    final openLotsByAsset = <String, List<InvestmentLot>>{};
+    for (final lot in allOpenLots) {
+      (openLotsByAsset[lot.assetId] ??= []).add(lot);
+    }
+
+    // Bulk query 2: all active asset_prices ordered latest first
+    final allActivePrices = await (select(assetPrices)
+          ..where((p) => p.deletedAt.isNull())
+          ..orderBy([
+            (p) => OrderingTerm.desc(p.priceDate),
+            (p) => OrderingTerm.desc(p.updatedAt),
+            (p) => OrderingTerm.desc(p.createdAt),
+            (p) => OrderingTerm.desc(p.id),
+          ]))
+        .get();
+    final latestPriceByAsset = <String, AssetPrice>{};
+    final prevPriceByAsset = <String, AssetPrice>{};
+    for (final p in allActivePrices) {
+      final latest = latestPriceByAsset[p.assetId];
+      if (latest == null) {
+        latestPriceByAsset[p.assetId] = p;
+      } else if (!prevPriceByAsset.containsKey(p.assetId)) {
+        final latestDayStart = DateTime(
+          latest.priceDate.year,
+          latest.priceDate.month,
+          latest.priceDate.day,
+        );
+        if (p.priceDate.isBefore(latestDayStart)) {
+          prevPriceByAsset[p.assetId] = p;
+        }
+      }
+    }
 
     int totalValThb = 0;
     int totalCostThb = 0;
@@ -2270,13 +2359,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     int totalUnrealizedFxGainLoss = 0;
 
     for (final asset in activeAssets) {
-      // Fetch open/partially_closed lots
-      final lots = await (select(investmentLots)
-            ..where((l) =>
-                l.assetId.equals(asset.id) &
-                l.deletedAt.isNull() &
-                l.status.isNotValue('closed')))
-          .get();
+      final lots = openLotsByAsset[asset.id] ?? const <InvestmentLot>[];
 
       if (lots.isEmpty) {
         uninvestedAssets.add(asset);
@@ -2299,23 +2382,15 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         continue;
       }
 
-      // Get latest market price & previous close snapshot
-      final latestPriceRow = await getLatestPriceForAsset(asset.id);
-      AssetPrice? prevPriceRow;
+      // Get latest market price & previous close snapshot from bulk maps
+      final latestPriceRow = latestPriceByAsset[asset.id];
+      final prevPriceRow = latestPriceRow != null ? prevPriceByAsset[asset.id] : null;
       Decimal? previousPriceOrig;
-      if (latestPriceRow != null) {
-        final latestDayStart = DateTime(
-          latestPriceRow.priceDate.year,
-          latestPriceRow.priceDate.month,
-          latestPriceRow.priceDate.day,
-        );
-        prevPriceRow = await getPreviousPriceForAsset(asset.id, latestDayStart);
-        if (prevPriceRow != null) {
-          previousPriceOrig = (prevPriceRow.marketPriceOriginal != null
-                  ? Decimal.tryParse(prevPriceRow.marketPriceOriginal!)
-                  : null) ??
-              (Decimal.fromInt(prevPriceRow.marketPriceOriginalSatang) * Decimal.parse('0.01'));
-        }
+      if (prevPriceRow != null) {
+        previousPriceOrig = (prevPriceRow.marketPriceOriginal != null
+                ? Decimal.tryParse(prevPriceRow.marketPriceOriginal!)
+                : null) ??
+            (Decimal.fromInt(prevPriceRow.marketPriceOriginalSatang) * Decimal.parse('0.01'));
       }
 
       final Decimal unitMarketPriceOrig = (latestPriceRow?.marketPriceOriginal != null)
@@ -2412,51 +2487,60 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     final assetMap = {for (final a in allAssets) a.id: a};
     final lotMap = {for (final l in allLots) l.id: l};
 
+    // Single-pass grouping by year and assetId
+    final salesByYearAndAsset = <int, Map<String, List<InvestmentSale>>>{};
+    final lotsByYearAndAsset = <int, Map<String, List<InvestmentLot>>>{};
     final years = <int>{};
+
+    final yearRealized = <int, int>{};
+    final yearPricePnl = <int, int>{};
+    final yearFxPnl = <int, int>{};
+    final yearFee = <int, int>{};
+    final yearCost = <int, int>{};
+    final yearSellPrice = <int, int>{};
+    final yearBuyCost = <int, int>{};
+    final yearAssetIds = <int, Set<String>>{};
+
     for (final s in allSales) {
-      years.add(s.sellDate.year);
+      final y = s.sellDate.year;
+      years.add(y);
+      yearRealized[y] = (yearRealized[y] ?? 0) + s.realizedGainLossThbSatang;
+      yearPricePnl[y] = (yearPricePnl[y] ?? 0) + s.priceGainLossThbSatang;
+      yearFxPnl[y] = (yearFxPnl[y] ?? 0) + s.fxGainLossThbSatang;
+      yearFee[y] = (yearFee[y] ?? 0) + s.feeThbSatang;
+      yearCost[y] = (yearCost[y] ?? 0) + s.costThbSatang;
+      yearSellPrice[y] = (yearSellPrice[y] ?? 0) + s.sellPriceThbSatang;
+
+      final lot = lotMap[s.lotId];
+      if (lot != null) {
+        (yearAssetIds[y] ??= <String>{}).add(lot.assetId);
+        final byAsset = salesByYearAndAsset[y] ??= <String, List<InvestmentSale>>{};
+        (byAsset[lot.assetId] ??= <InvestmentSale>[]).add(s);
+      }
     }
+
     for (final l in allLots) {
-      years.add(l.buyDate.year);
+      final y = l.buyDate.year;
+      years.add(y);
+      yearBuyCost[y] = (yearBuyCost[y] ?? 0) + l.totalCostThbSatang;
+      (yearAssetIds[y] ??= <String>{}).add(l.assetId);
+      final byAsset = lotsByYearAndAsset[y] ??= <String, List<InvestmentLot>>{};
+      (byAsset[l.assetId] ??= <InvestmentLot>[]).add(l);
     }
 
     final result = <RealizedGainLossYearSummary>[];
     for (final year in years) {
-      final yearSales = allSales.where((s) => s.sellDate.year == year).toList();
-      final yearLots = allLots.where((l) => l.buyDate.year == year).toList();
-
-      int totalRealized = 0;
-      int totalPricePnl = 0;
-      int totalFxPnl = 0;
-      int totalFee = 0;
-      int totalCost = 0;
-      int totalSellPrice = 0;
-      int totalBuyCost = 0;
-
-      final assetIds = <String>{};
-      for (final s in yearSales) {
-        final lot = lotMap[s.lotId];
-        if (lot != null) assetIds.add(lot.assetId);
-        totalRealized += s.realizedGainLossThbSatang;
-        totalPricePnl += s.priceGainLossThbSatang;
-        totalFxPnl += s.fxGainLossThbSatang;
-        totalFee += s.feeThbSatang;
-        totalCost += s.costThbSatang;
-        totalSellPrice += s.sellPriceThbSatang;
-      }
-
-      for (final l in yearLots) {
-        assetIds.add(l.assetId);
-        totalBuyCost += l.totalCostThbSatang;
-      }
+      final assetIds = yearAssetIds[year] ?? const <String>{};
+      final salesByAsset = salesByYearAndAsset[year] ?? const <String, List<InvestmentSale>>{};
+      final lotsByAsset = lotsByYearAndAsset[year] ?? const <String, List<InvestmentLot>>{};
 
       final assetSummaries = <RealizedGainLossAssetSummary>[];
       for (final assetId in assetIds) {
         final asset = assetMap[assetId];
         if (asset == null) continue;
 
-        final assetSales = yearSales.where((s) => lotMap[s.lotId]?.assetId == assetId).toList();
-        final assetBuys = yearLots.where((l) => l.assetId == assetId).toList();
+        final assetSales = salesByAsset[assetId] ?? const <InvestmentSale>[];
+        final assetBuys = lotsByAsset[assetId] ?? const <InvestmentLot>[];
 
         Decimal qtySold = Decimal.zero;
         int aCost = 0;
@@ -2507,13 +2591,13 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
 
       result.add(RealizedGainLossYearSummary(
         year: year,
-        totalRealizedGainLossThbSatang: totalRealized,
-        totalPriceGainLossThbSatang: totalPricePnl,
-        totalFxGainLossThbSatang: totalFxPnl,
-        totalFeeThbSatang: totalFee,
-        totalCostThbSatang: totalCost,
-        totalSellPriceThbSatang: totalSellPrice,
-        totalBuyCostThbSatang: totalBuyCost,
+        totalRealizedGainLossThbSatang: yearRealized[year] ?? 0,
+        totalPriceGainLossThbSatang: yearPricePnl[year] ?? 0,
+        totalFxGainLossThbSatang: yearFxPnl[year] ?? 0,
+        totalFeeThbSatang: yearFee[year] ?? 0,
+        totalCostThbSatang: yearCost[year] ?? 0,
+        totalSellPriceThbSatang: yearSellPrice[year] ?? 0,
+        totalBuyCostThbSatang: yearBuyCost[year] ?? 0,
         assetSummaries: assetSummaries,
       ));
     }

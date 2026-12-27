@@ -562,14 +562,17 @@ void main() {
         ),
       );
 
-      // getPortfolioSummary should trigger deduplicateAssetPrices and pick the newer one
+      // getPortfolioSummary stays read-only and still picks the newest duplicate price
       final summary = await db.investmentsDao.getPortfolioSummary();
       final holding = summary.holdings.firstWhere((h) => h.asset.id == assetId);
       expect(holding.currentFxRate, Decimal.parse('36.500000'));
       // 10 shares * $50 * (36.5 - 32) = 500 * 4.5 = 2,250 THB (225,000 satang)
       expect(holding.unrealizedFxGainLossThbSatang, 225000);
 
-      // Verify older duplicate is soft-deleted
+      // Verify older duplicate is soft-deleted when deduplicateAssetPrices runs (write/sync path)
+      final oldPriceBeforeDedup = await (db.select(db.assetPrices)..where((p) => p.id.equals('price-old'))).getSingle();
+      expect(oldPriceBeforeDedup.deletedAt, isNull);
+      await db.investmentsDao.deduplicateAssetPrices();
       final oldPrice = await (db.select(db.assetPrices)..where((p) => p.id.equals('price-old'))).getSingle();
       expect(oldPrice.deletedAt, isNotNull);
     });

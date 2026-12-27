@@ -527,7 +527,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
         _syncHomeWidget();
       }
     });
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final isWide = width >= 720;
     final l10n = AppLocalizations.of(context);
     final accentCol = VaultTheme.accent(context);
@@ -539,39 +539,39 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
     // Sit snug against the bottom edge while preserving physical device bottom gesture insets
     final safeBottom = mediaBottom > 0 ? mediaBottom : (webBottom > 0 ? webBottom : 0.0);
 
-    final screens = [
-      VaultHomeScreen(
-        onNavigateToMoney: () => _onTabSelected(1, moneyTabIndex: 0),
-        onNavigateToInvest: () => _onTabSelected(2),
-        onNavigateToBudget: () => _onTabSelected(1, moneyTabIndex: 2),
-        onNavigateToCreditCards: () => _onTabSelected(1, moneyTabIndex: 1),
-        onNavigateToPlan: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const PlanScreen()),
-          );
-        },
-        onOpenSettings: () => _onTabSelected(3),
-      ),
-      MoneyScreen(
-        initialTabIndex: _moneyInitialTabIndex,
-        onTabChanged: (subIndex) {
-          if (_moneyActiveSubTab != subIndex) {
-            setState(() {
-              _moneyActiveSubTab = subIndex;
-            });
-          }
-        },
-      ),
-      const PortfolioScreen(),
-      SettingsScreen(
-        currentLocale: widget.currentLocale,
-        onLocaleChanged: widget.onLocaleChanged,
-        currentThemeMode: widget.currentThemeMode,
-        onThemeModeChanged: widget.onThemeModeChanged,
-        currentThemeStyle: widget.currentThemeStyle,
-        onThemeStyleChanged: widget.onThemeStyleChanged,
-      ),
-    ];
+    final activeScreen = switch (_currentIndex) {
+      0 => VaultHomeScreen(
+          onNavigateToMoney: () => _onTabSelected(1, moneyTabIndex: 0),
+          onNavigateToInvest: () => _onTabSelected(2),
+          onNavigateToBudget: () => _onTabSelected(1, moneyTabIndex: 2),
+          onNavigateToCreditCards: () => _onTabSelected(1, moneyTabIndex: 1),
+          onNavigateToPlan: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PlanScreen()),
+            );
+          },
+          onOpenSettings: () => _onTabSelected(3),
+        ),
+      1 => MoneyScreen(
+          initialTabIndex: _moneyInitialTabIndex,
+          onTabChanged: (subIndex) {
+            if (_moneyActiveSubTab != subIndex) {
+              setState(() {
+                _moneyActiveSubTab = subIndex;
+              });
+            }
+          },
+        ),
+      2 => const PortfolioScreen(),
+      _ => SettingsScreen(
+          currentLocale: widget.currentLocale,
+          onLocaleChanged: widget.onLocaleChanged,
+          currentThemeMode: widget.currentThemeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
+          currentThemeStyle: widget.currentThemeStyle,
+          onThemeStyleChanged: widget.onThemeStyleChanged,
+        ),
+    };
 
     final bgCol = VaultTheme.background(context);
     final overlayStyle = SystemUiOverlayStyle(
@@ -739,7 +739,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
                   transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
                   child: KeyedSubtree(
                     key: ValueKey<int>(_currentIndex),
-                    child: screens[_currentIndex],
+                    child: activeScreen,
                   ),
                 ),
               ),
@@ -762,7 +762,7 @@ class _MainShellState extends ConsumerState<MainShell> with WidgetsBindingObserv
                 transitionBuilder: (child, animation) => FadeTransition(opacity: animation, child: child),
                 child: KeyedSubtree(
                   key: ValueKey<int>(_currentIndex),
-                  child: screens[_currentIndex],
+                  child: activeScreen,
                 ),
               ),
               if (_navHistory.isNotEmpty || _currentIndex != 0)

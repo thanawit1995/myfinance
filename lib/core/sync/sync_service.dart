@@ -1715,14 +1715,6 @@ class SyncService extends StateNotifier<SyncState> {
     try {
       final packResult = await CloudVaultSnapshotHelper.packDatabaseToCompressedBase64(_db);
       final devName = _getDeviceDisplayName();
-      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
-      unawaited(TimeMachineService.maybeAutoCheckpoint(
-        db: _db,
-        supabase: _auth.isLoggedIn ? _supabase : null,
-        userId: _auth.currentUser?.id,
-        deviceName: _getDeviceDisplayName(),
-      ));
-
       final now = DateTime.now();
 
       final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
@@ -2029,14 +2021,6 @@ class SyncService extends StateNotifier<SyncState> {
       final txCount = await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id.count()]))
           .map((row) => row.read(_db.transactions.id.count()))
           .getSingle();
-
-      // Record automatic Time Machine checkpoint in the background (>= 6h / cross-day)
-      unawaited(TimeMachineService.maybeAutoCheckpoint(
-        db: _db,
-        supabase: _auth.isLoggedIn ? _supabase : null,
-        userId: _auth.currentUser?.id,
-        deviceName: _getDeviceDisplayName(),
-      ));
 
       final now = DateTime.now();
       _lastPushAt = now;

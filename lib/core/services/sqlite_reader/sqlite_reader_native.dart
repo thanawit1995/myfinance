@@ -1,9 +1,18 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'sqlite_backup_data.dart';
+
+int _nativeTempSeq = 0;
+final _nativeTempRand = Random();
+
+String _nextTempFileName(String prefix) {
+  _nativeTempSeq = (_nativeTempSeq + 1) & 0xFFFF;
+  return '${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_nativeTempSeq}_${_nativeTempRand.nextInt(100000)}.db';
+}
 
 Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
   Directory tempDir;
@@ -12,7 +21,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
   } catch (_) {
     tempDir = Directory.systemTemp;
   }
-  final tempFile = File(p.join(tempDir.path, 'backup_restore_temp_${DateTime.now().millisecondsSinceEpoch}.db'));
+  final tempFile = File(p.join(tempDir.path, _nextTempFileName('backup_restore_temp')));
   await tempFile.writeAsBytes(sqliteBytes);
 
   final db = sqlite.sqlite3.open(tempFile.path, mode: sqlite.OpenMode.readOnly);
@@ -30,23 +39,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
     }
   }
 
-  final accounts = readTable('accounts');
-  final categories = readTable('categories');
-  final transactions = readTable('transactions');
-  final investmentPortfolios = readTable('investment_portfolios');
-  final assets = readTable('assets');
-  final insurance = readTable('insurance_policies');
-  final liabilities = readTable('liabilities');
-  final budgets = readTable('budgets');
-  final recurring = readTable('recurring_rules');
-  final projects = readTable('projects');
-  final installments = readTable('credit_card_installments');
-  final lots = readTable('investment_lots');
-  final sales = readTable('investment_sales');
-  final invIncomes = readTable('investment_incomes');
-  final taxDeductions = readTable('tax_deductions');
-
-  // Read all tables dynamically from SQLite database
+  // Read all tables once dynamically from SQLite database
   final allTables = <String, List<Map<String, dynamic>>>{};
   try {
     final tableList = db.select(
@@ -57,6 +50,22 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
       allTables[tName] = readTable(tName);
     }
   } catch (_) {}
+
+  final accounts = allTables['accounts'] ?? const <Map<String, dynamic>>[];
+  final categories = allTables['categories'] ?? const <Map<String, dynamic>>[];
+  final transactions = allTables['transactions'] ?? const <Map<String, dynamic>>[];
+  final investmentPortfolios = allTables['investment_portfolios'] ?? const <Map<String, dynamic>>[];
+  final assets = allTables['assets'] ?? const <Map<String, dynamic>>[];
+  final insurance = allTables['insurance_policies'] ?? const <Map<String, dynamic>>[];
+  final liabilities = allTables['liabilities'] ?? const <Map<String, dynamic>>[];
+  final budgets = allTables['budgets'] ?? const <Map<String, dynamic>>[];
+  final recurring = allTables['recurring_rules'] ?? const <Map<String, dynamic>>[];
+  final projects = allTables['projects'] ?? const <Map<String, dynamic>>[];
+  final installments = allTables['credit_card_installments'] ?? const <Map<String, dynamic>>[];
+  final lots = allTables['investment_lots'] ?? const <Map<String, dynamic>>[];
+  final sales = allTables['investment_sales'] ?? const <Map<String, dynamic>>[];
+  final invIncomes = allTables['investment_incomes'] ?? const <Map<String, dynamic>>[];
+  final taxDeductions = allTables['tax_deductions'] ?? const <Map<String, dynamic>>[];
 
   DateTime? latestDate;
   try {
@@ -110,7 +119,7 @@ Future<Uint8List> dumpDriftDatabaseToSqliteBytes(dynamic db) async {
   } catch (_) {
     tempDir = Directory.systemTemp;
   }
-  final tempFile = File(p.join(tempDir.path, 'dump_temp_${DateTime.now().millisecondsSinceEpoch}.db'));
+  final tempFile = File(p.join(tempDir.path, _nextTempFileName('dump_temp')));
   if (await tempFile.exists()) await tempFile.delete();
 
   final exportDb = sqlite.sqlite3.open(tempFile.path);

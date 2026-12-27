@@ -24,9 +24,6 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
   }
 
   Future<List<Category>> getActiveCategories([String? type]) async {
-    if (type == null || type == 'expense') {
-      await ensureEssentialTaxCategories();
-    }
     final query = select(categories)..where((c) => c.isActive.equals(true) & c.deletedAt.isNull());
     if (type != null) {
       query.where((c) => c.categoryType.equals(type));
@@ -197,25 +194,28 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
     // 1. รับจ้าง / ค่าอยู่เวร -> 40_1
     await (update(categories)
           ..where((c) =>
-              c.id.equals('cat-inc-0000-4000-8000-000000000002') |
-              c.nameTh.equals('รับจ้าง / ค่าอยู่เวร') |
-              c.nameEn.equals('Freelance / Shift')))
+              (c.id.equals('cat-inc-0000-4000-8000-000000000002') |
+                  c.nameTh.equals('รับจ้าง / ค่าอยู่เวร') |
+                  c.nameEn.equals('Freelance / Shift')) &
+              (c.taxIncomeType.isNull() | c.taxIncomeType.isNotValue('40_1'))))
         .write(const CategoriesCompanion(taxIncomeType: Value('40_1')));
 
     // 2. รายรับอื่นๆ -> non_taxable
     await (update(categories)
           ..where((c) =>
-              c.id.equals('cat-inc-0000-4000-8000-000000000005') |
-              c.nameTh.equals('รายรับอื่นๆ') |
-              c.nameEn.equals('Other Income')))
+              (c.id.equals('cat-inc-0000-4000-8000-000000000005') |
+                  c.nameTh.equals('รายรับอื่นๆ') |
+                  c.nameEn.equals('Other Income')) &
+              (c.taxIncomeType.isNull() | c.taxIncomeType.isNotValue('non_taxable'))))
         .write(const CategoriesCompanion(taxIncomeType: Value('non_taxable')));
 
     // 3. ดอกเบี้ยและเงินปันผล -> 40_4
     await (update(categories)
           ..where((c) =>
-              c.id.equals('cat-inc-0000-4000-8000-000000000003') |
-              c.nameTh.equals('ดอกเบี้ยและเงินปันผล') |
-              c.nameEn.equals('Interest & Dividends')))
+              (c.id.equals('cat-inc-0000-4000-8000-000000000003') |
+                  c.nameTh.equals('ดอกเบี้ยและเงินปันผล') |
+                  c.nameEn.equals('Interest & Dividends')) &
+              (c.taxIncomeType.isNull() | c.taxIncomeType.isNotValue('40_4'))))
         .write(const CategoriesCompanion(taxIncomeType: Value('40_4')));
   }
 
@@ -279,9 +279,6 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
   }
 
   Future<List<Category>> getActiveCategoriesOrderedByUsage([String? type]) async {
-    if (type == null || type == 'expense') {
-      await ensureEssentialTaxCategories();
-    }
     final activeCats = await getActiveCategories(type);
     if (activeCats.isEmpty) return [];
 

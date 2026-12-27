@@ -73,6 +73,7 @@ class BackupRestoreService {
   final AppDatabase db;
   StreamSubscription? _txSubscription;
   Timer? _autoBackupDebounceTimer;
+  File? _cachedLocalDbFile;
 
   static const String designatedFolderKey = 'designated_backup_folder';
   static const String _backupMasterKeyName = 'backup_encryption_master_key';
@@ -130,6 +131,9 @@ class BackupRestoreService {
   /// ค้นหาไฟล์ฐานข้อมูล SQLite ปัจจุบันของแอปในเครื่อง
   Future<File?> getLocalDatabaseFile() async {
     if (kIsWeb) return null;
+    if (_cachedLocalDbFile != null && await _cachedLocalDbFile!.exists()) {
+      return _cachedLocalDbFile;
+    }
 
     final candidateNames = [
       'myfinance_vault.sqlite',
@@ -162,6 +166,7 @@ class BackupRestoreService {
       for (final name in candidateNames) {
         final f = File(p.join(dir.path, name));
         if (await f.exists()) {
+          _cachedLocalDbFile = f;
           return f;
         }
       }
@@ -233,7 +238,7 @@ class BackupRestoreService {
 
       // เข้ารหัสเฉพาะเมื่อผู้ใช้ตั้งรหัสผ่านเอง หากไม่ตั้งรหัสให้ส่งออกเป็น SQLite แท้
       final bytesToExport = trimmedPassword != null
-          ? BackupCryptoHelper.encryptDatabase(bytes, trimmedPassword)
+          ? await BackupCryptoHelper.encryptDatabaseAsync(bytes, trimmedPassword)
           : bytes;
 
       final shareFileName = hasPassword ? 'myfinance_backup_$nowStr.txt' : exportFileName;
@@ -262,7 +267,7 @@ class BackupRestoreService {
 
     final rawBytes = await localDb.readAsBytes();
     final bytesToExport = trimmedPassword != null
-        ? BackupCryptoHelper.encryptDatabase(rawBytes, trimmedPassword)
+        ? await BackupCryptoHelper.encryptDatabaseAsync(rawBytes, trimmedPassword)
         : rawBytes;
 
     if (Platform.isWindows) {
@@ -326,7 +331,7 @@ class BackupRestoreService {
         throw Exception(isThai ? 'ไม่พบข้อมูลในเบราว์เซอร์' : 'No database in browser storage');
       }
       final bytesToExport = trimmedPassword != null
-          ? BackupCryptoHelper.encryptDatabase(bytes, trimmedPassword)
+          ? await BackupCryptoHelper.encryptDatabaseAsync(bytes, trimmedPassword)
           : bytes;
       downloadFileWeb(bytesToExport, exportFileName);
       return exportFileName;
@@ -357,14 +362,14 @@ class BackupRestoreService {
       bool decrypted = false;
       if (password != null && password.isNotEmpty) {
         try {
-          dbBytesToWrite = BackupCryptoHelper.decryptDatabase(rawBytes, password);
+          dbBytesToWrite = await BackupCryptoHelper.decryptDatabaseAsync(rawBytes, password);
           decrypted = true;
         } catch (_) {}
       }
       if (!decrypted) {
         try {
           final masterKey = await getOrCreateMasterBackupKey();
-          dbBytesToWrite = BackupCryptoHelper.decryptDatabase(rawBytes, masterKey);
+          dbBytesToWrite = await BackupCryptoHelper.decryptDatabaseAsync(rawBytes, masterKey);
           decrypted = true;
         } catch (_) {}
       }
@@ -451,11 +456,49 @@ class BackupRestoreService {
     final validCols = tableInfo.map((r) => r.data['name'] as String).toSet();
     if (validCols.isEmpty) return;
 
+    // Group rows by identical column signature so multi-row INSERT OR REPLACE stays safe
+    // and respects SQLite's 999 bind parameter limit.
+    final filteredRows = <Map<String, dynamic>>[];
     for (final row in rows) {
       final filteredMap = Map<String, dynamic>.from(row)
         ..removeWhere((k, _) => !validCols.contains(k));
-      if (filteredMap.isEmpty) continue;
+      if (filteredMap.isNotEmpty) {
+        filteredRows.add(filteredMap);
+      }
+    }
+    if (filteredRows.isEmpty) return;
 
+    final firstCols = filteredRows.first.keys.toList();
+    final firstSig = firstCols.join('\x00');
+    final allSameSchema = firstCols.isNotEmpty &&
+        filteredRows.every((r) => r.length == firstCols.length && r.keys.join('\x00') == firstSig);
+
+    if (allSameSchema) {
+      final colCount = firstCols.length;
+      final chunkSize = (900 ~/ colCount).clamp(1, 50);
+      final colsSql = firstCols.map((c) => '"$c"').join(', ');
+      final rowPlaceholder = '(${List.filled(colCount, '?').join(', ')})';
+
+      for (var i = 0; i < filteredRows.length; i += chunkSize) {
+        final end = (i + chunkSize < filteredRows.length) ? i + chunkSize : filteredRows.length;
+        final chunk = filteredRows.sublist(i, end);
+        final placeholdersSql = List.filled(chunk.length, rowPlaceholder).join(', ');
+        final values = <dynamic>[];
+        for (final row in chunk) {
+          for (final c in firstCols) {
+            values.add(row[c]);
+          }
+        }
+        await db.customStatement(
+          'INSERT OR REPLACE INTO "$table" ($colsSql) VALUES $placeholdersSql;',
+          values,
+        );
+      }
+      return;
+    }
+
+    // Fallback: single-row insert when rows have heterogeneous column sets
+    for (final filteredMap in filteredRows) {
       final cols = filteredMap.keys.map((c) => '"$c"').join(', ');
       final placeholders = filteredMap.keys.map((_) => '?').join(', ');
       final values = filteredMap.values.toList();
@@ -898,7 +941,7 @@ class BackupRestoreService {
 
     final rawBytes = await localDb.readAsBytes();
     final masterKey = await getOrCreateMasterBackupKey();
-    final encryptedBytes = BackupCryptoHelper.encryptDatabase(rawBytes, masterKey);
+    final encryptedBytes = await BackupCryptoHelper.encryptDatabaseAsync(rawBytes, masterKey);
     await targetFile.writeAsBytes(encryptedBytes, flush: true);
 
     // ดูแลรักษาไฟล์สำรองให้มีเพียง 3 เวอร์ชั่นล่าสุด

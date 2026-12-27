@@ -1355,16 +1355,17 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
     final pricePnlMoney = Money(displayPricePnlSatang);
     final fxPnlMoney = Money(displayFxPnlSatang);
 
+    // Build portfolio name lookup once instead of scanning inside loops
+    final portfolioNameById = {for (final p in portfolios) p.id: p.name};
+
     // Selected portfolio name label
     String? currentPortfolioName;
     if (_isPortfolioFilterMode && _selectedPortfolioFilter != null) {
       if (_selectedPortfolioFilter == '__unassigned__') {
         currentPortfolioName = isThai ? 'ทั่วไป (ไม่มีพอร์ต)' : 'Unassigned';
       } else {
-        currentPortfolioName = portfolios.firstWhere(
-          (p) => p.id == _selectedPortfolioFilter,
-          orElse: () => InvestmentPortfolio(id: '', name: isThai ? 'ไม่พบพอร์ต' : 'Unknown', isDefault: false, createdAt: DateTime.now(), updatedAt: DateTime.now(), syncVersion: 1),
-        ).name;
+        currentPortfolioName = portfolioNameById[_selectedPortfolioFilter!] ??
+            (isThai ? 'ไม่พบพอร์ต' : 'Unknown');
       }
     }
 
@@ -1810,10 +1811,8 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
                 ? AppTheme.incomeColor(context)
                 : (isDailyDown ? AppTheme.expenseColor(context) : theme.colorScheme.onSurfaceVariant);
 
-            String? assetPortfolioName;
-            if (h.asset.portfolioId != null) {
-              assetPortfolioName = portfolios.where((p) => p.id == h.asset.portfolioId).firstOrNull?.name;
-            }
+            final assetPortfolioName =
+                h.asset.portfolioId != null ? portfolioNameById[h.asset.portfolioId!] : null;
             final hasSubPortfolio = assetPortfolioName != null && assetPortfolioName.trim().isNotEmpty;
             final pnlColor = isProfit ? AppTheme.incomeColor(context) : AppTheme.expenseColor(context);
 
@@ -2109,9 +2108,8 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
             ...filteredUninvestedAssets.asMap().entries.map((entry) {
               final idx = entry.key;
               final asset = entry.value;
-              final assetPortfolioName = asset.portfolioId != null
-                  ? portfolios.where((p) => p.id == asset.portfolioId).firstOrNull?.name
-                  : null;
+              final assetPortfolioName =
+                  asset.portfolioId != null ? portfolioNameById[asset.portfolioId!] : null;
               final metaParts = <String>[
                 if (asset.market != null && asset.market!.isNotEmpty) asset.market!,
                 ?assetPortfolioName,
@@ -3474,6 +3472,9 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       final key = DateTime(local.year, local.month);
       grouped.putIfAbsent(key, () => []).add(t);
     }
+    for (final list in grouped.values) {
+      list.sort((a, b) => b.tradeDate.compareTo(a.tradeDate));
+    }
     final sortedMonths = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
     final monthFmt = DateFormat('MMMM yyyy', isThai ? 'th_TH' : 'en_US');
 
@@ -3483,7 +3484,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       itemCount: sortedMonths.length,
       itemBuilder: (context, mIdx) {
         final monthKey = sortedMonths[mIdx];
-        final monthTrades = grouped[monthKey]!..sort((a, b) => b.tradeDate.compareTo(a.tradeDate));
+        final monthTrades = grouped[monthKey]!;
         final buySumSatang = monthTrades.where((t) => t.tradeType == 'buy').fold<int>(0, (s, t) => s + t.totalThbSatang);
         final sellSumSatang = monthTrades.where((t) => t.tradeType == 'sell').fold<int>(0, (s, t) => s + t.totalThbSatang);
 
@@ -4505,6 +4506,9 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       final key = DateTime(local.year, local.month);
       grouped.putIfAbsent(key, () => []).add(r);
     }
+    for (final list in grouped.values) {
+      list.sort((a, b) => b.incomeDate.compareTo(a.incomeDate));
+    }
     final sortedMonths = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
     final monthFmt = DateFormat('MMMM yyyy', isThai ? 'th_TH' : 'en_US');
 
@@ -4514,7 +4518,7 @@ class _PortfolioScreenState extends ConsumerState<PortfolioScreen> with SingleTi
       itemCount: sortedMonths.length,
       itemBuilder: (context, mIdx) {
         final monthKey = sortedMonths[mIdx];
-        final monthItems = grouped[monthKey]!..sort((a, b) => b.incomeDate.compareTo(a.incomeDate));
+        final monthItems = grouped[monthKey]!;
         final netSumSatang = monthItems.fold<int>(0, (s, r) => s + r.netAmountThbSatang);
         final countLabel = l10n?.invDividendItemsCount(monthItems.length) ??
             (isThai ? '${monthItems.length} รายการ' : '${monthItems.length} records');

@@ -27,6 +27,8 @@ class AccountsScreen extends ConsumerStatefulWidget {
 
 class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   ({List<Account> accounts, int totalCash, int portValue, int totalCreditCardDebt})? _cachedData;
+  Map<String, ({int nativeBalanceSatang, int thbEquivalentSatang, Decimal fxRate})> _balanceBreakdowns = {};
+  Map<String, CreditCardSummary?> _ccSummaries = {};
   Object? _loadError;
   int _loadGeneration = 0;
 
@@ -42,19 +44,35 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       final accDao = ref.read(accountsDaoProvider);
       final ccDao = ref.read(creditCardDaoProvider);
       final accounts = await accDao.getAllAccounts();
-      int portValue = 0;
-      try {
-        final portSummary = await ref.read(investmentsDaoProvider).getPortfolioSummary();
-        portValue = portSummary.totalValueThbSatang;
-      } catch (_) {}
+      final nonCardAccounts = accounts.where((a) => a.accountType != 'credit_card').toList();
+      final cardAccounts = accounts.where((a) => a.accountType == 'credit_card').toList();
+
+      final results = await Future.wait<dynamic>([
+        ref.read(investmentsDaoProvider).getPortfolioSummary().then((s) => s.totalValueThbSatang).catchError((_) => 0),
+        accDao.getTotalCashSatang(),
+        Future.wait(nonCardAccounts.map((a) async => MapEntry(a.id, await accDao.getAccountBalanceBreakdown(a.id)))),
+        Future.wait(cardAccounts.map((cc) async {
+          try {
+            return MapEntry<String, CreditCardSummary?>(cc.id, await ccDao.getSummary(cc.id));
+          } catch (_) {
+            return MapEntry<String, CreditCardSummary?>(cc.id, null);
+          }
+        })),
+      ]);
+
+      final portValue = results[0] as int;
+      final totalCash = results[1] as int;
+      final breakdownEntries =
+          results[2] as List<MapEntry<String, ({int nativeBalanceSatang, int thbEquivalentSatang, Decimal fxRate})>>;
+      final ccEntries = results[3] as List<MapEntry<String, CreditCardSummary?>>;
+
+      final breakdownsMap = Map.fromEntries(breakdownEntries);
+      final ccMap = Map.fromEntries(ccEntries);
       int totalCreditCardDebt = 0;
-      for (final cc in accounts.where((a) => a.accountType == 'credit_card')) {
-        try {
-          final summary = await ccDao.getSummary(cc.id);
-          totalCreditCardDebt += summary?.totalDebtSatang ?? 0;
-        } catch (_) {}
+      for (final summary in ccMap.values) {
+        totalCreditCardDebt += summary?.totalDebtSatang ?? 0;
       }
-      final totalCash = await accDao.getTotalCashSatang();
+
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
         _cachedData = (
@@ -63,6 +81,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
           portValue: portValue,
           totalCreditCardDebt: totalCreditCardDebt,
         );
+        _balanceBreakdowns = breakdownsMap;
+        _ccSummaries = ccMap;
         _loadError = null;
       });
     } catch (e) {
@@ -504,17 +524,17 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final theme = Theme.of(context);
     final positiveColor = VaultTheme.positive(context);
 
-    return FutureBuilder<({int nativeBalanceSatang, int thbEquivalentSatang, Decimal fxRate})>(
-      future: ref.read(accountsDaoProvider).getAccountBalanceBreakdown(account.id),
-      builder: (context, snapshot) {
-        final data = snapshot.data;
-        final nativeSatang = data?.nativeBalanceSatang ?? 0;
-        final thbSatang = data?.thbEquivalentSatang ?? 0;
+    final data = _balanceBreakdowns[account.id];
+    final nativeSatang = data?.nativeBalanceSatang ?? 0;
+    final thbSatang = data?.thbEquivalentSatang ?? 0;
 
-        final isUsd = account.currencyCode == 'USD';
-        final nativeMoney = Money(nativeSatang);
-        final thbMoney = Money(thbSatang);
-        final iconTint = isUsd ? positiveColor : theme.colorScheme.primary;
+    final isUsd = account.currencyCode == 'USD';
+    final nativeMoney = Money(nativeSatang);
+    final thbMoney = Money(thbSatang);
+    final iconTint = isUsd ? positiveColor : theme.colorScheme.primary;
+
+    return Builder(
+      builder: (context) {
 
         return Material(
           color: Colors.transparent,
@@ -694,10 +714,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     final closingDay = account.closingDay ?? 23;
     final dueDay = account.dueDay ?? 10;
 
-    return FutureBuilder<CreditCardSummary?>(
-      future: ref.read(creditCardDaoProvider).getSummary(account.id),
-      builder: (context, snapshot) {
-        final summary = snapshot.data;
+    return Builder(
+      builder: (context) {
+        final summary = _ccSummaries[account.id];
         final debtSatang = summary?.totalDebtSatang ?? 0;
         final isDebt = debtSatang > 0;
         final debtMoney = Money(debtSatang);

@@ -55,12 +55,38 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
   bool _isSearchExpanded = false;
 
   List<Transaction>? _transactions;
+  List<({DateTime date, List<Transaction> txs, int dailyNetSatang})> _groupedSections = const [];
   Map<String, Account> _accountsMap = {};
   Map<String, Category> _categoriesMap = {};
   bool _isLoading = false;
   int _loadGeneration = 0;
   Timer? _searchDebounce;
   StreamSubscription? _dbSubscription;
+
+  List<({DateTime date, List<Transaction> txs, int dailyNetSatang})> _buildGroupedSections(
+    List<Transaction> transactions,
+  ) {
+    if (transactions.isEmpty) return const [];
+    final grouped = <DateTime, List<Transaction>>{};
+    for (final tx in transactions) {
+      final localDate = tx.transactionDate.toLocal();
+      final d = DateTime(localDate.year, localDate.month, localDate.day);
+      grouped.putIfAbsent(d, () => []).add(tx);
+    }
+    final sortedDates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+    return sortedDates.map((date) {
+      final dayTxs = grouped[date]!;
+      final dailyNetSatang = dayTxs.fold<int>(0, (sum, tx) {
+        if (tx.transactionType == 'income') {
+          if (!tx.isCleared) return sum;
+          return sum + tx.amountThbSatang;
+        }
+        if (tx.transactionType == 'expense') return sum - tx.amountThbSatang;
+        return sum;
+      });
+      return (date: date, txs: dayTxs, dailyNetSatang: dailyNetSatang);
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -118,10 +144,12 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         excludeInvestments: false,
       );
       if (mounted && gen == _loadGeneration) {
+        final sections = _buildGroupedSections(list);
         setState(() {
           _accountsMap = accountsMap;
           _categoriesMap = categoriesMap;
           _transactions = list;
+          _groupedSections = sections;
           _isLoading = false;
         });
       }
@@ -150,10 +178,12 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
         excludeInvestments: false,
       );
       if (mounted && gen == _loadGeneration) {
+        final sections = _buildGroupedSections(list);
         setState(() {
           _accountsMap = accountsMap;
           _categoriesMap = categoriesMap;
           _transactions = list;
+          _groupedSections = sections;
         });
       }
     } catch (_) {}
@@ -422,31 +452,18 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
                         );
                       }
 
-                      final grouped = <DateTime, List<Transaction>>{};
-                      for (final tx in transactions) {
-                        final localDate = tx.transactionDate.toLocal();
-                        final d = DateTime(localDate.year, localDate.month, localDate.day);
-                        grouped.putIfAbsent(d, () => []).add(tx);
-                      }
-                      final sortedDates = grouped.keys.toList()..sort((a, b) => b.compareTo(a));
+                      final sections = _groupedSections;
                       final hairlineColor = VaultTheme.border(context).withValues(alpha: isDark ? 0.45 : 0.65);
 
                       return ListView.builder(
                         key: const PageStorageKey('transaction_list_scroll_key'),
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                        itemCount: sortedDates.length,
+                        itemCount: sections.length,
                         itemBuilder: (context, dateIndex) {
-                          final date = sortedDates[dateIndex];
-                          final dayTxs = grouped[date]!;
-
-                          final int dailyNetSatang = dayTxs.fold(0, (sum, tx) {
-                            if (tx.transactionType == 'income') {
-                              if (!tx.isCleared) return sum;
-                              return sum + tx.amountThbSatang;
-                            }
-                            if (tx.transactionType == 'expense') return sum - tx.amountThbSatang;
-                            return sum;
-                          });
+                          final section = sections[dateIndex];
+                          final date = section.date;
+                          final dayTxs = section.txs;
+                          final dailyNetSatang = section.dailyNetSatang;
 
                           return Padding(
                             padding: EdgeInsets.only(top: dateIndex == 0 ? 4 : 16),
@@ -1360,6 +1377,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen>
       // Optimistic in-place removal: immediate visual update, no spinner, scroll preserved
       setState(() {
         _transactions?.removeWhere((t) => t.id == tx.id);
+        _groupedSections = _buildGroupedSections(_transactions ?? const []);
       });
       await ref.read(transactionsDaoProvider).softDeleteTransaction(tx.id);
       if (mounted) {

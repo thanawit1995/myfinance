@@ -12,6 +12,8 @@ import '../../../../core/widgets/vault_add_sheet.dart';
 import '../../summary/presentation/monthly_summary_screen.dart';
 import '../../summary/presentation/net_worth_trend_screen.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../../core/database/daos/budgets_dao.dart';
+import '../../../../core/database/daos/credit_card_dao.dart';
 import '../../../../core/database/daos/insurance_dao.dart';
 import '../../../../core/database/daos/projects_dao.dart';
 import '../../insurance/presentation/insurance_policies_screen.dart';
@@ -1423,27 +1425,50 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     final invDao = ref.read(investmentsDaoProvider);
     final healthDao = ref.read(financialHealthDaoProvider);
 
-    // 1. Portfolio (Unrealized profit/loss)
-    PortfolioSummary? portSummary;
-    try {
-      portSummary = await invDao.getPortfolioSummary();
-    } catch (_) {}
+    final insDao = ref.read(insuranceDaoProvider);
+    final startOfMonth = DateTime(now.year, now.month, 1);
+    final endOfMonth = DateTime(now.month == 12 ? now.year + 1 : now.year, now.month == 12 ? 1 : now.month + 1, 1);
 
+    // Parallelize independent top-level reads
+    PortfolioSummary? portSummary;
+    final independentResults = await Future.wait<dynamic>([
+      invDao.getPortfolioSummary().catchError((_) => const PortfolioSummary(
+            totalValueThbSatang: 0,
+            totalCostThbSatang: 0,
+            totalUnrealizedPriceGainLossThbSatang: 0,
+            totalUnrealizedFxGainLossThbSatang: 0,
+            totalUnrealizedGainLossThbSatang: 0,
+            holdings: [],
+            uninvestedAssets: [],
+          )),
+      accDao.getTotalCashSatang(),
+      accDao.getActiveAccounts(),
+      txDao.searchTransactions(startDate: startOfMonth, endDate: endOfMonth),
+      bgDao.getMonthlyBudgetOverview(now.year, now.month, upToDay: now.day),
+      txDao.getRecentTransactions(limit: 3),
+      insDao.getUpcomingDuePolicies(daysThreshold: 30),
+      insDao.getTotalInsuranceSavingsSatang(),
+      txDao.getAccruedIncomes(),
+    ]);
+
+    portSummary = independentResults[0] as PortfolioSummary?;
     final portValue = portSummary?.totalValueThbSatang ?? 0;
     final portCost = portSummary?.totalCostThbSatang ?? 0;
     final portReturnPercent = portCost > 0
         ? ((portValue - portCost) / portCost * 100.0)
         : 0.0;
 
-    // 2. Net worth (Cash + Portfolio with unrealized profit/loss) & accounts
-    final totalCash = await accDao.getTotalCashSatang();
-    final netWorth = await accDao.getTotalNetWorthSatang(portfolioValueSatang: portValue);
-    final activeAccounts = await accDao.getActiveAccounts();
+    final totalCash = independentResults[1] as int;
+    final activeAccounts = independentResults[2] as List<Account>;
+    final monthTx = independentResults[3] as List<Transaction>;
+    final budgetOverview = independentResults[4] as MonthlyBudgetOverview;
+    final recent = independentResults[5] as List<Transaction>;
+    final upcomingPolicies = independentResults[6] as List<PolicyProgress>;
+    final insSavings = independentResults[7] as int;
+    final accruedList = independentResults[8] as List<Transaction>;
 
-    // 3. Month transactions
-    final startOfMonth = DateTime(now.year, now.month, 1);
-    final endOfMonth = DateTime(now.month == 12 ? now.year + 1 : now.year, now.month == 12 ? 1 : now.month + 1, 1);
-    final monthTx = await txDao.searchTransactions(startDate: startOfMonth, endDate: endOfMonth);
+    // Net worth (Cash + Portfolio with unrealized profit/loss)
+    final netWorth = await accDao.getTotalNetWorthSatang(portfolioValueSatang: portValue);
 
     int totalIncome = 0;
     int totalLivingIncome = 0;
@@ -1472,12 +1497,6 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
     }
     final cashFlow = totalIncome - totalExpense;
 
-    // 4. Unified Monthly Budget Overview (honoring excluded Fix Cost categories & projects)
-    final budgetOverview = await bgDao.getMonthlyBudgetOverview(
-      now.year,
-      now.month,
-      upToDay: now.day,
-    );
     final totalBudget = budgetOverview.totalBudgetLimitSatang;
     final countedBudgetExpense = budgetOverview.totalCountedSpentSatang;
     final excludedExpenseMonth = budgetOverview.totalExcludedSpentSatang;
@@ -1499,40 +1518,38 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
       }
     } catch (_) {}
 
-    // 5. Credit Cards (Total outstanding debt across all cycles; surface closest/most urgent cutoff)
+    // 5. Credit Cards (Parallel fetch across all cards; surface closest/most urgent cutoff)
     int ccDebt = 0;
     String ccNextClose = isThai ? 'ไม่มีหนี้ค้างชำระ' : 'No balance due';
     bool ccHasWarning = false;
     int? closestDaysToClose;
-    for (final a in activeAccounts) {
-      if (a.accountType == 'credit_card') {
-        final summary = await ccDao.getSummary(a.id, now);
-        if (summary != null) {
-          ccDebt += summary.totalDebtSatang;
-          final daysToClose = summary.cycle.daysRemaining;
-          final isUrgent = daysToClose <= 7 && daysToClose >= 0;
-          final shouldReplace = closestDaysToClose == null ||
-              (isUrgent && !ccHasWarning) ||
-              (isUrgent == ccHasWarning && daysToClose < closestDaysToClose);
-          if (shouldReplace) {
-            closestDaysToClose = daysToClose;
-            if (isUrgent) {
-              ccNextClose = isThai
-                  ? 'ตัดรอบในอีก $daysToClose วัน'
-                  : 'Due in $daysToClose days';
-              ccHasWarning = true;
-            } else {
-              ccNextClose = isThai
-                  ? 'ตัดรอบวันที่ ${summary.cycle.statementDay}'
-                  : 'Closes on day ${summary.cycle.statementDay}';
-            }
+    final ccAccounts = activeAccounts.where((a) => a.accountType == 'credit_card').toList();
+    final ccSummaries = ccAccounts.isEmpty
+        ? const <CreditCardSummary?>[]
+        : await Future.wait(ccAccounts.map((a) => ccDao.getSummary(a.id, now)));
+    for (final summary in ccSummaries) {
+      if (summary != null) {
+        ccDebt += summary.totalDebtSatang;
+        final daysToClose = summary.cycle.daysRemaining;
+        final isUrgent = daysToClose <= 7 && daysToClose >= 0;
+        final shouldReplace = closestDaysToClose == null ||
+            (isUrgent && !ccHasWarning) ||
+            (isUrgent == ccHasWarning && daysToClose < closestDaysToClose);
+        if (shouldReplace) {
+          closestDaysToClose = daysToClose;
+          if (isUrgent) {
+            ccNextClose = isThai
+                ? 'ตัดรอบในอีก $daysToClose วัน'
+                : 'Due in $daysToClose days';
+            ccHasWarning = true;
+          } else {
+            ccNextClose = isThai
+                ? 'ตัดรอบวันที่ ${summary.cycle.statementDay}'
+                : 'Closes on day ${summary.cycle.statementDay}';
           }
         }
       }
     }
-
-    // 6. Recent 3 transactions
-    final recent = await txDao.getRecentTransactions(limit: 3);
 
     // 7. Dynamic Attention Insight
     final savingsPct = totalLivingIncome > 0 ? ((totalLivingIncome - totalLivingExpense) / totalLivingIncome * 100).clamp(0, 100).toInt() : 0;
@@ -1562,13 +1579,7 @@ class _VaultHomeScreenState extends ConsumerState<VaultHomeScreen> {
         ? (cashFlow / priorNetWorth * 100.0)
         : 0.0;
 
-    // 8. Insurance Savings & Upcoming Due Policies
-    final insDao = ref.read(insuranceDaoProvider);
-    final upcomingPolicies = await insDao.getUpcomingDuePolicies(daysThreshold: 30);
-    final insSavings = await insDao.getTotalInsuranceSavingsSatang();
-
     // 9. Accrued Income (รายรับค้างตกเบิก)
-    final accruedList = await txDao.getAccruedIncomes();
     int totalAccruedSatang = 0;
     for (final a in accruedList) {
       totalAccruedSatang += a.amountThbSatang;

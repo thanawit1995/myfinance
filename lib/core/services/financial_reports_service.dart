@@ -516,30 +516,33 @@ class FinancialReportsService {
 
   /// 2. Annual Summary Report (12 months)
   Future<AnnualSummaryReport> generateAnnualSummary(int year) async {
+    final yearStart = DateTime(year, 1, 1);
+    final yearEnd = DateTime(year + 1, 1, 1).subtract(const Duration(milliseconds: 1));
+    final yearTxList = await transactionsDao.getTransactionsForSummary(
+      startDate: yearStart,
+      endDate: yearEnd,
+    );
+
+    final monthlyIncome = List<int>.filled(12, 0);
+    final monthlyExpense = List<int>.filled(12, 0);
+
+    for (final tx in yearTxList) {
+      final mIdx = tx.transactionDate.month - 1;
+      if (mIdx < 0 || mIdx >= 12) continue;
+      if (tx.transactionType == 'income') {
+        if (!tx.isCleared) continue;
+        monthlyIncome[mIdx] += tx.amountThbSatang;
+      } else if (tx.transactionType == 'expense') {
+        monthlyExpense[mIdx] += (tx.amountThbSatang + tx.feeThbSatang);
+      }
+    }
+
     final months = <AnnualMonthItem>[];
     int totalIncome = 0;
     int totalExpense = 0;
-
     for (int m = 1; m <= 12; m++) {
-      final start = DateTime(year, m, 1);
-      final end = DateTime(m == 12 ? year + 1 : year, m == 12 ? 1 : m + 1, 1);
-
-      final txList = await transactionsDao.searchTransactions(
-        startDate: start,
-        endDate: end.subtract(const Duration(milliseconds: 1)),
-      );
-
-      int mIncome = 0;
-      int mExpense = 0;
-      for (final tx in txList) {
-        if (tx.transactionType == 'income') {
-          if (!tx.isCleared) continue;
-          mIncome += tx.amountThbSatang;
-        } else if (tx.transactionType == 'expense') {
-          mExpense += (tx.amountThbSatang + tx.feeThbSatang);
-        }
-      }
-
+      final mIncome = monthlyIncome[m - 1];
+      final mExpense = monthlyExpense[m - 1];
       totalIncome += mIncome;
       totalExpense += mExpense;
       months.add(AnnualMonthItem(

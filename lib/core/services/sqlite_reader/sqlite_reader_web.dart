@@ -1,9 +1,17 @@
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:sqlite3/wasm.dart';
 import 'sqlite_backup_data.dart';
 
 WasmSqlite3? _cachedSqlite3;
 InMemoryFileSystem? _cachedFs;
+int _webTempSeq = 0;
+final _webTempRand = Random();
+
+String _nextWebTempFileName(String prefix) {
+  _webTempSeq = (_webTempSeq + 1) & 0xFFFF;
+  return '/${prefix}_${DateTime.now().microsecondsSinceEpoch}_${_webTempSeq}_${_webTempRand.nextInt(100000)}.db';
+}
 
 Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
   final sqlite3 = _cachedSqlite3 ??= await WasmSqlite3.loadFromUrl(Uri.base.resolve('sqlite3.wasm'));
@@ -14,7 +22,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
     // Already registered, ignore
   }
 
-  final filename = '/backup_temp_${DateTime.now().millisecondsSinceEpoch}.db';
+  final filename = _nextWebTempFileName('backup_temp');
   final (file: file, outFlags: _) = fs.xOpen(
     Sqlite3Filename(filename),
     SqlFlag.SQLITE_OPEN_CREATE | SqlFlag.SQLITE_OPEN_READWRITE,
@@ -37,23 +45,7 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
     }
   }
 
-  final accounts = readTable('accounts');
-  final categories = readTable('categories');
-  final transactions = readTable('transactions');
-  final investmentPortfolios = readTable('investment_portfolios');
-  final assets = readTable('assets');
-  final insurance = readTable('insurance_policies');
-  final liabilities = readTable('liabilities');
-  final budgets = readTable('budgets');
-  final recurring = readTable('recurring_rules');
-  final projects = readTable('projects');
-  final installments = readTable('credit_card_installments');
-  final lots = readTable('investment_lots');
-  final sales = readTable('investment_sales');
-  final invIncomes = readTable('investment_incomes');
-  final taxDeductions = readTable('tax_deductions');
-
-  // Read all tables dynamically from SQLite database
+  // Read all tables once dynamically from SQLite database
   final allTables = <String, List<Map<String, dynamic>>>{};
   try {
     final tableList = db.select(
@@ -64,6 +56,22 @@ Future<SqliteBackupData> readSqliteBackupData(Uint8List sqliteBytes) async {
       allTables[tName] = readTable(tName);
     }
   } catch (_) {}
+
+  final accounts = allTables['accounts'] ?? const <Map<String, dynamic>>[];
+  final categories = allTables['categories'] ?? const <Map<String, dynamic>>[];
+  final transactions = allTables['transactions'] ?? const <Map<String, dynamic>>[];
+  final investmentPortfolios = allTables['investment_portfolios'] ?? const <Map<String, dynamic>>[];
+  final assets = allTables['assets'] ?? const <Map<String, dynamic>>[];
+  final insurance = allTables['insurance_policies'] ?? const <Map<String, dynamic>>[];
+  final liabilities = allTables['liabilities'] ?? const <Map<String, dynamic>>[];
+  final budgets = allTables['budgets'] ?? const <Map<String, dynamic>>[];
+  final recurring = allTables['recurring_rules'] ?? const <Map<String, dynamic>>[];
+  final projects = allTables['projects'] ?? const <Map<String, dynamic>>[];
+  final installments = allTables['credit_card_installments'] ?? const <Map<String, dynamic>>[];
+  final lots = allTables['investment_lots'] ?? const <Map<String, dynamic>>[];
+  final sales = allTables['investment_sales'] ?? const <Map<String, dynamic>>[];
+  final invIncomes = allTables['investment_incomes'] ?? const <Map<String, dynamic>>[];
+  final taxDeductions = allTables['tax_deductions'] ?? const <Map<String, dynamic>>[];
 
   DateTime? latestDate;
   try {
@@ -113,7 +121,7 @@ Future<Uint8List> dumpDriftDatabaseToSqliteBytes(dynamic db) async {
     sqlite3.registerVirtualFileSystem(fs, makeDefault: true);
   } catch (_) {}
 
-  final filename = '/export_live_${DateTime.now().millisecondsSinceEpoch}.db';
+  final filename = _nextWebTempFileName('export_live');
   final exportDb = sqlite3.open(filename);
 
   try {

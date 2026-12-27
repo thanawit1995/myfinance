@@ -1,6 +1,26 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 26 ธันวาคม 2026 (ภาษีหัก ณ ที่จ่ายเงินตกเบิก + ปุ่มคำนวณ 5%/7%/10% ทั่วแอป, ปิดช่องโหว่กดค้างแก้ปันผล & เพิ่มแท็บปันผล/ดอกเบี้ยแบบ Boardless)
+อัปเดตล่าสุด: 27 ธันวาคม 2026 (Audit Phase 1 — แก้บั๊กการเงิน ภาษี ความปลอดภัยข้อมูล และระบบซิงก์คลาวด์ + Schema v16 พร้อม Backup กู้คืนได้)
+
+- [x] **Code Review Audit Phase 1 — Financial, Tax, Database & Cloud Sync Safety Fixes (`seed_data.dart`, `app_database.dart`, `tax_calculator_engine.dart`, `financial_reports_service.dart`, `investments_dao.dart`, `accounts_dao.dart`, `net_worth_trend_engine.dart`, `transactions_dao.dart`, `import_batches_dao.dart`, `credit_card_dao.dart`, `financial_health_calculator.dart`, `backup_restore_service.dart`, `sync_service.dart`, `accounts_screen.dart`, `phase1_financial_safety_fixes_test.dart`, tests) (27 ธ.ค. 2026)**:
+  - **สำรองเวอร์ชันก่อนแก้ไข**: สร้าง Git Branch `backup/pre-phase1-20261227` + Tag `v2.0.0-pre-phase1-backup` บน GitHub และคัดลอก APK ล่าสุด + ตั้งค่า AppData เก็บไว้ที่ `c:\Projects\myfinance_backups\2026-12-27_pre-phase1\`
+  - **ภาษี & รายงานภาษี (`seed_data.dart`, `tax_calculator_engine.dart`, `financial_reports_service.dart`, `app_database.dart`)**:
+    - แก้บั๊กขั้นภาษี 35% พิมพ์เลข 0 ตก (`50000001` → `500000001` สตางค์ = 5,000,000.01 บาท) พร้อม Migration Schema v15 → v16 (`applyV16DataRepairs` + `rollbackV16ToV15`) ซ่อมข้อมูลเดิมอัตโนมัติ
+    - แก้ `TaxCalculatorEngine`: บวกเครดิตภาษีปันผลกลับเป็นรายได้พึงประเมินตาม ม.47 ทวิ, ไม่นำ WHT ปันผลไทยไปขอคืนเมื่อเลือก Final Tax 10%, แก้สูตรเทียบ `compareDividendStrategy` ให้ถูกต้องทั้งฐานภาษีต่ำและสูง, แก้ขอบเขตขั้นบันได/เพดานบริจาค/ลดหย่อนคู่สมรส และเปลี่ยนการคำนวณเปอร์เซ็นต์ทั้งหมดเป็น `Decimal`
+    - แก้ `generateTaxPreparationReport`: ใช้ `Category.taxIncomeType` เป็น fallback, ดึงยอดปันผลก่อนหักภาษีและเครดิตภาษีจริงจาก `investment_incomes`, ข้าม `non_taxable`, ไม่นับ กบข./ประกันซ้ำกับ `tax_deductions`, และไม่คำนวณ `calculateTax` ซ้ำ 2 รอบ
+  - **ยอดเงินสดปันผล, เงินขายหุ้น, ค่าเงินสกุลอื่น & งบดุล (`investments_dao.dart`, `accounts_dao.dart`, `net_worth_trend_engine.dart`, `financial_reports_service.dart`, `accounts_screen.dart`)**:
+    - แก้หัก WHT ปันผลซ้ำ 2 รอบโดยบันทึก `amountThbSatang = grossThbSatang` และ `feeThbSatang = 0` พร้อมรองรับการหัก WHT ในสกุลเงินต่างประเทศ (USD/อื่นๆ) และซ่อมแถวปันผลเดิมใน Migration v16
+    - ใส่ `sourceAccountId` ใน `recordSellTrade` และรองรับ `income` ที่มีเฉพาะ `destinationAccountId` ใน `AccountsDao` / `NetWorthTrendEngine` ให้เงินขายหุ้นเข้ายอดทันทีโดยไม่ต้องรีสตาร์ตแอป
+    - แก้ `recordAssetPrice` ให้บันทึกเรตตรงตามสกุลเงินของสินทรัพย์จริง (ไม่ทับ `USD/THB`) เพิ่ม `getLatestFxRate(currencyCode)`, ตัดทุนประกันชีวิต (กรณีเสียชีวิต) ออกจากความมั่งคั่งสุทธิในหน้างบดุลส่วนบุคคล (เหลือเฉพาะประกันออมทรัพย์สะสม), ดึงยอดปันผลรวมทั้งหมดจาก `investment_incomes` ในรายงานพอร์ต, และเปลี่ยนหัวข้อบัญชีใน `AccountsScreen` เป็น `Wrap` + `Flexible` กัน RenderFlex overflow เมื่อยอดเงินสูงบนจอมือถือแคบ
+  - **Foreign Key Safety, บัตรเครดิต, สุขภาพการเงิน & Safety Backup (`transactions_dao.dart`, `import_batches_dao.dart`, `investments_dao.dart`, `accounts_dao.dart`, `credit_card_dao.dart`, `financial_health_calculator.dart`, `backup_restore_service.dart`)**:
+    - ลบแถวลูกก่อนลบแถวแม่ใน `cleanupExpiredDeletedTransactions`, `permanentlyDeleteTransaction`, `permanentlyDeleteAsset`, `permanentlyDeleteAccount`, `rollbackBatch`, `resetUnbatchedInvestments` ป้องกัน FK Crash ตอนเปิดแอป
+    - แก้ `CreditCardDao.getSummary` ไม่ให้ crash `RangeError` เมื่อยอดหนี้ติดลบ (จ่ายเกิน/รีฟันด์), ปัดวันสิ้นเดือน ก.พ. ไม่ให้ล้นเดือน, และกรองตาม `asOf`
+    - แก้ `FinancialHealthCalculator` ไม่ให้นับเงินลงทุนซ้ำในอัตราการออม และแก้ชื่อโค้ด/หน่วยเปอร์เซ็นต์ใน `seed_data.dart` + Migration v16
+    - แก้ `BackupRestoreService.restoreDatabase` ให้ทำ WAL checkpoint + `_createSafetyBackup` **ก่อน** เขียนทับฐานข้อมูล และ `rethrow` เมื่อ live injection ล้มเหลว
+  - **ความปลอดภัยระบบซิงก์คลาวด์ (`sync_service.dart`)**:
+    - เพิ่ม `_fetchAllCloudRows` แบบแบ่งหน้า (Pagination) พร้อม clock-skew overlap 60 วินาที ครอบคลุมครบทุก 21 ตาราง, เพิ่ม `clearError: true` ใน `SyncState.copyWith`, ไม่กลืน error / ไม่เลื่อน `_lastPushAt` เมื่อ silent push ล้มเหลว, เพิ่มคอลัมน์ที่หายไปของ `_syncProjects`, และเปลี่ยน `forcePushLocalToCloud` เป็น Upsert-then-Prune (อัปโหลดให้เสร็จก่อนค่อยลบแถวค้าง)
+  - **งานที่เหลือในแผนปรับปรุง**: ชุดที่ 2 (บั๊ก UI/State/Memory Leak), ชุดที่ 3 (SQL Index, N+1 Query, Isolate), ชุดที่ 4 (ลดขนาดแอป APK/Web + ลบโค้ด/รูปตาย)
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **541/541** tests (+9 tests ใหม่ใน `phase1_financial_safety_fixes_test.dart`)
 
 - [x] **WHT Quick Chips & Accrued Receipt WHT + Dividend Lock & Tracking Tab (`wht_calculator.dart`, `wht_quick_rate_chips.dart`, `transactions_dao.dart`, `accrued_income_screen.dart`, `transaction_list_screen.dart`, `edit_transaction_dialog.dart`, `investment_tx_helper.dart`, `investment_linked_tx_dialog.dart`, `account_detail_screen.dart`, `vault_home_screen.dart`, `recent_activity_card.dart`, `spending_calendar_screen.dart`, `investments_dao.dart`, `dividend_income_dialog.dart`, `portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, tests) (26 ธ.ค. 2026)**:
   - **ภาษีหัก ณ ที่จ่าย (WHT) ในรายการตกเบิก + ปุ่มคำนวณอัตโนมัติ 5%, 7%, 10% ทั่วแอป (`wht_calculator.dart`, `wht_quick_rate_chips.dart`, `transactions_dao.dart`, `accrued_income_screen.dart`, `transaction_list_screen.dart`, `edit_transaction_dialog.dart`, `dividend_income_dialog.dart`)**:

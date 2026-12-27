@@ -483,8 +483,14 @@ class FinancialHealthCalculator {
       final expense = input.currentMonthExpenseSatang;
       final invest = input.currentMonthInvestmentSatang;
 
-      final savings = income - expense; // เงินออมที่เหลือหลังหักรายจ่าย
-      final totalSavedAndInvested = savings > 0 ? (savings + invest) : invest;
+      // Note: currentMonthExpenseSatang already excludes investment_buy transactions,
+      // so (income - expense) represents total unspent income (cash saved + invested).
+      // Taking max(savings, invest) avoids double-counting investments while still
+      // crediting investments funded from prior savings if expenses exceed monthly income.
+      final savings = income - expense;
+      final totalSavedAndInvested = savings > 0
+          ? (savings > invest ? savings : invest)
+          : invest;
       double savingsRate = 0.0;
       HealthStatus status;
       int score;

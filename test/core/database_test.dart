@@ -73,9 +73,9 @@ void main() {
       // 4. Verify Financial Health Settings (8 metrics)
       final health = await db.select(db.financialHealthSettings).get();
       expect(health.length, equals(8));
-      expect(health.any((h) => h.metricCode == 'liquidity' && h.targetOperator == '>'), isTrue);
+      expect(health.any((h) => h.metricCode == 'basic_liquidity' && h.targetOperator == '>'), isTrue);
       expect(health.any((h) => h.metricCode == 'emergency_fund' && h.targetOperator == '>='), isTrue);
-      expect(health.any((h) => h.metricCode == 'debt_burden' && h.targetOperator == '<'), isTrue);
+      expect(health.any((h) => h.metricCode == 'debt_to_asset' && h.targetOperator == '<'), isTrue);
     });
 
     test('Can record append-only transaction and balance snapshot', () async {

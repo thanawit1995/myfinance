@@ -76,35 +76,90 @@ class CreditCardDao extends DatabaseAccessor<AppDatabase> with _$CreditCardDaoMi
 
   static const _uuid = Uuid();
 
+  static DateTime _clampedMonthDate(
+    int year,
+    int month,
+    int targetDay, {
+    int hour = 0,
+    int minute = 0,
+    int second = 0,
+    int millisecond = 0,
+  }) {
+    final normalized = DateTime(year, month, 1);
+    final lastDay = DateTime(normalized.year, normalized.month + 1, 0).day;
+    final safeDay = targetDay.clamp(1, lastDay);
+    return DateTime(normalized.year, normalized.month, safeDay, hour, minute, second, millisecond);
+  }
+
+  static DateTime _nextDayStart(DateTime dt) {
+    return DateTime(dt.year, dt.month, dt.day + 1, 0, 0, 0);
+  }
+
   static CreditCardBillingCycle calculateCycle(DateTime ref, {int statementDay = 23, int dueDay = 10}) {
     DateTime cycleStart;
     DateTime cycleEnd;
     DateTime prevCycleStart;
     DateTime prevCycleEnd;
 
-    if (ref.day <= statementDay) {
-      // Within current month's statement (ends on 23rd of this month)
-      cycleEnd = DateTime(ref.year, ref.month, statementDay, 23, 59, 59, 999);
-      
-      final prevMonth = ref.month == 1 ? 12 : ref.month - 1;
-      final prevYear = ref.month == 1 ? ref.year - 1 : ref.year;
-      cycleStart = DateTime(prevYear, prevMonth, statementDay + 1, 0, 0, 0);
+    final thisMonthCutoff = _clampedMonthDate(
+      ref.year,
+      ref.month,
+      statementDay,
+      hour: 23,
+      minute: 59,
+      second: 59,
+      millisecond: 999,
+    );
 
-      prevCycleEnd = DateTime(prevYear, prevMonth, statementDay, 23, 59, 59, 999);
-      final twoMonthsAgo = prevMonth == 1 ? 12 : prevMonth - 1;
-      final twoYearsAgo = prevMonth == 1 ? prevYear - 1 : prevYear;
-      prevCycleStart = DateTime(twoYearsAgo, twoMonthsAgo, statementDay + 1, 0, 0, 0);
+    if (ref.day <= thisMonthCutoff.day) {
+      // Within current month's statement
+      cycleEnd = thisMonthCutoff;
+
+      prevCycleEnd = _clampedMonthDate(
+        ref.year,
+        ref.month - 1,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
+      cycleStart = _nextDayStart(prevCycleEnd);
+
+      final twoMonthsAgoEnd = _clampedMonthDate(
+        ref.year,
+        ref.month - 2,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
+      prevCycleStart = _nextDayStart(twoMonthsAgoEnd);
     } else {
-      // Past 23rd of this month -> accumulating for next month's statement (ends on 23rd of next month)
-      cycleStart = DateTime(ref.year, ref.month, statementDay + 1, 0, 0, 0);
-      final nextMonth = ref.month == 12 ? 1 : ref.month + 1;
-      final nextYear = ref.month == 12 ? ref.year + 1 : ref.year;
-      cycleEnd = DateTime(nextYear, nextMonth, statementDay, 23, 59, 59, 999);
+      // Past this month's cutoff -> accumulating for next month's statement
+      cycleStart = _nextDayStart(thisMonthCutoff);
+      cycleEnd = _clampedMonthDate(
+        ref.year,
+        ref.month + 1,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
 
-      prevCycleEnd = DateTime(ref.year, ref.month, statementDay, 23, 59, 59, 999);
-      final prevMonth = ref.month == 1 ? 12 : ref.month - 1;
-      final prevYear = ref.month == 1 ? ref.year - 1 : ref.year;
-      prevCycleStart = DateTime(prevYear, prevMonth, statementDay + 1, 0, 0, 0);
+      prevCycleEnd = thisMonthCutoff;
+      final prevMonthEnd = _clampedMonthDate(
+        ref.year,
+        ref.month - 1,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
+      prevCycleStart = _nextDayStart(prevMonthEnd);
     }
 
     // Days remaining until cycle cutoff
@@ -133,13 +188,18 @@ class CreditCardDao extends DatabaseAccessor<AppDatabase> with _$CreditCardDaoMi
     final dueDay = account.dueDay ?? 10;
     final cycle = calculateCycle(refDate, statementDay: statementDay, dueDay: dueDay);
 
-    // Fetch all transactions for this card
-    final allTrans = await (select(transactions)
-          ..where((t) =>
-              t.deletedAt.isNull() &
-              (t.sourceAccountId.equals(accountId) | t.destinationAccountId.equals(accountId)))
-          ..orderBy([(t) => OrderingTerm.desc(t.transactionDate)]))
-        .get();
+    // Fetch all transactions for this card (filtered by asOf when explicitly provided)
+    final txQuery = select(transactions)
+      ..where((t) {
+        final base = t.deletedAt.isNull() &
+            (t.sourceAccountId.equals(accountId) | t.destinationAccountId.equals(accountId));
+        if (asOf != null) {
+          return base & t.transactionDate.isSmallerOrEqualValue(refDate);
+        }
+        return base;
+      })
+      ..orderBy([(t) => OrderingTerm.desc(t.transactionDate)]);
+    final allTrans = await txQuery.get();
 
     int totalCharges = 0;
     int totalPayments = 0;
@@ -173,15 +233,34 @@ class CreditCardDao extends DatabaseAccessor<AppDatabase> with _$CreditCardDaoMi
     }
 
     final totalDebt = totalCharges - totalPayments;
-    final prevStatementUnpaid = (prevCycleCharges - paymentsAfterPrevStatement).clamp(0, totalDebt);
+    final clampedDebtUpper = totalDebt > 0 ? totalDebt : 0;
+    final prevStatementUnpaid =
+        (prevCycleCharges - paymentsAfterPrevStatement).clamp(0, clampedDebtUpper);
 
     // Build statement cycles (up to 6 cycles)
     final statementCycles = <CreditCardCycleStatement>[];
     final c0End = cycle.cycleEnd;
     for (int k = 0; k < 6; k++) {
-      final cEnd = DateTime(c0End.year, c0End.month - k, statementDay, 23, 59, 59, 999);
-      final cStart = DateTime(c0End.year, c0End.month - k - 1, statementDay + 1, 0, 0, 0);
-      final due = DateTime(cEnd.year, cEnd.month + 1, dueDay);
+      final cEnd = _clampedMonthDate(
+        c0End.year,
+        c0End.month - k,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
+      final cPrevEnd = _clampedMonthDate(
+        c0End.year,
+        c0End.month - k - 1,
+        statementDay,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        millisecond: 999,
+      );
+      final cStart = _nextDayStart(cPrevEnd);
+      final due = _clampedMonthDate(cEnd.year, cEnd.month + 1, dueDay);
 
       final cycleTxs = allTrans.where((t) =>
         !t.transactionDate.isBefore(cStart) && !t.transactionDate.isAfter(cEnd)

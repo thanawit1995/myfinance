@@ -570,22 +570,22 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 3,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Flexible(
-                              child: Text(
-                                account.name,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14.5,
-                                  color: VaultTheme.primaryText(context),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            Text(
+                              account.name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14.5,
+                                color: VaultTheme.primaryText(context),
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            if (account.isDefault) ...[
-                              const SizedBox(width: 6),
+                            if (account.isDefault)
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
@@ -597,20 +597,22 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                                   children: [
                                     Icon(Icons.star_rounded, size: 10, color: theme.colorScheme.primary),
                                     const SizedBox(width: 2),
-                                    Text(
-                                      l10n?.accountsDefaultBadge ?? (isThai ? 'บัญชีหลัก' : 'Default'),
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: theme.colorScheme.primary,
+                                    Flexible(
+                                      child: Text(
+                                        l10n?.accountsDefaultBadge ?? (isThai ? 'บัญชีหลัก' : 'Default'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.colorScheme.primary,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ],
-                            if (isUsd) ...[
-                              const SizedBox(width: 6),
+                            if (isUsd)
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                                 decoration: BoxDecoration(
@@ -626,7 +628,6 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
                         if (!account.isActive)

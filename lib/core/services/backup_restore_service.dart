@@ -365,11 +365,24 @@ class BackupRestoreService {
       }
     }
 
+    // 0. Create Safety Backup BEFORE modifying or overwriting the live database (Native)
+    File? localDb;
+    if (!kIsWeb) {
+      try {
+        await db.customStatement('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch (_) {}
+      localDb = await getLocalDatabaseFile();
+      if (localDb != null && await localDb.exists()) {
+        await _createSafetyBackup(localDb);
+      }
+    }
+
     // 1. Live Data Injection: นำข้อมูลทุกตารางเข้า Drift Database สดๆ ทันที
     bool liveInjectionSuccess = false;
     try {
       final backupData = await readSqliteBackupData(dbBytesToWrite);
       await _applyBackupDataToDrift(backupData);
+      await db.applyV16DataRepairs();
       liveInjectionSuccess = true;
     } catch (e) {
       debugPrint('Live injection note: $e');
@@ -379,12 +392,6 @@ class BackupRestoreService {
     if (kIsWeb) {
       final ok = await restoreWebDatabase(dbBytesToWrite);
       return ok;
-    }
-
-    final localDb = await getLocalDatabaseFile();
-    if (localDb != null) {
-      // สร้าง Safety Backup อัตโนมัติกันเหนียว
-      await _createSafetyBackup(localDb);
     }
 
     if (liveInjectionSuccess) {
@@ -621,6 +628,7 @@ class BackupRestoreService {
       });
     } catch (e) {
       debugPrint('Error applying backup data to drift: $e');
+      rethrow;
     } finally {
       try {
         await db.customStatement('PRAGMA foreign_keys = ON;');

@@ -839,7 +839,6 @@ class FinancialReportsService {
   /// 4. Personal Balance Sheet
   Future<PersonalBalanceSheetReport> generatePersonalBalanceSheet(DateTime asOfDate) async {
     final activeAccounts = await accountsDao.getActiveAccounts();
-    final usdRate = await accountsDao.getLatestUsdFxRate();
 
     int liquidAssets = 0;
     int shortTermLiabilities = 0;
@@ -847,11 +846,8 @@ class FinancialReportsService {
     final liabilityItems = <BalanceSheetItem>[];
 
     for (final acc in activeAccounts) {
-      final balance = await accountsDao.getAccountBalanceSatang(acc.id);
-      int thbValue = balance;
-      if (acc.currencyCode != 'THB') {
-        thbValue = (Decimal.fromInt(balance) * usdRate).toBigInt().toInt();
-      }
+      final breakdown = await accountsDao.getAccountBalanceBreakdown(acc.id);
+      final thbValue = breakdown.thbEquivalentSatang;
 
       if (acc.accountType == 'credit_card') {
         final debt = thbValue < 0 ? -thbValue : 0;
@@ -863,6 +859,10 @@ class FinancialReportsService {
         if (thbValue > 0) {
           liquidAssets += thbValue;
           assetItems.add(BalanceSheetItem(name: acc.name, category: 'เงินฝาก/เงินสด', valueSatang: thbValue));
+        } else if (thbValue < 0) {
+          final overdraft = -thbValue;
+          shortTermLiabilities += overdraft;
+          liabilityItems.add(BalanceSheetItem(name: acc.name, category: 'เบิกเกินบัญชี', valueSatang: overdraft));
         }
       }
     }
@@ -874,21 +874,23 @@ class FinancialReportsService {
       assetItems.add(BalanceSheetItem(name: 'พอร์ตการลงทุนรวม', category: 'สินทรัพย์ลงทุน', valueSatang: investmentAssets));
     }
 
-    // Personal / Insurance Assets
-    final policies = await insuranceDao.getActivePolicies();
+    // Personal / Savings Insurance Assets (accumulated cash value only, NOT death benefit sum insured)
+    final policyProgresses = await insuranceDao.getAllPolicyProgresses();
     int personalAssets = 0;
-    for (final p in policies) {
-      if (p.sumInsuredSatang > 0) {
-        personalAssets += p.sumInsuredSatang;
+    for (final progress in policyProgresses) {
+      final p = progress.policy;
+      final isSavingsPolicy = p.insuranceType == 'saving' || p.insuranceType == 'endowment';
+      if (isSavingsPolicy && progress.totalPaidSatang > 0) {
+        personalAssets += progress.totalPaidSatang;
         assetItems.add(BalanceSheetItem(
-          name: '${p.policyName} (${p.insuranceType})',
-          category: 'ความคุ้มครองกรมธรรม์',
-          valueSatang: p.sumInsuredSatang,
+          name: '${p.policyName} (ประกันออมทรัพย์)',
+          category: 'ประกันออมทรัพย์สะสม',
+          valueSatang: progress.totalPaidSatang,
         ));
       }
     }
 
-    // Long-term Liabilities
+    // Long-term Liabilities (non-credit-card only, consistent with NetWorthTrendEngine)
     final liabilities = await liabilitiesDao.getActiveLiabilities();
     int longTermLiabilities = 0;
     for (final l in liabilities) {
@@ -923,13 +925,11 @@ class FinancialReportsService {
     final realizedList = await investmentsDao.getRealizedGainLossByYear();
     final totalRealized = realizedList.fold<int>(0, (sum, r) => sum + r.totalRealizedGainLossThbSatang);
 
-    // Dividend income total
-    final allTx = await transactionsDao.getRecentTransactions(limit: 500);
+    // Lifetime dividend/interest income total from investment_incomes table
+    final allIncomes = await investmentsDao.getInvestmentIncomes();
     int dividendIncome = 0;
-    for (final tx in allTx) {
-      if (tx.taxCategory == '40_4_dividend_th' || tx.taxCategory == '40_4_dividend_foreign') {
-        dividendIncome += tx.amountThbSatang;
-      }
+    for (final inc in allIncomes) {
+      dividendIncome += inc.netAmountThbSatang;
     }
 
     final holdings = <HoldingReportItem>[];
@@ -1000,10 +1000,15 @@ class FinancialReportsService {
     );
 
     final allCats = await (db.select(db.categories)..where((c) => c.deletedAt.isNull())).get();
+    final catLookup = {for (final c in allCats) c.id: c};
     final gpfCatIds = allCats
         .where((c) => c.nameTh.contains('กบข') || c.nameEn.toLowerCase().contains('gpf'))
         .map((c) => c.id)
         .toSet();
+
+    // Index investment_incomes for the year by transactionId so Thai dividends use actual gross & credit
+    final yearInvestmentIncomes = await investmentsDao.getInvestmentIncomes(year: taxYear);
+    final invIncomeByTxId = {for (final inc in yearInvestmentIncomes) inc.transactionId: inc};
 
     final incomeEntries = <IncomeEntry>[];
     final incomeTxDetails = <TaxIncomeTransactionDetail>[];
@@ -1014,9 +1019,21 @@ class FinancialReportsService {
     for (final tx in txList) {
       if (tx.transactionType == 'income') {
         if (!tx.isCleared) continue;
-        final cat = tx.taxCategory ?? '40_8';
-        final gross = tx.amountThbSatang;
-        final wht = tx.withholdingTaxSatang;
+        final cat = tx.taxCategory ?? catLookup[tx.categoryId]?.taxIncomeType ?? '40_8';
+        if (cat == 'non_taxable') continue;
+
+        final linkedInc = invIncomeByTxId[tx.id];
+        final gross = linkedInc?.grossAmountThbSatang ?? tx.amountThbSatang;
+        final wht = linkedInc?.withholdingTaxThbSatang ?? tx.withholdingTaxSatang;
+        final divCredit = linkedInc != null
+            ? linkedInc.dividendTaxCreditSatang
+            : (cat == '40_4_dividend_th'
+                ? ((Decimal.fromInt(gross) * Decimal.fromInt(25)) / Decimal.fromInt(100))
+                    .toDecimal(scaleOnInfinitePrecision: 10)
+                    .round()
+                    .toBigInt()
+                    .toInt()
+                : 0);
 
         grossByCategory[cat] = (grossByCategory[cat] ?? 0) + gross;
 
@@ -1025,7 +1042,7 @@ class FinancialReportsService {
           title: tx.note ?? 'รายได้',
           grossSatang: gross,
           withholdingTaxSatang: wht,
-          dividendTaxCreditSatang: cat == '40_4_dividend_th' ? (gross * 0.25).round() : 0, // 20/80 = 25% credit default
+          dividendTaxCreditSatang: divCredit,
         ));
 
         incomeTxDetails.add(TaxIncomeTransactionDetail(
@@ -1100,8 +1117,10 @@ class FinancialReportsService {
     // 5. Deductions
     final savedDeductions = await taxDao.getDeductionsForYear(taxYear);
     final deductionEntries = <DeductionEntry>[];
+    final savedCodes = <String>{};
 
     for (final d in savedDeductions) {
+      savedCodes.add(d.deductionType);
       deductionEntries.add(DeductionEntry(
         code: d.deductionType,
         name: d.deductionType,
@@ -1110,7 +1129,7 @@ class FinancialReportsService {
       ));
     }
 
-    if (gpfSatang > 0) {
+    if (gpfSatang > 0 && !savedCodes.contains('gpf')) {
       deductionEntries.add(DeductionEntry(
         code: 'gpf',
         name: 'เงินสะสม กบข.',
@@ -1119,7 +1138,7 @@ class FinancialReportsService {
       ));
     }
 
-    if (lifeInsuranceSatang > 0) {
+    if (lifeInsuranceSatang > 0 && !savedCodes.contains('life_insurance')) {
       deductionEntries.add(DeductionEntry(
         code: 'life_insurance',
         name: 'เบี้ยประกันชีวิต/ประกันออมทรัพย์',
@@ -1128,23 +1147,7 @@ class FinancialReportsService {
       ));
     }
 
-    // 6. Run Tax Engine
-    final calcResult = TaxCalculatorEngine.calculateTax(
-      taxYear: taxYear,
-      brackets: brackets,
-      incomes: incomeEntries,
-      deductions: deductionEntries,
-      personalAllowanceSatang: rule?.personalAllowanceSatang ?? 6000000,
-      spouseAllowanceSatang: rule?.spouseAllowanceSatang ?? 6000000,
-      childAllowanceSatang: rule?.childAllowanceSatang ?? 3000000,
-      expenseRate401And402Percent: double.tryParse(rule?.expenseRatePercent ?? '50.0') ?? 50.0,
-      expenseMax401And402Satang: rule?.expenseMaxSatang ?? 10000000,
-      flatExpense406MedicalPercent: double.tryParse(rule?.flatExpense406MedicalPercent ?? '60.0') ?? 60.0,
-      flatExpense408Percent: double.tryParse(rule?.flatExpense408Percent ?? '60.0') ?? 60.0,
-      deductionLimits: deductionLimits,
-      includeThaiDividends: true,
-    );
-
+    // 6. Run Tax Engine once via compareDividendStrategy (reusing withDividends)
     final opt = TaxCalculatorEngine.compareDividendStrategy(
       taxYear: taxYear,
       brackets: brackets,
@@ -1159,6 +1162,7 @@ class FinancialReportsService {
       flatExpense408Percent: double.tryParse(rule?.flatExpense408Percent ?? '60.0') ?? 60.0,
       deductionLimits: deductionLimits,
     );
+    final calcResult = opt.withDividends;
 
     return TaxPreparationReport(
       taxYear: taxYear,

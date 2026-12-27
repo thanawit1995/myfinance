@@ -1707,7 +1707,8 @@ void main() {
 
       final linkedTx = await db.transactionsDao.getTransactionById(updatedRec.transactionId);
       expect(linkedTx!.amountOriginalSatang, 120000);
-      expect(linkedTx.amountThbSatang, 111600);
+      expect(linkedTx.amountThbSatang, 120000); // Gross THB; net balance subtracts withholdingTaxSatang once
+      expect(linkedTx.feeThbSatang, 0);
       expect(linkedTx.withholdingTaxSatang, 8400);
       expect(linkedTx.note, 'FY2025 div updated');
 

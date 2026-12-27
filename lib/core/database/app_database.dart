@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'tables/all_tables.dart';
 import 'daos/accounts_dao.dart';
@@ -73,7 +74,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.connection);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
   @override
   MigrationStrategy get migration {
@@ -95,6 +96,7 @@ class AppDatabase extends _$AppDatabase {
           }
           await _ensureAllColumnsExist(m);
           await _ensureAllIndexesExist();
+          await applyV16DataRepairs();
           await customStatement('PRAGMA user_version = $schemaVersion;');
           return;
         }
@@ -184,6 +186,10 @@ class AppDatabase extends _$AppDatabase {
           await _safeAddColumn(m, transactions, transactions.recurringRuleId);
           await _safeAddColumn(m, transactions, transactions.occurrenceKey);
         }
+        if (from < 16) {
+          await applyV16DataRepairs();
+          await _ensureAllIndexesExist();
+        }
       },
       beforeOpen: (details) async {
         await customStatement('PRAGMA foreign_keys = ON;');
@@ -269,7 +275,7 @@ class AppDatabase extends _$AppDatabase {
       'CREATE INDEX IF NOT EXISTS idx_trans_import_batch ON transactions (import_batch_id);',
       'CREATE INDEX IF NOT EXISTS idx_lots_asset ON investment_lots (asset_id);',
       'CREATE INDEX IF NOT EXISTS idx_sales_lot ON investment_sales (lot_id);',
-      'CREATE INDEX IF NOT EXISTS idx_snapshots_acc_date ON account_snapshots (account_id, snapshot_date);',
+      'CREATE INDEX IF NOT EXISTS idx_snapshots_acc_date ON balance_snapshots (account_id, snapshot_date);',
       'CREATE INDEX IF NOT EXISTS idx_incomes_asset ON investment_incomes (asset_id);',
     ];
     for (final sql in indexSqls) {
@@ -277,6 +283,126 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(sql);
       } catch (_) {}
     }
+  }
+
+  /// Idempotent data-integrity repairs for Schema v16:
+  /// 1. Fixes the seeded 35% Thai tax bracket typo (50,000,001 -> 500,000,001 satang).
+  /// 2. Repairs legacy investment_income transactions that stored NET instead of GROSS
+  ///    in amount_thb_satang (which caused double WHT deduction in cash balances).
+  /// 3. Aligns legacy seeded financial_health_settings metric codes and percentage units.
+  Future<void> applyV16DataRepairs() async {
+    final now = DateTime.now();
+
+    // 1. Repair 35% tax bracket typo in tax_rules
+    try {
+      final rules = await select(taxRules).get();
+      for (final rule in rules) {
+        try {
+          final decoded = jsonDecode(rule.bracketsJson);
+          if (decoded is! List) continue;
+          bool changed = false;
+          final updatedList = <dynamic>[];
+          for (final item in decoded) {
+            if (item is Map<String, dynamic>) {
+              final minSatang = (item['minSatang'] as num?)?.toInt();
+              final maxSatang = item['maxSatang'];
+              final rate = double.tryParse(item['ratePercent']?.toString() ?? '');
+              if (minSatang == 50000001 && maxSatang == null && rate == 35.0) {
+                updatedList.add({
+                  ...item,
+                  'minSatang': 500000001,
+                });
+                changed = true;
+                continue;
+              }
+            }
+            updatedList.add(item);
+          }
+          if (changed) {
+            await (update(taxRules)..where((r) => r.id.equals(rule.id))).write(
+              TaxRulesCompanion(
+                bracketsJson: Value(jsonEncode(updatedList)),
+                updatedAt: Value(now),
+              ),
+            );
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // 2. Repair legacy dividend/interest transactions storing NET instead of GROSS
+    try {
+      final incomes = await (select(investmentIncomes)
+            ..where((i) => i.withholdingTaxThbSatang.isBiggerThanValue(0)))
+          .get();
+      for (final inc in incomes) {
+        if (inc.grossAmountThbSatang == inc.netAmountThbSatang) continue;
+        final tx = await (select(transactions)..where((t) => t.id.equals(inc.transactionId)))
+            .getSingleOrNull();
+        if (tx != null && tx.amountThbSatang == inc.netAmountThbSatang) {
+          await (update(transactions)..where((t) => t.id.equals(tx.id))).write(
+            TransactionsCompanion(
+              amountThbSatang: Value(inc.grossAmountThbSatang),
+              feeThbSatang: const Value(0),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+    } catch (_) {}
+
+    // 3. Repair legacy seeded financial_health_settings metric codes & 100x wrong percentage units
+    try {
+      final existingSettings = await select(financialHealthSettings).get();
+      final existingCodes = existingSettings.map((s) => s.metricCode).toSet();
+
+      const legacyRenameMap = {
+        'liquidity': 'basic_liquidity',
+        'debt_burden': 'debt_to_asset',
+        'debt_service': 'dti',
+      };
+      const legacyUnitFixMap = {
+        'savings_rate': ('0.1', '10.0'),
+        'investment_ratio': ('0.5', '50.0'),
+        'debt_to_asset': ('0.5', '50.0'),
+        'dti': ('0.4', '40.0'),
+      };
+
+      for (final s in existingSettings) {
+        String nextCode = s.metricCode;
+        String nextTarget = s.targetValue;
+        bool changed = false;
+
+        final renamed = legacyRenameMap[nextCode];
+        if (renamed != null && !existingCodes.contains(renamed)) {
+          existingCodes.add(renamed);
+          nextCode = renamed;
+          changed = true;
+        }
+
+        final unitFix = legacyUnitFixMap[nextCode];
+        if (unitFix != null && nextTarget.trim() == unitFix.$1) {
+          nextTarget = unitFix.$2;
+          changed = true;
+        }
+
+        if (changed) {
+          await (update(financialHealthSettings)..where((f) => f.id.equals(s.id))).write(
+            FinancialHealthSettingsCompanion(
+              metricCode: Value(nextCode),
+              targetValue: Value(nextTarget),
+              updatedAt: Value(now),
+            ),
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Rollback companion for Schema v16 -> v15 (reverts user_version; preserves data safely).
+  Future<void> rollbackV16ToV15() async {
+    await customStatement('DROP INDEX IF EXISTS idx_snapshots_acc_date;');
+    await customStatement('PRAGMA user_version = 15;');
   }
 }
 

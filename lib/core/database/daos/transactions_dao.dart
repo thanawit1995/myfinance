@@ -839,17 +839,62 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase> with _$TransactionsD
     return count > 0;
   }
 
+  /// Helper to safely delete FK child rows referencing [txIds] before hard-deleting transactions.
+  Future<void> _deleteTransactionChildren(List<String> txIds) async {
+    if (txIds.isEmpty) return;
+
+    // 1. Delete investment sales referencing these transactions directly
+    await (delete(attachedDatabase.investmentSales)
+          ..where((s) => s.sellTransactionId.isIn(txIds)))
+        .go();
+
+    // 2. Delete investment sales referencing lots bought by these transactions, then delete those lots
+    final lots = await (select(attachedDatabase.investmentLots)
+          ..where((l) => l.buyTransactionId.isIn(txIds)))
+        .get();
+    final lotIds = lots.map((l) => l.id).toList();
+    if (lotIds.isNotEmpty) {
+      await (delete(attachedDatabase.investmentSales)
+            ..where((s) => s.lotId.isIn(lotIds)))
+          .go();
+      await (delete(attachedDatabase.investmentLots)
+            ..where((l) => l.id.isIn(lotIds)))
+          .go();
+    }
+
+    // 3. Delete investment incomes, credit card installments, and foreign remittances referencing these transactions
+    await (delete(attachedDatabase.investmentIncomes)
+          ..where((i) => i.transactionId.isIn(txIds)))
+        .go();
+    await (delete(attachedDatabase.creditCardInstallments)
+          ..where((c) => c.transactionId.isIn(txIds)))
+        .go();
+    await (delete(attachedDatabase.foreignRemittances)
+          ..where((r) => r.remittanceTransactionId.isIn(txIds)))
+        .go();
+  }
+
   /// Permanently deletes a transaction (hard delete, cannot be undone).
   Future<void> permanentlyDeleteTransaction(String id) async {
-    await (delete(transactions)..where((t) => t.id.equals(id))).go();
+    await transaction(() async {
+      await _deleteTransactionChildren([id]);
+      await (delete(transactions)..where((t) => t.id.equals(id))).go();
+    });
   }
 
   /// Auto-purges transactions that have been in the trash for more than 30 days.
   Future<int> cleanupExpiredDeletedTransactions() async {
     final cutoff = DateTime.now().subtract(const Duration(days: 30));
-    return (delete(transactions)
-          ..where((t) => t.deletedAt.isNotNull() & t.deletedAt.isSmallerThanValue(cutoff)))
-        .go();
+    return transaction(() async {
+      final expired = await (select(transactions)
+            ..where((t) => t.deletedAt.isNotNull() & t.deletedAt.isSmallerThanValue(cutoff)))
+          .get();
+      if (expired.isEmpty) return 0;
+
+      final expiredIds = expired.map((t) => t.id).toList();
+      await _deleteTransactionChildren(expiredIds);
+      return (delete(transactions)..where((t) => t.id.isIn(expiredIds))).go();
+    });
   }
 
   /// ค้นหาและล้างรายการธุรกรรมที่ซ้ำกัน (Deduplicate)

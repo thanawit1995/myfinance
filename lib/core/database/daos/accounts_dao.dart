@@ -246,13 +246,61 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
     return list.length;
   }
 
-  /// Permanently deletes an account and its transactions (Hard Delete).
+  /// Permanently deletes an account and its transactions (Hard Delete),
+  /// safely cleaning up child FK rows first.
   Future<void> permanentlyDeleteAccount(String accountId) async {
-    await (delete(transactions)
-          ..where((t) =>
-              t.sourceAccountId.equals(accountId) | t.destinationAccountId.equals(accountId)))
-        .go();
-    await (delete(accounts)..where((a) => a.id.equals(accountId))).go();
+    await transaction(() async {
+      final txs = await (select(transactions)
+            ..where((t) =>
+                t.sourceAccountId.equals(accountId) | t.destinationAccountId.equals(accountId)))
+          .get();
+      final txIds = txs.map((t) => t.id).toList();
+
+      if (txIds.isNotEmpty) {
+        await (delete(attachedDatabase.investmentSales)
+              ..where((s) => s.sellTransactionId.isIn(txIds)))
+            .go();
+        final lots = await (select(attachedDatabase.investmentLots)
+              ..where((l) => l.buyTransactionId.isIn(txIds)))
+            .get();
+        final lotIds = lots.map((l) => l.id).toList();
+        if (lotIds.isNotEmpty) {
+          await (delete(attachedDatabase.investmentSales)..where((s) => s.lotId.isIn(lotIds))).go();
+        }
+        await (delete(attachedDatabase.investmentLots)
+              ..where((l) => l.buyTransactionId.isIn(txIds)))
+            .go();
+        await (delete(attachedDatabase.investmentIncomes)
+              ..where((i) => i.transactionId.isIn(txIds)))
+            .go();
+        await (delete(attachedDatabase.creditCardInstallments)
+              ..where((c) => c.transactionId.isIn(txIds)))
+            .go();
+        await (delete(attachedDatabase.foreignRemittances)
+              ..where((r) => r.remittanceTransactionId.isIn(txIds)))
+            .go();
+        await (delete(transactions)..where((t) => t.id.isIn(txIds))).go();
+      }
+
+      await (delete(attachedDatabase.creditCardInstallments)
+            ..where((c) => c.accountId.equals(accountId)))
+          .go();
+      await (delete(attachedDatabase.foreignRemittances)
+            ..where((r) =>
+                r.sourceAccountId.equals(accountId) | r.destinationAccountId.equals(accountId)))
+          .go();
+      await (delete(attachedDatabase.balanceSnapshots)
+            ..where((s) => s.accountId.equals(accountId)))
+          .go();
+      await (delete(attachedDatabase.recurringRules)
+            ..where((r) =>
+                r.sourceAccountId.equals(accountId) | r.destinationAccountId.equals(accountId)))
+          .go();
+      await (update(attachedDatabase.liabilities)
+            ..where((l) => l.linkedAccountId.equals(accountId)))
+          .write(const LiabilitiesCompanion(linkedAccountId: Value(null)));
+      await (delete(accounts)..where((a) => a.id.equals(accountId))).go();
+    });
   }
 
   /// Cleans up any accounts that have been in the trash for more than 30 days.
@@ -267,10 +315,14 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
     return expired.length;
   }
 
-  /// Fetches the latest USD to THB exchange rate from fx_rates table.
-  Future<Decimal> getLatestUsdFxRate() async {
+  /// Fetches the latest [baseCurrency] to THB exchange rate from fx_rates table.
+  Future<Decimal> getLatestFxRate(String baseCurrency) async {
+    if (baseCurrency == 'THB') return Decimal.one;
     final rateRow = await (attachedDatabase.select(attachedDatabase.fxRates)
-          ..where((f) => f.baseCurrency.equals('USD') & f.targetCurrency.equals('THB') & f.deletedAt.isNull())
+          ..where((f) =>
+              f.baseCurrency.equals(baseCurrency) &
+              f.targetCurrency.equals('THB') &
+              f.deletedAt.isNull())
           ..orderBy([(f) => OrderingTerm.desc(f.effectiveDate), (f) => OrderingTerm.desc(f.createdAt)])
           ..limit(1))
         .getSingleOrNull();
@@ -281,7 +333,23 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
         return parsed;
       }
     }
-    return Decimal.parse('35.000000');
+    if (baseCurrency == 'USD') return Decimal.parse('35.000000');
+    return Decimal.one;
+  }
+
+  /// Fetches the latest USD to THB exchange rate from fx_rates table.
+  Future<Decimal> getLatestUsdFxRate() => getLatestFxRate('USD');
+
+  static int _withholdingTaxInAccountCurrency(Transaction t, {required bool isForeign}) {
+    if (t.withholdingTaxSatang <= 0) return 0;
+    if (!isForeign) return t.withholdingTaxSatang;
+    final fx = Decimal.tryParse(t.fxRate);
+    if (fx == null || fx <= Decimal.zero) return 0;
+    return (Decimal.fromInt(t.withholdingTaxSatang) / fx)
+        .toDecimal(scaleOnInfinitePrecision: 10)
+        .round()
+        .toBigInt()
+        .toInt();
   }
 
   /// Calculates the real-time balance of an account in its native integer satang/cents directly from the ledger.
@@ -305,34 +373,40 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
     int balance = 0;
 
     // Deposit / Cash / Asset account logic
-      for (final t in transList) {
-        final amount = isForeign ? t.amountOriginalSatang : t.amountThbSatang;
-        final fee = isForeign ? 0 : t.feeThbSatang;
+    for (final t in transList) {
+      final amount = isForeign ? t.amountOriginalSatang : t.amountThbSatang;
+      final fee = isForeign ? 0 : t.feeThbSatang;
 
-        if (t.sourceAccountId == accountId) {
-          if (t.transactionType == 'income') {
-            // Only cleared income transactions are included in real-time cash balance
-            if (t.isCleared) {
-              final netIncome = amount - (isForeign ? 0 : t.withholdingTaxSatang);
-              balance += netIncome;
-            }
-          } else if (t.transactionType == 'expense') {
-            balance -= (amount + fee);
-          } else if (t.transactionType == 'transfer') {
-            balance -= (amount + fee);
-          } else if (t.transactionType == 'invest_buy') {
-            balance -= (amount + fee);
+      if (t.sourceAccountId == accountId) {
+        if (t.transactionType == 'income') {
+          // Only cleared income transactions are included in real-time cash balance
+          if (t.isCleared) {
+            final wht = _withholdingTaxInAccountCurrency(t, isForeign: isForeign);
+            balance += (amount - wht);
           }
-        }
-
-        if (t.destinationAccountId == accountId) {
-          if (t.transactionType == 'transfer') {
-            balance += amount;
-          } else if (t.transactionType == 'invest_sell') {
-            balance += amount;
-          }
+        } else if (t.transactionType == 'expense') {
+          balance -= (amount + fee);
+        } else if (t.transactionType == 'transfer') {
+          balance -= (amount + fee);
+        } else if (t.transactionType == 'invest_buy') {
+          balance -= (amount + fee);
         }
       }
+
+      if (t.destinationAccountId == accountId) {
+        if (t.transactionType == 'transfer') {
+          balance += amount;
+        } else if (t.transactionType == 'invest_sell') {
+          balance += amount;
+        } else if (t.transactionType == 'income' &&
+            (t.sourceAccountId == null || t.sourceAccountId!.isEmpty) &&
+            t.isCleared) {
+          // Handle legacy or sell-proceed income rows that only set destinationAccountId
+          final wht = _withholdingTaxInAccountCurrency(t, isForeign: isForeign);
+          balance += (amount - wht);
+        }
+      }
+    }
 
     return balance;
   }
@@ -350,7 +424,7 @@ class AccountsDao extends DatabaseAccessor<AppDatabase> with _$AccountsDaoMixin 
       return (nativeBalanceSatang: nativeBalance, thbEquivalentSatang: nativeBalance, fxRate: Decimal.one);
     }
 
-    final fxRate = await getLatestUsdFxRate();
+    final fxRate = await getLatestFxRate(account.currencyCode);
     final thbEquivalent = (Decimal.fromInt(nativeBalance) * fxRate).round().toBigInt().toInt();
 
     return (nativeBalanceSatang: nativeBalance, thbEquivalentSatang: thbEquivalent, fxRate: fxRate);

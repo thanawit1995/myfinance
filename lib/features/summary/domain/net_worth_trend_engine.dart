@@ -319,9 +319,23 @@ class NetWorthTrendEngine {
 
         if (t.transactionType == 'income') {
           if (t.isCleared) {
-            final netIncome = amount - (isForeign ? 0 : t.withholdingTaxSatang);
+            int wht = 0;
+            if (t.withholdingTaxSatang > 0) {
+              if (!isForeign) {
+                wht = t.withholdingTaxSatang;
+              } else {
+                final fx = Decimal.tryParse(t.fxRate);
+                if (fx != null && fx > Decimal.zero) {
+                  wht = (Decimal.fromInt(t.withholdingTaxSatang) / fx)
+                      .toDecimal(scaleOnInfinitePrecision: 10)
+                      .round()
+                      .toBigInt()
+                      .toInt();
+                }
+              }
+            }
             nativeBalances[srcAcc.id] =
-                (nativeBalances[srcAcc.id] ?? 0) + netIncome;
+                (nativeBalances[srcAcc.id] ?? 0) + (amount - wht);
           }
         } else if (t.transactionType == 'expense' ||
             t.transactionType == 'transfer' ||
@@ -341,6 +355,26 @@ class NetWorthTrendEngine {
         if (t.transactionType == 'transfer' ||
             t.transactionType == 'invest_sell') {
           nativeBalances[dstAcc.id] = (nativeBalances[dstAcc.id] ?? 0) + amount;
+        } else if (t.transactionType == 'income' &&
+            (t.sourceAccountId == null || t.sourceAccountId!.isEmpty) &&
+            t.isCleared) {
+          int wht = 0;
+          if (t.withholdingTaxSatang > 0) {
+            if (!isForeign) {
+              wht = t.withholdingTaxSatang;
+            } else {
+              final fx = Decimal.tryParse(t.fxRate);
+              if (fx != null && fx > Decimal.zero) {
+                wht = (Decimal.fromInt(t.withholdingTaxSatang) / fx)
+                    .toDecimal(scaleOnInfinitePrecision: 10)
+                    .round()
+                    .toBigInt()
+                    .toInt();
+              }
+            }
+          }
+          nativeBalances[dstAcc.id] =
+              (nativeBalances[dstAcc.id] ?? 0) + (amount - wht);
         }
       }
     }

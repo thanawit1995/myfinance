@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:decimal/decimal.dart';
 
 class TaxBracket {
   final int minSatang;
@@ -111,6 +112,18 @@ class TaxCalculationResult {
 }
 
 class TaxCalculatorEngine {
+  static final Decimal _hundred = Decimal.fromInt(100);
+
+  static int _applyPercentSatang(int amountSatang, Decimal percent) {
+    if (amountSatang <= 0 || percent <= Decimal.zero) return 0;
+    final ratio = (Decimal.fromInt(amountSatang) * percent) / _hundred;
+    return ratio.toDecimal(scaleOnInfinitePrecision: 10).round().toBigInt().toInt();
+  }
+
+  static Decimal _percentDecimal(double ratePercent) {
+    return Decimal.parse(ratePercent.toString());
+  }
+
   /// Calculates personal income tax line-by-line based on dynamic tax rules.
   static TaxCalculationResult calculateTax({
     required int taxYear,
@@ -147,41 +160,50 @@ class TaxCalculatorEngine {
     for (final inc in incomes) {
       if (inc.taxCategory == 'non_taxable') continue;
 
-      totalWht += inc.withholdingTaxSatang;
-
       switch (inc.taxCategory) {
         case '40_1':
+          totalWht += inc.withholdingTaxSatang;
           gross401 += inc.grossSatang;
           break;
         case '40_2':
+          totalWht += inc.withholdingTaxSatang;
           gross402 += inc.grossSatang;
           break;
         case '40_4_interest':
+          totalWht += inc.withholdingTaxSatang;
           gross404Interest += inc.grossSatang;
           break;
         case '40_4_dividend_th':
           if (includeThaiDividends) {
-            gross404DividendTh += inc.grossSatang;
+            // Thai Revenue Code §47 bis: dividend tax credit must be grossed up into assessable income.
+            totalWht += inc.withholdingTaxSatang;
+            gross404DividendTh += inc.grossSatang + inc.dividendTaxCreditSatang;
             totalDividendCredit += inc.dividendTaxCreditSatang;
           }
           break;
         case '40_4_dividend_foreign':
+          totalWht += inc.withholdingTaxSatang;
           gross404DividendForeign += inc.grossSatang;
           break;
         case '40_4_crypto':
         case '40_4_foreign_stock_gain':
+          totalWht += inc.withholdingTaxSatang;
           gross404CapitalGains += inc.grossSatang;
           break;
         case '40_6_medical':
+          totalWht += inc.withholdingTaxSatang;
           gross406Medical += inc.grossSatang;
           break;
         case '40_8':
+          totalWht += inc.withholdingTaxSatang;
           gross408 += inc.grossSatang;
           break;
         case 'foreign_taxable':
+          totalWht += inc.withholdingTaxSatang;
           grossForeignTaxable += inc.grossSatang;
           break;
         default:
+          totalWht += inc.withholdingTaxSatang;
           gross408 += inc.grossSatang;
           break;
       }
@@ -214,7 +236,7 @@ class TaxCalculatorEngine {
     final combined401And402 = gross401 + gross402;
     int exp401And402 = 0;
     if (combined401And402 > 0) {
-      final calc = (combined401And402 * (expenseRate401And402Percent / 100.0)).round();
+      final calc = _applyPercentSatang(combined401And402, _percentDecimal(expenseRate401And402Percent));
       exp401And402 = min(calc, expenseMax401And402Satang);
       steps.add('2. หักค่าใช้จ่าย 40(1)+(2): ฿${(exp401And402 / 100).toStringAsFixed(2)} (อัตรา $expenseRate401And402Percent% เพดาน ฿${(expenseMax401And402Satang / 100).toStringAsFixed(2)})');
     }
@@ -222,14 +244,14 @@ class TaxCalculatorEngine {
     // 40(6) Medical: Flat 60%
     int exp406 = 0;
     if (gross406Medical > 0) {
-      exp406 = (gross406Medical * (flatExpense406MedicalPercent / 100.0)).round();
+      exp406 = _applyPercentSatang(gross406Medical, _percentDecimal(flatExpense406MedicalPercent));
       steps.add('  - หักค่าใช้จ่าย 40(6) การประกอบโรคศิลปะ ($flatExpense406MedicalPercent%): ฿${(exp406 / 100).toStringAsFixed(2)}');
     }
 
     // 40(8): Flat 60%
     int exp408 = 0;
     if (gross408 > 0) {
-      exp408 = (gross408 * (flatExpense408Percent / 100.0)).round();
+      exp408 = _applyPercentSatang(gross408, _percentDecimal(flatExpense408Percent));
       steps.add('  - หักค่าใช้จ่าย 40(8) เหมา ($flatExpense408Percent%): ฿${(exp408 / 100).toStringAsFixed(2)}');
     }
 
@@ -257,8 +279,11 @@ class TaxCalculatorEngine {
     for (final d in deductions) {
       switch (d.code) {
         case 'spouse':
-          totalAllowances += spouseAllowanceSatang;
-          steps.add('  - ลดหย่อนคู่สมรส: ฿${(spouseAllowanceSatang / 100).toStringAsFixed(2)}');
+          if (d.amountSatang > 0) {
+            final allowedSpouse = min(d.amountSatang, spouseAllowanceSatang);
+            totalAllowances += allowedSpouse;
+            steps.add('  - ลดหย่อนคู่สมรส: ฿${(allowedSpouse / 100).toStringAsFixed(2)}');
+          }
           break;
         case 'child':
           totalAllowances += d.amountSatang;
@@ -340,10 +365,10 @@ class TaxCalculatorEngine {
     final gpfMax = (deductionLimits['gpfMaxSatang'] as num?)?.toInt() ?? 50000000;
     final retirementCombined = (deductionLimits['retirementGroupCombinedMaxSatang'] as num?)?.toInt() ?? 50000000;
 
-    final cappedSsf = min(ssf, min(ssfMax, (totalGross * 0.30).round()));
-    final cappedRmf = min(rmf, min(rmfMax, (totalGross * 0.30).round()));
-    final cappedPvd = min(pvd, min(pvdMax, (totalGross * 0.15).round()));
-    final cappedGpf = min(gpf, min(gpfMax, (totalGross * 0.30).round()));
+    final cappedSsf = min(ssf, min(ssfMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
+    final cappedRmf = min(rmf, min(rmfMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
+    final cappedPvd = min(pvd, min(pvdMax, _applyPercentSatang(totalGross, Decimal.fromInt(15))));
+    final cappedGpf = min(gpf, min(gpfMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
     final allowedRetirement = min(cappedSsf + cappedRmf + cappedPvd + cappedGpf, retirementCombined);
     if (allowedRetirement > 0) {
       totalAllowances += allowedRetirement;
@@ -352,7 +377,7 @@ class TaxCalculatorEngine {
 
     // ThaiESG (Separate Cap 300,000 THB, max 30%)
     final thaiEsgMax = (deductionLimits['thaiEsgMaxSatang'] as num?)?.toInt() ?? 30000000;
-    final allowedThaiEsg = min(thaiEsg, min(thaiEsgMax, (totalGross * 0.30).round()));
+    final allowedThaiEsg = min(thaiEsg, min(thaiEsgMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
     if (allowedThaiEsg > 0) {
       totalAllowances += allowedThaiEsg;
       steps.add('  - กองทุน ThaiESG (เพดาน ฿300,000): ฿${(allowedThaiEsg / 100).toStringAsFixed(2)}');
@@ -361,15 +386,17 @@ class TaxCalculatorEngine {
     // Pre-donation Income
     final preDonationIncome = max(0, incomeAfterExpense - totalAllowances);
 
-    // Donations (Education 2x max 10%, General max 10%)
+    // Donations (Education 2x max 10%, General max 10% of remaining income after education donation)
+    int allowedEdu = 0;
     if (eduDonations > 0) {
-      final maxEdu = (preDonationIncome * 0.10).round();
-      final allowedEdu = min(eduDonations * 2, maxEdu);
+      final maxEdu = _applyPercentSatang(preDonationIncome, Decimal.fromInt(10));
+      allowedEdu = min(eduDonations * 2, maxEdu);
       totalAllowances += allowedEdu;
       steps.add('  - บริจาคเพื่อการศึกษา/กีฬา (2 เท่า เพดาน 10%): ฿${(allowedEdu / 100).toStringAsFixed(2)}');
     }
     if (generalDonations > 0) {
-      final maxGen = (preDonationIncome * 0.10).round();
+      final afterEduIncome = max(0, preDonationIncome - allowedEdu);
+      final maxGen = _applyPercentSatang(afterEduIncome, Decimal.fromInt(10));
       final allowedGen = min(generalDonations, maxGen);
       totalAllowances += allowedGen;
       steps.add('  - บริจาคทั่วไป (เพดาน 10%): ฿${(allowedGen / 100).toStringAsFixed(2)}');
@@ -384,14 +411,21 @@ class TaxCalculatorEngine {
     final bracketRows = <BracketCalculationRow>[];
 
     for (final b in brackets) {
-      if (netTaxableIncome <= b.minSatang) continue;
+      final isInclusiveLower = b.minSatang > 0 && (b.minSatang % 100 == 1);
+      if (isInclusiveLower) {
+        if (netTaxableIncome < b.minSatang) continue;
+      } else {
+        if (netTaxableIncome <= b.minSatang) continue;
+      }
 
       final rangeMax = b.maxSatang ?? netTaxableIncome;
       final upper = min(netTaxableIncome, rangeMax);
-      final taxableAmount = upper - b.minSatang + 1;
+      final taxableAmount = b.minSatang == 0
+          ? upper
+          : (isInclusiveLower ? (upper - b.minSatang + 1) : (upper - b.minSatang));
 
       if (taxableAmount > 0) {
-        final taxForBracket = (taxableAmount * (b.ratePercent / 100.0)).round();
+        final taxForBracket = _applyPercentSatang(taxableAmount, _percentDecimal(b.ratePercent));
         computedTax += taxForBracket;
 
         final label = b.maxSatang != null
@@ -493,17 +527,19 @@ class TaxCalculatorEngine {
     );
 
     // Total tax burden for Strategy 1 vs Strategy 2
-    // With dividends: netTaxDue is (computedTax - totalWht - totalDividendCredit)
-    // With Final Tax: user paid 10% WHT on dividends, plus netTaxDue of other incomes
-    int thaiDividendSatang = 0;
+    // Strategy 1 (Include): total tax borne = progressive tax - dividend tax credit
+    // Strategy 2 (Final Tax): total tax borne = progressive tax on non-dividend income + 10% final tax on Thai dividends
+    int finalTaxPaidOnDividends = 0;
     for (final inc in incomes) {
       if (inc.taxCategory == '40_4_dividend_th') {
-        thaiDividendSatang += inc.grossSatang;
+        finalTaxPaidOnDividends += inc.withholdingTaxSatang > 0
+            ? inc.withholdingTaxSatang
+            : _applyPercentSatang(inc.grossSatang, Decimal.fromInt(10));
       }
     }
-    final finalTaxPaidOnDividends = (thaiDividendSatang * 0.10).round();
-    final totalCostFinalTax = finalTaxDividends.netTaxDueSatang + finalTaxPaidOnDividends;
-    final totalCostWithDividends = withDividends.netTaxDueSatang + finalTaxPaidOnDividends;
+    final totalCostFinalTax = finalTaxDividends.computedTaxSatang + finalTaxPaidOnDividends;
+    final totalCostWithDividends =
+        withDividends.computedTaxSatang - withDividends.totalDividendTaxCreditSatang;
 
     final isFinalTaxBetter = totalCostFinalTax < totalCostWithDividends;
     final diff = (totalCostWithDividends - totalCostFinalTax).abs();

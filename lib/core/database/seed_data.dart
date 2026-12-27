@@ -361,9 +361,9 @@ class SeedData {
     final healthMetrics = [
       FinancialHealthSettingsCompanion.insert(
         id: 'hlth-0000-4000-8000-000000000001',
-        metricCode: 'liquidity',
+        metricCode: 'basic_liquidity',
         targetOperator: '>',
-        targetValue: '1',
+        targetValue: '1.0',
         createdAt: now,
         updatedAt: now,
       ),
@@ -371,23 +371,23 @@ class SeedData {
         id: 'hlth-0000-4000-8000-000000000002',
         metricCode: 'emergency_fund',
         targetOperator: '>=',
-        targetValue: '6',
+        targetValue: '6.0',
         createdAt: now,
         updatedAt: now,
       ),
       FinancialHealthSettingsCompanion.insert(
         id: 'hlth-0000-4000-8000-000000000003',
-        metricCode: 'debt_burden',
+        metricCode: 'debt_to_asset',
         targetOperator: '<',
-        targetValue: '0.5',
+        targetValue: '50.0',
         createdAt: now,
         updatedAt: now,
       ),
       FinancialHealthSettingsCompanion.insert(
         id: 'hlth-0000-4000-8000-000000000004',
-        metricCode: 'debt_service',
+        metricCode: 'dti',
         targetOperator: '<',
-        targetValue: '0.4',
+        targetValue: '40.0',
         createdAt: now,
         updatedAt: now,
       ),
@@ -413,7 +413,7 @@ class SeedData {
         id: 'hlth-0000-4000-8000-000000000007',
         metricCode: 'savings_rate',
         targetOperator: '>',
-        targetValue: '0.1',
+        targetValue: '10.0',
         createdAt: now,
         updatedAt: now,
       ),
@@ -421,7 +421,7 @@ class SeedData {
         id: 'hlth-0000-4000-8000-000000000008',
         metricCode: 'investment_ratio',
         targetOperator: '>',
-        targetValue: '0.5',
+        targetValue: '50.0',
         createdAt: now,
         updatedAt: now,
       ),
@@ -444,7 +444,7 @@ class SeedData {
   {"minSatang": 75000001, "maxSatang": 100000000, "ratePercent": "20.0"},
   {"minSatang": 100000001, "maxSatang": 200000000, "ratePercent": "25.0"},
   {"minSatang": 200000001, "maxSatang": 500000000, "ratePercent": "30.0"},
-  {"minSatang": 50000001, "maxSatang": null, "ratePercent": "35.0"}
+  {"minSatang": 500000001, "maxSatang": null, "ratePercent": "35.0"}
 ]
 ''';
 

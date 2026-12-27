@@ -54,6 +54,7 @@ class SyncState {
     bool? isBackgroundSyncing,
     DateTime? lastSyncAt,
     String? errorMessage,
+    bool clearError = false,
     String? masterDeviceName,
     int? totalSynced,
     List<String>? missingCloudTables,
@@ -62,7 +63,7 @@ class SyncState {
         status: status ?? this.status,
         isBackgroundSyncing: isBackgroundSyncing ?? this.isBackgroundSyncing,
         lastSyncAt: lastSyncAt ?? this.lastSyncAt,
-        errorMessage: errorMessage ?? this.errorMessage,
+        errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
         masterDeviceName: masterDeviceName ?? this.masterDeviceName,
         totalSynced: totalSynced ?? this.totalSynced,
         missingCloudTables: missingCloudTables ?? this.missingCloudTables,
@@ -406,6 +407,89 @@ class SyncService extends StateNotifier<SyncState> {
     }
   }
 
+  /// Applies a safety overlap buffer to delta pull timestamps so minor clock skew
+  /// between devices never causes rows updated near [lastSync] to be skipped.
+  static DateTime? computeClockSkewSafePullSince(
+    DateTime? lastSync, {
+    Duration buffer = const Duration(seconds: 60),
+  }) {
+    if (lastSync == null) return null;
+    return lastSync.subtract(buffer);
+  }
+
+  /// Returns cloud row IDs that are not present in [localKeptIds] (for safe upsert-then-prune).
+  static List<String> computeStaleCloudIds({
+    required Iterable<String> cloudIds,
+    required Set<String> localKeptIds,
+  }) {
+    final stale = <String>[];
+    for (final id in cloudIds) {
+      if (id.isNotEmpty && !id.startsWith('__') && !localKeptIds.contains(id)) {
+        stale.add(id);
+      }
+    }
+    return stale;
+  }
+
+  /// Paginated PostgREST fetch so tables exceeding 1,000 rows are never silently truncated.
+  Future<List<dynamic>> _fetchAllCloudRows(
+    String tableName,
+    String userId, {
+    String columns = '*',
+    DateTime? updatedAfter,
+    int pageSize = 1000,
+  }) async {
+    final allRows = <dynamic>[];
+    var offset = 0;
+    final effectiveAfter = computeClockSkewSafePullSince(updatedAfter);
+    final effectiveAfterIso = effectiveAfter?.toUtc().toIso8601String();
+
+    while (true) {
+      var filter = _supabase.from(tableName).select(columns).eq('user_id', userId);
+      if (effectiveAfterIso != null) {
+        filter = filter.gt('updated_at', effectiveAfterIso);
+      }
+      final page = await filter
+          .order('id', ascending: true)
+          .range(offset, offset + pageSize - 1) as List<dynamic>;
+      allRows.addAll(page);
+      if (page.length < pageSize) break;
+      offset += pageSize;
+    }
+    return allRows;
+  }
+
+  /// Safely deletes only stale cloud rows (those not in [localKeptIds]) in chunks,
+  /// executed strictly AFTER local rows have already been upserted to cloud.
+  Future<void> _pruneStaleCloudRows(
+    String tableName,
+    String userId,
+    Set<String> localKeptIds,
+  ) async {
+    try {
+      final existingCloud = await _fetchAllCloudRows(
+        tableName,
+        userId,
+        columns: 'id',
+      );
+      final cloudIds = existingCloud
+          .map((r) => (r as Map<String, dynamic>)['id'] as String?)
+          .whereType<String>();
+      final staleIds = computeStaleCloudIds(
+        cloudIds: cloudIds,
+        localKeptIds: localKeptIds,
+      );
+      if (staleIds.isEmpty) return;
+      const chunkSize = 150;
+      for (var i = 0; i < staleIds.length; i += chunkSize) {
+        final chunk = staleIds.sublist(i, math.min(i + chunkSize, staleIds.length));
+        await _supabase.from(tableName).delete().eq('user_id', userId).inFilter('id', chunk);
+      }
+    } catch (e) {
+      debugPrint('[Sync] Prune stale rows note ($tableName): $e');
+    }
+  }
+
   /// ตั้งค่าสถานะเปิด-ปิด Quick Startup Sync
   static Future<void> setQuickStartupSyncEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
@@ -588,7 +672,7 @@ class SyncService extends StateNotifier<SyncState> {
         await _syncBudgets(userId, pushSince, pushOnly: true);
       }
       if (tablesToPush.contains('recurring_rules')) {
-        await _syncRecurring(userId, pushSince, pushOnly: true);
+        await _syncRecurring(userId, pushSince, pushOnly: true, throwOnPushError: true);
       }
       if (tablesToPush.contains('balance_snapshots')) {
         await _syncBalanceSnapshots(userId, pushSince, pushOnly: true);
@@ -619,7 +703,9 @@ class SyncService extends StateNotifier<SyncState> {
       }
       pushSucceeded = true;
     } catch (e) {
-      debugPrint('[Sync] Silent push error: $e');
+      // Re-queue failed tables and keep _lastPushAt unchanged so edits are never silently lost
+      _pendingPushTables.addAll(tablesToPush);
+      debugPrint('[Sync] Silent push error (re-queued ${tablesToPush.length} tables): $e');
     } finally {
       if (pushSucceeded) {
         _lastPushAt = DateTime.now();
@@ -660,8 +746,8 @@ class SyncService extends StateNotifier<SyncState> {
 
     _beginSyncLock();
     state = silent
-        ? state.copyWith(isBackgroundSyncing: true, errorMessage: null)
-        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, errorMessage: null);
+        ? state.copyWith(isBackgroundSyncing: true, clearError: true)
+        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, clearError: true);
 
     int pulledRows = 0;
     int repairedRows = 0;
@@ -881,8 +967,8 @@ class SyncService extends StateNotifier<SyncState> {
 
     _beginSyncLock();
     state = silent
-        ? state.copyWith(isBackgroundSyncing: true, errorMessage: null)
-        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, errorMessage: null);
+        ? state.copyWith(isBackgroundSyncing: true, clearError: true)
+        : state.copyWith(status: SyncStatus.syncing, isBackgroundSyncing: false, clearError: true);
 
     int txPushed = 0;
     int totalPulled = 0;
@@ -1073,7 +1159,7 @@ class SyncService extends StateNotifier<SyncState> {
   Future<int> cleanDuplicates() async {
     if (state.status == SyncStatus.syncing || _isPerformingSync) return 0;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
 
     try {
       final repairedIds = await _db.recurringTransactionsDao.repairErroneousAutoPostsAndAlignDates();
@@ -1144,21 +1230,25 @@ class SyncService extends StateNotifier<SyncState> {
           .map((row) => row.read(_db.transactions.id.count()))
           .getSingle();
 
-      // บันทึกสถานะว่าเครื่องนี้ได้จัดระเบียบข้อมูลเรียบร้อยแล้ว
+      // บันทึกสถานะว่าเครื่องนี้ได้จัดระเบียบข้อมูลเรียบร้อยแล้ว (เฉพาะเมื่อล็อกอินอยู่)
       final deviceId = await _getOrCreateDeviceId();
       final devName = _getDeviceDisplayName();
-      try {
-        await _supabase.from('sync_device_state').upsert({
-          'user_id': _auth.currentUser?.id,
-          'active_device_id': deviceId,
-          'active_device_name': devName,
-          'total_transactions': txCount ?? 0,
-          'updated_at': now.toIso8601String(),
-        });
-      } catch (_) {}
+      final currentUid = _auth.currentUser?.id;
+      if (_auth.isLoggedIn && currentUid != null) {
+        try {
+          await _supabase.from('sync_device_state').upsert({
+            'user_id': currentUid,
+            'active_device_id': deviceId,
+            'active_device_name': devName,
+            'total_transactions': txCount ?? 0,
+            'updated_at': now.toIso8601String(),
+          });
+        } catch (_) {}
+      }
 
       state = state.copyWith(
         status: SyncStatus.idle,
+        clearError: true,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: txCount ?? 0,
@@ -1189,7 +1279,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
+    state = state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []);
 
     try {
       // Purge any legacy historical settle transactions before push
@@ -1201,16 +1291,11 @@ class SyncService extends StateNotifier<SyncState> {
       // 0. Push Cloud Master Snapshot (all 25 SQLite tables + Lumi media)
       await _pushMasterSnapshot(userId);
 
-      // 1. Wipe old transactional/derived/recurring cloud rows safely (child-to-parent) before clean upload
-      for (final tbl in forcePushResetTables) {
-        try {
-          await _supabase.from(tbl).delete().eq('user_id', userId);
-        } catch (_) {}
-      }
-
+      // Safe Upsert-then-Prune: upload ALL local rows first so mid-upload network failures
+      // never leave cloud tables wiped empty. Stale cloud rows are pruned only after upload succeeds.
       final missingTables = <String>{};
 
-      // 2. Push Tiers 1 & 2 (master & settings tables, Push-Only)
+      // 1. Push Tiers 1 & 2 (master & settings tables, Push-Only)
       await Future.wait([
         _syncAccounts(userId, null, pushOnly: true),
         _syncCategories(userId, null, pushOnly: true),
@@ -1280,6 +1365,27 @@ class SyncService extends StateNotifier<SyncState> {
       ]);
       await _syncInvestmentSales(userId, null, pushOnly: true, missingCloudTables: missingTables);
 
+      // 4.5 Safe Upsert-Then-Prune: remove only stale cloud rows NOT present in local (child-to-parent)
+      final keptIdsByTable = <String, Set<String>>{
+        'investment_sales': (await _db.select(_db.investmentSales).get()).map((r) => r.id).toSet(),
+        'investment_lots': (await _db.select(_db.investmentLots).get()).map((r) => r.id).toSet(),
+        'investment_incomes': (await _db.select(_db.investmentIncomes).get()).map((r) => r.id).toSet(),
+        'foreign_remittances': (await _db.select(_db.foreignRemittances).get()).map((r) => r.id).toSet(),
+        'tax_deductions': (await _db.select(_db.taxDeductions).get()).map((r) => r.id).toSet(),
+        'credit_card_installments':
+            (await _db.select(_db.creditCardInstallments).get()).map((r) => r.id).toSet(),
+        'asset_prices': (await _db.select(_db.assetPrices).get()).map((r) => r.id).toSet(),
+        'balance_snapshots': (await _db.select(_db.balanceSnapshots).get()).map((r) => r.id).toSet(),
+        'transactions': localTx.map((t) => t.id).toSet(),
+      };
+      for (final tbl in forcePushResetTables) {
+        if (missingTables.contains(tbl)) continue;
+        final keptIds = keptIdsByTable[tbl];
+        if (keptIds != null) {
+          await _pruneStaleCloudRows(tbl, userId, keptIds);
+        }
+      }
+
       // 5. Record active device & force_push_at timestamp on Supabase
       final deviceId = await _getOrCreateDeviceId();
       final devName = _getDeviceDisplayName();
@@ -1324,6 +1430,7 @@ class SyncService extends StateNotifier<SyncState> {
       final sortedMissing = missingTables.toList()..sort();
       state = state.copyWith(
         status: SyncStatus.idle,
+        clearError: true,
         lastSyncAt: now,
         masterDeviceName: devName,
         totalSynced: localTx.length,
@@ -1363,7 +1470,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null, missingCloudTables: const []);
+    state = state.copyWith(status: SyncStatus.syncing, clearError: true, missingCloudTables: const []);
 
     try {
       return await _performForcePullCloudToLocal(userId, createSafetyBackup: createSafetyBackup);
@@ -1716,7 +1823,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
 
     try {
       final base64Payload = await _fetchMasterSnapshotBase64(userId);
@@ -1886,7 +1993,7 @@ class SyncService extends StateNotifier<SyncState> {
 
     final userId = _auth.currentUser!.id;
     _beginSyncLock();
-    state = state.copyWith(status: SyncStatus.syncing, errorMessage: null);
+    state = state.copyWith(status: SyncStatus.syncing, clearError: true);
 
     try {
       await _executeFullSync(userId, forceFullSync: forceFullSync);
@@ -2389,9 +2496,7 @@ class SyncService extends StateNotifier<SyncState> {
     if (pushOnly) return 0;
 
     final pullLastSync = fullSafePull ? null : lastSync;
-    var query = _supabase.from('accounts').select().eq('user_id', userId);
-    if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-    final cloudRows = await query as List<dynamic>;
+    final cloudRows = await _fetchAllCloudRows('accounts', userId, updatedAfter: pullLastSync);
 
     int pulled = 0;
     if (cloudRows.isNotEmpty) {
@@ -2494,9 +2599,7 @@ class SyncService extends StateNotifier<SyncState> {
     if (pushOnly) return 0;
 
     final pullLastSync = fullSafePull ? null : lastSync;
-    var query = _supabase.from('categories').select().eq('user_id', userId);
-    if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-    final cloudRows = await query as List<dynamic>;
+    final cloudRows = await _fetchAllCloudRows('categories', userId, updatedAfter: pullLastSync);
 
     int pulled = 0;
     if (cloudRows.isNotEmpty) {
@@ -2595,6 +2698,7 @@ class SyncService extends StateNotifier<SyncState> {
           } catch (e) {
             _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
             debugPrint('[Sync] investment_portfolios push note: $e');
+            if (pushOnly && !isMissingCloudTableError(e)) rethrow;
           }
         }
       }
@@ -2603,9 +2707,8 @@ class SyncService extends StateNotifier<SyncState> {
 
       try {
         final pullLastSync = fullSafePull ? null : lastSync;
-        var query = _supabase.from('investment_portfolios').select().eq('user_id', userId);
-        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-        final cloudRows = await query as List<dynamic>;
+        final cloudRows =
+            await _fetchAllCloudRows('investment_portfolios', userId, updatedAfter: pullLastSync);
 
         if (cloudRows.isNotEmpty) {
           final existingRows = await _db.select(_db.investmentPortfolios).get();
@@ -2645,6 +2748,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'investment_portfolios', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentPortfolios error: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -2698,9 +2802,7 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('assets').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows('assets', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final localAssets = await _db.select(_db.assets).get();
@@ -2758,6 +2860,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Assets sync info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -2802,6 +2905,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
               debugPrint('[Sync] fx_rates push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -2811,9 +2915,7 @@ class SyncService extends StateNotifier<SyncState> {
 
       try {
         final pullLastSync = fullSafePull ? null : lastSync;
-        var query = _supabase.from('fx_rates').select().eq('user_id', userId);
-        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-        final cloudRows = await query as List<dynamic>;
+        final cloudRows = await _fetchAllCloudRows('fx_rates', userId, updatedAfter: pullLastSync);
 
         if (cloudRows.isNotEmpty) {
           final localCurrencies = await _db.select(_db.currencies).get();
@@ -2861,6 +2963,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'fx_rates', missingCloudTables);
       debugPrint('[Sync] _syncFxRates error: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -2905,6 +3008,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
               debugPrint('[Sync] asset_prices push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -2914,9 +3018,8 @@ class SyncService extends StateNotifier<SyncState> {
 
       try {
         final pullLastSync = fullSafePull ? null : lastSync;
-        var query = _supabase.from('asset_prices').select().eq('user_id', userId);
-        if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-        final cloudRows = await query as List<dynamic>;
+        final cloudRows =
+            await _fetchAllCloudRows('asset_prices', userId, updatedAfter: pullLastSync);
 
         if (cloudRows.isNotEmpty) {
           final localAssets = await _db.select(_db.assets).get();
@@ -2966,6 +3069,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'asset_prices', missingCloudTables);
       debugPrint('[Sync] _syncAssetPrices error: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3012,9 +3116,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('insurance_policies').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('insurance_policies', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.insurancePolicies).get();
@@ -3055,6 +3158,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Insurance sync info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3099,9 +3203,7 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('liabilities').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows('liabilities', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.liabilities).get();
@@ -3140,6 +3242,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Liabilities sync info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3177,9 +3280,7 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('budgets').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows('budgets', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validCategoryIds = (await (_db.selectOnly(_db.categories)..addColumns([_db.categories.id])).get())
@@ -3218,6 +3319,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] Budgets sync info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3546,35 +3648,16 @@ class SyncService extends StateNotifier<SyncState> {
 
         // Safe Upsert-Then-Prune: only remove stale cloud rules AFTER local rules are safely uploaded
         if (pruneStaleCloudRows && uploaded) {
-          try {
-            final activeIds = localRows.map((r) => r.id).toSet();
-            final existingCloud = await _supabase
-                .from('recurring_rules')
-                .select('id')
-                .eq('user_id', userId) as List<dynamic>;
-            final staleIds = existingCloud
-                .map((r) => (r as Map<String, dynamic>)['id'] as String)
-                .where((id) => !activeIds.contains(id))
-                .toList();
-            if (staleIds.isNotEmpty) {
-              const chunkSize = 150;
-              for (var i = 0; i < staleIds.length; i += chunkSize) {
-                final chunk = staleIds.sublist(i, math.min(i + chunkSize, staleIds.length));
-                await _supabase.from('recurring_rules').delete().eq('user_id', userId).inFilter('id', chunk);
-              }
-            }
-          } catch (e) {
-            debugPrint('[Sync] Recurring rules prune note: $e');
-          }
+          final activeIds = localRows.map((r) => r.id).toSet();
+          await _pruneStaleCloudRows('recurring_rules', userId, activeIds);
         }
       }
 
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('recurring_rules').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('recurring_rules', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final existingLocalRules = await _db.select(_db.recurringRules).get();
@@ -3630,13 +3713,31 @@ class SyncService extends StateNotifier<SyncState> {
             'user_id': userId,
             'name': p.name,
             'description': p.description,
+            'target_budget_satang': p.targetBudgetSatang,
             'start_date': p.startDate.toUtc().toIso8601String(),
             'end_date': p.endDate.toUtc().toIso8601String(),
+            'icon': p.icon,
+            'color': p.color,
+            'is_active': p.isActive,
+            'sync_version': p.syncVersion,
             'created_at': p.createdAt.toUtc().toIso8601String(),
             'updated_at': p.updatedAt.toUtc().toIso8601String(),
+            'deleted_at': p.deletedAt?.toUtc().toIso8601String(),
           }).toList();
           if (payload.isNotEmpty) {
-            await _upsertUserScopedRows('projects', payload);
+            await _upsertWithOptionalColumnFallback(
+              tableName: 'projects',
+              payload: payload,
+              optionalColumns: const [
+                'target_budget_satang',
+                'icon',
+                'color',
+                'is_active',
+                'sync_version',
+                'deleted_at',
+              ],
+              chunkSize: 25,
+            );
           }
         }
       }
@@ -3644,9 +3745,7 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('projects').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows('projects', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.projects).get();
@@ -3687,6 +3786,7 @@ class SyncService extends StateNotifier<SyncState> {
       }
     } catch (e) {
       debugPrint('[Sync] _syncProjects info (cloud table may not be provisioned): $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3730,9 +3830,11 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('credit_card_installments').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows(
+        'credit_card_installments',
+        userId,
+        updatedAfter: pullLastSync,
+      );
 
       if (cloudRows.isNotEmpty) {
         final validAccountIds = (await (_db.selectOnly(_db.accounts)..addColumns([_db.accounts.id])).get())
@@ -3780,6 +3882,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'credit_card_installments', missingCloudTables);
       debugPrint('[Sync] _syncCreditCardInstallments info (cloud table may not be provisioned): $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -3961,9 +4064,12 @@ class SyncService extends StateNotifier<SyncState> {
     int offset = 0;
     const pageSize = 1000;
 
+    final safePullSince = computeClockSkewSafePullSince(lastSync);
     while (true) {
       var filter = _supabase.from('transactions').select().eq('user_id', userId);
-      if (lastSync != null) filter = filter.gt('updated_at', lastSync.toUtc().toIso8601String());
+      if (safePullSince != null) {
+        filter = filter.gt('updated_at', safePullSince.toUtc().toIso8601String());
+      }
       final query = filter.order('id', ascending: true);
 
       final page = await query.range(offset, offset + pageSize - 1) as List<dynamic>;
@@ -4165,7 +4271,7 @@ class SyncService extends StateNotifier<SyncState> {
         if (lastSync != null) {
           try {
             final cloudLotRows =
-                await _supabase.from('investment_lots').select('id').eq('user_id', userId) as List<dynamic>;
+                await _fetchAllCloudRows('investment_lots', userId, columns: 'id');
             final cloudIds = {
               for (final r in cloudLotRows) (r as Map<String, dynamic>)['id'] as String,
             };
@@ -4212,6 +4318,7 @@ class SyncService extends StateNotifier<SyncState> {
           } catch (e) {
             _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
             debugPrint('[Sync] investment_lots push note: $e');
+            if (pushOnly && !isMissingCloudTableError(e)) rethrow;
           }
         }
       }
@@ -4231,11 +4338,8 @@ class SyncService extends StateNotifier<SyncState> {
         }
       }
 
-      var query = _supabase.from('investment_lots').select().eq('user_id', userId);
-      if (effectiveLastSync != null) {
-        query = query.gt('updated_at', effectiveLastSync.toUtc().toIso8601String());
-      }
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('investment_lots', userId, updatedAfter: effectiveLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validAssetIds = (await _db.select(_db.assets).get()).map((a) => a.id).toSet();
@@ -4288,6 +4392,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'investment_lots', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentLots info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4314,10 +4419,11 @@ class SyncService extends StateNotifier<SyncState> {
         // parent sell transaction currently has zero active sales on cloud.
         if (lastSync != null) {
           try {
-            final cloudMetaRows = await _supabase
-                .from('investment_sales')
-                .select('id, sell_transaction_id, deleted_at')
-                .eq('user_id', userId) as List<dynamic>;
+            final cloudMetaRows = await _fetchAllCloudRows(
+              'investment_sales',
+              userId,
+              columns: 'id, sell_transaction_id, deleted_at',
+            );
 
             final cloudSaleIsDeletedById = <String, bool>{};
             final cloudActiveSellTxIds = <String>{};
@@ -4394,6 +4500,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
               debugPrint('[Sync] investment_sales push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -4407,11 +4514,8 @@ class SyncService extends StateNotifier<SyncState> {
         effectiveLastSync = null;
       }
 
-      var query = _supabase.from('investment_sales').select().eq('user_id', userId);
-      if (effectiveLastSync != null) {
-        query = query.gt('updated_at', effectiveLastSync.toUtc().toIso8601String());
-      }
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('investment_sales', userId, updatedAfter: effectiveLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validLotIds = (await _db.select(_db.investmentLots).get()).map((l) => l.id).toSet();
@@ -4505,6 +4609,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'investment_sales', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentSales info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4554,6 +4659,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'investment_incomes', missingCloudTables);
               debugPrint('[Sync] investment_incomes push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -4562,9 +4668,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('investment_incomes').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('investment_incomes', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validAssetIds = (await _db.select(_db.assets).get()).map((a) => a.id).toSet();
@@ -4619,6 +4724,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'investment_incomes', missingCloudTables);
       debugPrint('[Sync] _syncInvestmentIncomes info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4662,6 +4768,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'tax_deductions', missingCloudTables);
               debugPrint('[Sync] tax_deductions push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -4670,9 +4777,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('tax_deductions').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('tax_deductions', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validTxIds = (await (_db.selectOnly(_db.transactions)..addColumns([_db.transactions.id])).get())
@@ -4715,6 +4821,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'tax_deductions', missingCloudTables);
       debugPrint('[Sync] _syncTaxDeductions info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4767,6 +4874,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'foreign_remittances', missingCloudTables);
               debugPrint('[Sync] foreign_remittances push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -4775,9 +4883,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('foreign_remittances').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('foreign_remittances', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validAccountIds = (await _db.select(_db.accounts).get()).map((a) => a.id).toSet();
@@ -4839,6 +4946,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'foreign_remittances', missingCloudTables);
       debugPrint('[Sync] _syncForeignRemittances info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4877,6 +4985,7 @@ class SyncService extends StateNotifier<SyncState> {
           } catch (e) {
             _recordIfMissingTable(e, 'tax_residency_records', missingCloudTables);
             debugPrint('[Sync] tax_residency_records push note: $e');
+            if (pushOnly && !isMissingCloudTableError(e)) rethrow;
           }
         }
       }
@@ -4884,9 +4993,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('tax_residency_records').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('tax_residency_records', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.taxResidencyRecords).get();
@@ -4921,6 +5029,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'tax_residency_records', missingCloudTables);
       debugPrint('[Sync] _syncTaxResidencyRecords info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -4964,6 +5073,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'financial_health_settings', missingCloudTables);
               debugPrint('[Sync] financial_health_settings push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -4972,9 +5082,11 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('financial_health_settings').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows = await _fetchAllCloudRows(
+        'financial_health_settings',
+        userId,
+        updatedAfter: pullLastSync,
+      );
 
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.financialHealthSettings).get();
@@ -5013,6 +5125,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'financial_health_settings', missingCloudTables);
       debugPrint('[Sync] _syncFinancialHealthSettings info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }
@@ -5053,6 +5166,7 @@ class SyncService extends StateNotifier<SyncState> {
             } catch (e) {
               _recordIfMissingTable(e, 'balance_snapshots', missingCloudTables);
               debugPrint('[Sync] balance_snapshots push note: $e');
+              if (pushOnly && !isMissingCloudTableError(e)) rethrow;
             }
           }
         }
@@ -5061,9 +5175,8 @@ class SyncService extends StateNotifier<SyncState> {
       if (pushOnly) return 0;
 
       final pullLastSync = fullSafePull ? null : lastSync;
-      var query = _supabase.from('balance_snapshots').select().eq('user_id', userId);
-      if (pullLastSync != null) query = query.gt('updated_at', pullLastSync.toUtc().toIso8601String());
-      final cloudRows = await query as List<dynamic>;
+      final cloudRows =
+          await _fetchAllCloudRows('balance_snapshots', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
         final validAccountIds = (await _db.select(_db.accounts).get()).map((a) => a.id).toSet();
@@ -5103,6 +5216,7 @@ class SyncService extends StateNotifier<SyncState> {
     } catch (e) {
       _recordIfMissingTable(e, 'balance_snapshots', missingCloudTables);
       debugPrint('[Sync] _syncBalanceSnapshots info: $e');
+      if (pushOnly && !isMissingCloudTableError(e)) rethrow;
     }
     return pulled;
   }

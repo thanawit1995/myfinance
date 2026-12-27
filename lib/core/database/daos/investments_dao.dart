@@ -396,25 +396,33 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
     return count > 0;
   }
 
-  /// Permanently deletes an asset and its associated prices, sales, and lots (Hard Delete).
+  /// Permanently deletes an asset and its associated prices, incomes, sales, lots, and linked transactions (Hard Delete).
   Future<void> permanentlyDeleteAsset(String assetId) async {
-    // 1. Delete associated asset prices
-    await (delete(assetPrices)..where((p) => p.assetId.equals(assetId))).go();
+    await transaction(() async {
+      // 1. Delete associated asset prices
+      await (delete(assetPrices)..where((p) => p.assetId.equals(assetId))).go();
 
-    // 2. Find all lots for asset
-    final lots = await (select(investmentLots)..where((l) => l.assetId.equals(assetId))).get();
-    final lotIds = lots.map((l) => l.id).toList();
+      // 2. Delete associated investment incomes
+      await (delete(investmentIncomes)..where((i) => i.assetId.equals(assetId))).go();
 
-    // 3. Delete sales associated with lots
-    if (lotIds.isNotEmpty) {
-      await (delete(investmentSales)..where((s) => s.lotId.isIn(lotIds))).go();
-    }
+      // 3. Find all lots for asset and delete associated sales first
+      final lots = await (select(investmentLots)..where((l) => l.assetId.equals(assetId))).get();
+      final lotIds = lots.map((l) => l.id).toList();
+      if (lotIds.isNotEmpty) {
+        await (delete(investmentSales)..where((s) => s.lotId.isIn(lotIds))).go();
+      }
 
-    // 4. Delete lots
-    await (delete(investmentLots)..where((l) => l.assetId.equals(assetId))).go();
+      // 4. Delete lots
+      await (delete(investmentLots)..where((l) => l.assetId.equals(assetId))).go();
 
-    // 5. Delete asset
-    await (delete(assets)..where((a) => a.id.equals(assetId))).go();
+      // 5. Detach or remove FK references in transactions so deleting the asset never violates FK
+      await (update(transactions)..where((t) => t.assetId.equals(assetId))).write(
+        const TransactionsCompanion(assetId: Value(null)),
+      );
+
+      // 6. Delete asset
+      await (delete(assets)..where((a) => a.id.equals(assetId))).go();
+    });
   }
 
   /// Cleans up any assets that have been in the trash for more than 30 days.
@@ -717,6 +725,7 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
           fxRate: Value(fxRate.toString()),
           amountThbSatang: sellResult.totalSellPriceThbSatang,
           feeThbSatang: Value(feeThbSatang),
+          sourceAccountId: Value(accountId),
           destinationAccountId: Value(accountId),
           transactionDate: tradeDate,
           note: Value(note ?? 'ขาย $symbol $quantity หน่วย @ $unitSellPrice $currencyCode'),
@@ -1665,8 +1674,8 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         amountOriginalSatang: grossAmountOriginalSatang,
         currencyCode: currencyCode,
         fxRate: Value(fxRate.toString()),
-        amountThbSatang: netAmountThbSatang,
-        feeThbSatang: Value(withholdingTaxThbSatang),
+        amountThbSatang: grossThbSatang,
+        feeThbSatang: const Value(0),
         withholdingTaxSatang: Value(withholdingTaxThbSatang),
         sourceAccountId: Value(accountId),
         destinationAccountId: Value(accountId),
@@ -1883,8 +1892,8 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
             amountOriginalSatang: Value(grossAmountOriginalSatang),
             currencyCode: Value(currencyCode),
             fxRate: Value(fxRate.toString()),
-            amountThbSatang: Value(netAmountThbSatang),
-            feeThbSatang: Value(withholdingTaxThbSatang),
+            amountThbSatang: Value(grossThbSatang),
+            feeThbSatang: const Value(0),
             withholdingTaxSatang: Value(withholdingTaxThbSatang),
             sourceAccountId: Value(accountId),
             destinationAccountId: Value(accountId),
@@ -2071,16 +2080,20 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       );
     }
 
-    // Also sync USD FX rate into fx_rates table
+    // Also sync the asset's actual currency FX rate into fx_rates table (never overwrite USD with non-USD rates)
     if (fxRate != Decimal.one) {
-      await recordFxRate(
-        baseCurrency: 'USD',
-        targetCurrency: 'THB',
-        rate: fxRate,
-        effectiveDate: dayStart,
-        note: 'อัปเดตจากราคาตลาดประจำเดือน',
-        supersedeFutureDates: supersedeFutureDates,
-      );
+      final asset = await getAssetById(assetId);
+      final baseCurrency = asset?.currencyCode ?? 'USD';
+      if (baseCurrency != 'THB') {
+        await recordFxRate(
+          baseCurrency: baseCurrency,
+          targetCurrency: 'THB',
+          rate: fxRate,
+          effectiveDate: dayStart,
+          note: 'อัปเดตจากราคาตลาดประจำเดือน',
+          supersedeFutureDates: supersedeFutureDates,
+        );
+      }
     }
   }
 

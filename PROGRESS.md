@@ -1,6 +1,21 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 27 ธันวาคม 2026 (เพิ่มฟีเจอร์ Export สรุปพอร์ต + ตาราง Rebalance Excel พร้อมสูตร & สรุปสำหรับ AI)
+อัปเดตล่าสุด: 30 ธันวาคม 2026 (แก้บั๊กซิงค์เครื่องใหม่ทับหมวดหมู่ Fix Cost, เพิ่มตัวเลือกตั้งเป็น Recurring ในหน้าแก้ไขรายการ, และคำนวณค่าลดหย่อนกองทุนลดหย่อนภาษี RMF/ThaiESG/ThaiESGX/SSF)
+
+- [x] **Fresh-Device Sync Protection, Edit-Transaction Recurring & Tax-Saving Mutual Fund Deductions (`seed_data.dart`, `categories_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `recurring_engine.dart`, `edit_transaction_dialog.dart`, `tax_saving_fund_classifier.dart`, `tax_calculator_engine.dart`, `financial_reports_service.dart`, `asset_form_dialog.dart`, `tax_screen.dart`, `app_th.arb`, `app_en.arb`, tests) (30 ธ.ค. 2026)**:
+  - **ป้องกันเครื่องใหม่ที่ Log in ครั้งแรกเขียนทับหมวดหมู่ Fix Cost และเครื่องเดิม (`seed_data.dart`, `categories_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`)**:
+    - เปลี่ยนเวลาตั้งต้นของข้อมูลเริ่มต้นทั้งหมด (`accounts`, `categories`, `financial_health_settings`, `tax_rules`, `tax_residency_records` และหมวดระบบที่สร้างอัตโนมัติ) เป็น `SeedData.seedEpoch` (`2000-01-01 UTC`) ไม่ให้ดูใหม่กว่าข้อมูลจริงของผู้ใช้
+    - เพิ่ม `SyncService.isDatabaseVirginSeedOnly` และตัวป้องกันใน `syncAll`: เมื่อเครื่องใหม่ที่ยังไม่มีข้อมูลผู้ใช้ Log in ครั้งแรกและพบข้อมูลบนคลาวด์ ให้ดึงข้อมูลจากคลาวด์ลงเครื่องอย่างเดียว (Force Pull) โดยไม่ส่งข้อมูลตั้งต้นขึ้นไปทับ
+    - เปลี่ยน `_syncAccounts`, `_syncCategories`, และ `_syncFinancialHealthSettings` เป็น **Pull-before-Push** กรองด้วย `SyncService.shouldPushRowOverCloud` และบันทึก `categories.exclude_from_budget` ลง `missingCloudColumns` หากคลาวด์ไม่มีคอลัมน์นี้
+    - อัปเดต `CloudVaultSnapshotHelper.mergeMissingMetadataFromBackupData` ให้กู้คืน `exclude_from_budget` และ `sort_order` ด้วย
+  - **เพิ่มตัวเลือกตั้งเป็นรายการประจำ (Recurring) ในหน้าแก้ไขรายการ (`recurring_engine.dart`, `edit_transaction_dialog.dart`)**:
+    - เพิ่ม `RecurringEngine.computeFirstNextRunDateForExistingTransaction` คำนวณวันรันรอบถัดไปในอนาคตที่อยู่หลังทั้งวันทำรายการและวันนี้ (รองรับ daily/weekly/monthly/yearly และวันสิ้นเดือน)
+    - เพิ่มกล่อง **"ตั้งเป็นรายการประจำ (Recurring)"** ใน `EditTransactionDialog` (ใช้ `Material` เพื่อให้ ink splash ถูกต้อง) รองรับรายจ่าย/รายรับ/โอนเงินสกุลเดียวกัน สร้างกฎและผูก `recurringRuleId`/`occurrenceKey` ให้ทันที พร้อมการ์ดแสดงกฎเดิมและปุ่ม **"แก้ไขกฎ"** เมื่อรายการนั้นผูกกับรายการประจำอยู่แล้ว
+  - **คำนวณค่าลดหย่อนกองทุนลดหย่อนภาษีในปีภาษีนั้นๆ (`tax_saving_fund_classifier.dart`, `tax_calculator_engine.dart`, `financial_reports_service.dart`, `asset_form_dialog.dart`, `tax_screen.dart`)**:
+    - เพิ่ม `TaxSavingFundClassifier` รองรับ **RMF, ThaiESG, ThaiESGX และ SSF** แบบตรวจจับอัตโนมัติจากชื่อย่อ/ชื่อกองทุนรวม พร้อมตัวเลือกกำหนดเองหรือยกเว้น (`none`) ใน `AssetFormDialog` เก็บใน `extraDetailsJson`
+    - อัปเดต `TaxCalculatorEngine` รองรับเพดาน `ThaiESGX` (30% สูงสุด 300,000 บาท) และแจกแจงรายละเอียด `กบข./RMF/SSF/PVD` ใน Audit Trail
+    - อัปเดต `FinancialReportsService.generateTaxPreparationReport` ดึงยอดต้นทุนซื้อ `investment_lots` ในปีภาษีที่เลือกมารวมคำนวณอัตโนมัติ (ไม่นับซ้ำกับ `tax_deductions`, ไม่นับปีอื่น, รองรับ tag `deduction:rmf/ssf/thai_esg/thai_esgx`) และเพิ่มหัวข้อ **"ตรวจสอบค่าลดหย่อนและกองทุนลดหย่อนภาษี"** ใน `TaxScreen`
+  - **การทดสอบ**: `flutter gen-l10n` ผ่าน, `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **580/580** tests (+16 tests ใหม่ใน `fresh_device_sync_protection_test.dart`, `edit_transaction_recurring_test.dart`, `tax_saving_fund_deduction_test.dart`)
 
 - [x] **Portfolio Allocation & Rebalance Export (`portfolio_rebalance_export_service.dart`, `portfolio_export_sheet.dart`, `portfolio_screen.dart`, `app_th.arb`, `app_en.arb`, `portfolio_rebalance_export_test.dart`) (27 ธ.ค. 2026)**:
   - **บริการสร้างไฟล์ Export (`PortfolioRebalanceExportService`)**:

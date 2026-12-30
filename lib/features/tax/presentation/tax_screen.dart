@@ -7,6 +7,8 @@ import '../../../core/services/export_excel_service.dart';
 import '../../../core/services/export_pdf_service.dart';
 import '../../../core/services/financial_reports_service.dart';
 import '../../../core/theme/vault_theme.dart';
+import '../../../l10n/app_localizations.dart';
+import '../domain/tax_saving_fund_classifier.dart';
 import 'tax_rules_edit_dialog.dart';
 
 class TaxScreen extends ConsumerStatefulWidget {
@@ -312,6 +314,8 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                             _buildCalculationStepsTile(context, report, isThai: isThai, isDark: isDark),
                             Divider(height: 1, thickness: 0.7, color: hairlineColor),
                             _buildIncomeAuditTile(context, report, isThai: isThai, isDark: isDark),
+                            Divider(height: 1, thickness: 0.7, color: hairlineColor),
+                            _buildDeductionsAuditTile(context, report, isThai: isThai, isDark: isDark),
                             Divider(height: 1, thickness: 0.7, color: hairlineColor),
                             _buildRemittancesAuditTile(context, report, isThai: isThai, isDark: isDark),
                             Divider(height: 1, thickness: 0.7, color: hairlineColor),
@@ -710,6 +714,213 @@ class _TaxScreenState extends ConsumerState<TaxScreen> {
                         ),
                       );
                     }).toList(),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeductionsAuditTile(
+    BuildContext context,
+    TaxPreparationReport report, {
+    required bool isThai,
+    required bool isDark,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final accent = VaultTheme.accent(context);
+    final fundCount = report.taxSavingFundPurchases.length;
+    final allowancesStr = Money(report.totalAllowancesSatang).format(symbol: '฿');
+
+    Color badgeColorFor(String code) {
+      switch (code) {
+        case TaxSavingFundClassifier.codeRmf:
+          return isDark ? Colors.indigo.shade300 : Colors.indigo.shade700;
+        case TaxSavingFundClassifier.codeThaiEsg:
+          return isDark ? Colors.teal.shade300 : Colors.teal.shade700;
+        case TaxSavingFundClassifier.codeThaiEsgx:
+          return isDark ? Colors.green.shade300 : Colors.green.shade800;
+        case TaxSavingFundClassifier.codeSsf:
+          return isDark ? Colors.amber.shade300 : Colors.amber.shade900;
+        default:
+          return accent;
+      }
+    }
+
+    String labelForDeduction(String code, String fallbackName) {
+      switch (code) {
+        case 'gpf':
+          return isThai ? 'เงินสะสม กบข.' : 'GPF Pension Fund';
+        case 'provident_fund':
+          return isThai ? 'กองทุนสำรองเลี้ยงชีพ (PVD)' : 'Provident Fund (PVD)';
+        case 'life_insurance':
+          return isThai ? 'เบี้ยประกันชีวิต/ออมทรัพย์' : 'Life & Savings Insurance';
+        case 'health_insurance':
+          return isThai ? 'เบี้ยประกันสุขภาพ' : 'Health Insurance';
+        case 'social_security':
+          return isThai ? 'ประกันสังคม' : 'Social Security';
+        case 'home_loan':
+          return isThai ? 'ดอกเบี้ยบ้าน' : 'Home Loan Interest';
+        case 'rmf':
+        case 'ssf':
+        case 'thai_esg':
+        case 'thai_esgx':
+          return TaxSavingFundClassifier.labelForCode(code, isThai: isThai);
+        default:
+          return fallbackName;
+      }
+    }
+
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        childrenPadding: const EdgeInsets.only(bottom: 12),
+        leading: Icon(Icons.savings_outlined, color: VaultTheme.accent(context)),
+        title: Text(
+          l10n.taxDeductionsAuditTitle,
+          style: TextStyle(
+            fontFamily: VaultTheme.fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: primaryText,
+          ),
+        ),
+        subtitle: Text(
+          l10n.taxDeductionsAuditSubtitle(allowancesStr, fundCount),
+          style: TextStyle(fontSize: 12, color: secondaryText),
+        ),
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: VaultTheme.surfaceSubtle(context).withValues(alpha: isDark ? 0.55 : 0.65),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: (report.deductions.isEmpty && report.taxSavingFundPurchases.isEmpty)
+                ? Text(
+                    l10n.taxDeductionsAuditEmpty,
+                    style: TextStyle(fontSize: 12.5, color: secondaryText),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ...report.deductions.map((d) => Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3.5),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    labelForDeduction(d.code, d.name),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: VaultTheme.fontFamily,
+                                      fontSize: 12.5,
+                                      color: primaryText,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  Money(d.amountSatang).format(symbol: '฿'),
+                                  style: VaultTheme.tabular(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )),
+                      if (report.taxSavingFundPurchases.isNotEmpty) ...[
+                        Divider(height: 18, color: VaultTheme.border(context).withValues(alpha: 0.5)),
+                        Text(
+                          l10n.taxSavingFundsSectionTitle,
+                          style: TextStyle(
+                            fontFamily: VaultTheme.fontFamily,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ...report.taxSavingFundPurchases.map((f) {
+                          final dateStr = DateFormat('yyyy-MM-dd').format(f.buyDate.toLocal());
+                          final badgeColor = badgeColorFor(f.deductionCode);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.5),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Text(
+                                  dateStr,
+                                  style: VaultTheme.tabular(fontSize: 11.5, color: secondaryText),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        f.symbol,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: VaultTheme.fontFamily,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: primaryText,
+                                        ),
+                                      ),
+                                      if (f.assetName.isNotEmpty && f.assetName != f.symbol)
+                                        Text(
+                                          f.assetName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontSize: 11,
+                                            color: secondaryText,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: badgeColor.withValues(alpha: isDark ? 0.22 : 0.12),
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    TaxSavingFundClassifier.shortBadgeForCode(f.deductionCode),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: badgeColor,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  Money(f.amountThbSatang).format(symbol: '฿'),
+                                  style: VaultTheme.tabular(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: primaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
                   ),
           ),
         ],

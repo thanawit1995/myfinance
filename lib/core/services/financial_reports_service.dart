@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:decimal/decimal.dart';
+import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
@@ -14,6 +15,7 @@ import '../database/daos/tax_dao.dart';
 import '../database/daos/transactions_dao.dart';
 import '../../features/financial_health/domain/models/health_metric_result.dart';
 import '../../features/tax/domain/tax_calculator_engine.dart';
+import '../../features/tax/domain/tax_saving_fund_classifier.dart';
 import '../../features/remittance/domain/remittance_assessment_engine.dart';
 
 // -------------------------------------------------------------
@@ -341,6 +343,26 @@ class TaxIncomeTransactionDetail {
   });
 }
 
+class TaxSavingFundPurchaseDetail {
+  final String lotId;
+  final String assetId;
+  final String symbol;
+  final String assetName;
+  final String deductionCode; // 'rmf', 'ssf', 'thai_esg', 'thai_esgx'
+  final DateTime buyDate;
+  final int amountThbSatang;
+
+  const TaxSavingFundPurchaseDetail({
+    required this.lotId,
+    required this.assetId,
+    required this.symbol,
+    required this.assetName,
+    required this.deductionCode,
+    required this.buyDate,
+    required this.amountThbSatang,
+  });
+}
+
 class TaxPreparationReport {
   final int taxYear;
   final int daysInThailand;
@@ -360,6 +382,7 @@ class TaxPreparationReport {
   final DividendOptimizationResult dividendOptimization;
   final List<TaxIncomeTransactionDetail> incomeTransactions;
   final List<DeductionEntry> deductions;
+  final List<TaxSavingFundPurchaseDetail> taxSavingFundPurchases;
   final int totalRemittanceSatang;
   final int totalRemittanceTaxableSatang;
   final int totalRemittancePrincipalSatang;
@@ -383,6 +406,7 @@ class TaxPreparationReport {
     required this.dividendOptimization,
     this.incomeTransactions = const [],
     this.deductions = const [],
+    this.taxSavingFundPurchases = const [],
     this.totalRemittanceSatang = 0,
     this.totalRemittanceTaxableSatang = 0,
     this.totalRemittancePrincipalSatang = 0,
@@ -1022,6 +1046,7 @@ class FinancialReportsService {
     final grossByCategory = <String, int>{};
     int gpfSatang = 0;
     int lifeInsuranceSatang = 0;
+    final manualFundSatangByCode = <String, int>{};
 
     for (final tx in txList) {
       if (tx.transactionType == 'income') {
@@ -1082,6 +1107,20 @@ class FinancialReportsService {
           gpfSatang += tx.amountThbSatang;
         } else if (tag.contains('deduction:life_insurance') || note.contains('ประกันออมทรัพย์')) {
           lifeInsuranceSatang += tx.amountThbSatang;
+        } else if (tx.transactionType == 'expense' && !tag.startsWith('investment_buy:')) {
+          if (tag.contains('deduction:thai_esgx')) {
+            manualFundSatangByCode[TaxSavingFundClassifier.codeThaiEsgx] =
+                (manualFundSatangByCode[TaxSavingFundClassifier.codeThaiEsgx] ?? 0) + tx.amountThbSatang;
+          } else if (tag.contains('deduction:thai_esg')) {
+            manualFundSatangByCode[TaxSavingFundClassifier.codeThaiEsg] =
+                (manualFundSatangByCode[TaxSavingFundClassifier.codeThaiEsg] ?? 0) + tx.amountThbSatang;
+          } else if (tag.contains('deduction:rmf')) {
+            manualFundSatangByCode[TaxSavingFundClassifier.codeRmf] =
+                (manualFundSatangByCode[TaxSavingFundClassifier.codeRmf] ?? 0) + tx.amountThbSatang;
+          } else if (tag.contains('deduction:ssf')) {
+            manualFundSatangByCode[TaxSavingFundClassifier.codeSsf] =
+                (manualFundSatangByCode[TaxSavingFundClassifier.codeSsf] ?? 0) + tx.amountThbSatang;
+          }
         }
       }
     }
@@ -1133,7 +1172,7 @@ class FinancialReportsService {
       ));
     }
 
-    // 5. Deductions
+    // 5. Deductions & Tax-Saving Mutual Funds (from investment_lots purchased in taxYear)
     final savedDeductions = await taxDao.getDeductionsForYear(taxYear);
     final deductionEntries = <DeductionEntry>[];
     final savedCodes = <String>{};
@@ -1164,6 +1203,72 @@ class FinancialReportsService {
         group: 'insurance',
         amountSatang: lifeInsuranceSatang,
       ));
+    }
+
+    // Load active assets and lots bought within the tax year
+    final nextYearStart = DateTime(taxYear + 1, 1, 1);
+    final activeAssets = await (db.select(db.assets)..where((a) => a.deletedAt.isNull())).get();
+    final assetMap = {for (final a in activeAssets) a.id: a};
+    final yearLots = await (db.select(db.investmentLots)
+          ..where((l) =>
+              l.deletedAt.isNull() &
+              l.buyDate.isBiggerOrEqualValue(start) &
+              l.buyDate.isSmallerThanValue(nextYearStart))
+          ..orderBy([(l) => OrderingTerm.asc(l.buyDate)]))
+        .get();
+
+    final fundSatangByCode = <String, int>{...manualFundSatangByCode};
+    final taxSavingFundPurchases = <TaxSavingFundPurchaseDetail>[];
+
+    for (final lot in yearLots) {
+      final asset = assetMap[lot.assetId];
+      if (asset == null) continue;
+      final deductionCode = TaxSavingFundClassifier.classifyAsset(
+        assetType: asset.assetType,
+        symbol: asset.symbol,
+        name: asset.name,
+        note: asset.note,
+        extraDetailsJson: asset.extraDetailsJson,
+      );
+      if (deductionCode == null) continue;
+
+      int purchaseSatang = lot.totalCostThbSatang;
+      if (purchaseSatang <= 0) {
+        final qty = Decimal.tryParse(lot.quantity) ?? Decimal.zero;
+        final unitPriceThb = Decimal.tryParse(lot.pricePerUnitThb ?? '') ??
+            (Decimal.fromInt(lot.costPerUnitThbSatang) * Decimal.parse('0.01'));
+        purchaseSatang =
+            (qty * unitPriceThb * Decimal.fromInt(100)).round().toBigInt().toInt() + lot.feeThbSatang;
+      }
+      if (purchaseSatang <= 0) continue;
+
+      fundSatangByCode[deductionCode] = (fundSatangByCode[deductionCode] ?? 0) + purchaseSatang;
+      taxSavingFundPurchases.add(TaxSavingFundPurchaseDetail(
+        lotId: lot.id,
+        assetId: asset.id,
+        symbol: asset.symbol,
+        assetName: asset.name,
+        deductionCode: deductionCode,
+        buyDate: lot.buyDate,
+        amountThbSatang: purchaseSatang,
+      ));
+    }
+
+    for (final code in [
+      TaxSavingFundClassifier.codeRmf,
+      TaxSavingFundClassifier.codeSsf,
+      TaxSavingFundClassifier.codeThaiEsg,
+      TaxSavingFundClassifier.codeThaiEsgx,
+    ]) {
+      final totalFundSatang = fundSatangByCode[code] ?? 0;
+      if (totalFundSatang > 0 && !savedCodes.contains(code)) {
+        deductionEntries.add(DeductionEntry(
+          code: code,
+          name: TaxSavingFundClassifier.labelForCode(code),
+          group: 'fund',
+          amountSatang: totalFundSatang,
+        ));
+      }
     }
 
     // 6. Run Tax Engine once via compareDividendStrategy (reusing withDividends)
@@ -1202,6 +1307,7 @@ class FinancialReportsService {
       dividendOptimization: opt,
       incomeTransactions: incomeTxDetails,
       deductions: deductionEntries,
+      taxSavingFundPurchases: taxSavingFundPurchases,
       totalRemittanceSatang: totalRemittanceSatang,
       totalRemittanceTaxableSatang: totalRemittanceTaxableSatang,
       totalRemittancePrincipalSatang: totalRemittancePrincipalSatang,

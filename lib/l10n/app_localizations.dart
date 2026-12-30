@@ -4165,6 +4165,180 @@ abstract class AppLocalizations {
   /// In th, this message translates to:
   /// **'ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก'**
   String get invExportEmptyNote;
+
+  /// No description provided for @editTxSetRecurringTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ตั้งเป็นรายการประจำ (Recurring)'**
+  String get editTxSetRecurringTitle;
+
+  /// No description provided for @editTxSetRecurringSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'สร้างกฎบันทึกซ้ำอัตโนมัติจากรายการนี้'**
+  String get editTxSetRecurringSubtitle;
+
+  /// No description provided for @editTxRecurringLinkedTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ผูกกับรายการประจำแล้ว'**
+  String get editTxRecurringLinkedTitle;
+
+  /// No description provided for @editTxRecurringEditRule.
+  ///
+  /// In th, this message translates to:
+  /// **'แก้ไขกฎ'**
+  String get editTxRecurringEditRule;
+
+  /// No description provided for @editTxRecurringFrequency.
+  ///
+  /// In th, this message translates to:
+  /// **'ความถี่ (Frequency)'**
+  String get editTxRecurringFrequency;
+
+  /// No description provided for @editTxRecurringFreqDaily.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกวัน (Daily)'**
+  String get editTxRecurringFreqDaily;
+
+  /// No description provided for @editTxRecurringFreqWeekly.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกสัปดาห์ (Weekly)'**
+  String get editTxRecurringFreqWeekly;
+
+  /// No description provided for @editTxRecurringFreqMonthly.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกเดือน (Monthly)'**
+  String get editTxRecurringFreqMonthly;
+
+  /// No description provided for @editTxRecurringFreqYearly.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกปี (Yearly)'**
+  String get editTxRecurringFreqYearly;
+
+  /// No description provided for @editTxRecurringDayOfMonth.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกวันที่ของเดือน'**
+  String get editTxRecurringDayOfMonth;
+
+  /// No description provided for @editTxRecurringDayOfMonthItem.
+  ///
+  /// In th, this message translates to:
+  /// **'วันที่ {day} ของทุกเดือน'**
+  String editTxRecurringDayOfMonthItem(int day);
+
+  /// No description provided for @editTxRecurringDayOfWeek.
+  ///
+  /// In th, this message translates to:
+  /// **'ทุกวันในสัปดาห์'**
+  String get editTxRecurringDayOfWeek;
+
+  /// No description provided for @editTxRecurringAutoPostTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกรายการอัตโนมัติ (Auto-post)'**
+  String get editTxRecurringAutoPostTitle;
+
+  /// No description provided for @editTxRecurringAutoPostSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'บันทึกเข้าบัญชีทันทีเมื่อถึงกำหนด'**
+  String get editTxRecurringAutoPostSubtitle;
+
+  /// No description provided for @editTxRecurringNextRunPreview.
+  ///
+  /// In th, this message translates to:
+  /// **'รอบถัดไป: {date}'**
+  String editTxRecurringNextRunPreview(String date);
+
+  /// No description provided for @editTxRecurringSelectAccount.
+  ///
+  /// In th, this message translates to:
+  /// **'กรุณาเลือกบัญชีก่อนตั้งเป็นรายการประจำ'**
+  String get editTxRecurringSelectAccount;
+
+  /// No description provided for @assetTaxDeductionLabel.
+  ///
+  /// In th, this message translates to:
+  /// **'สิทธิ์ลดหย่อนภาษี (กองทุนรวม)'**
+  String get assetTaxDeductionLabel;
+
+  /// No description provided for @assetTaxDeductionAuto.
+  ///
+  /// In th, this message translates to:
+  /// **'อัตโนมัติ (ตรวจจากชื่อกองทุน)'**
+  String get assetTaxDeductionAuto;
+
+  /// No description provided for @assetTaxDeductionNone.
+  ///
+  /// In th, this message translates to:
+  /// **'ไม่ใช่กองทุนลดหย่อนภาษี'**
+  String get assetTaxDeductionNone;
+
+  /// No description provided for @assetTaxDeductionRmf.
+  ///
+  /// In th, this message translates to:
+  /// **'RMF (กองทุนรวมเพื่อการเลี้ยงชีพ)'**
+  String get assetTaxDeductionRmf;
+
+  /// No description provided for @assetTaxDeductionThaiEsg.
+  ///
+  /// In th, this message translates to:
+  /// **'ThaiESG (กองทุนรวมไทยเพื่อความยั่งยืน)'**
+  String get assetTaxDeductionThaiEsg;
+
+  /// No description provided for @assetTaxDeductionThaiEsgx.
+  ///
+  /// In th, this message translates to:
+  /// **'ThaiESGX (ไทยเพื่อความยั่งยืนแบบพิเศษ)'**
+  String get assetTaxDeductionThaiEsgx;
+
+  /// No description provided for @assetTaxDeductionSsf.
+  ///
+  /// In th, this message translates to:
+  /// **'SSF (กองทุนรวมเพื่อการออม)'**
+  String get assetTaxDeductionSsf;
+
+  /// No description provided for @assetTaxDeductionDetected.
+  ///
+  /// In th, this message translates to:
+  /// **'ตรวจพบอัตโนมัติ: {label}'**
+  String assetTaxDeductionDetected(String label);
+
+  /// No description provided for @assetTaxDeductionDetectedNone.
+  ///
+  /// In th, this message translates to:
+  /// **'ตรวจพบอัตโนมัติ: กองทุนทั่วไป (ไม่ลดหย่อน)'**
+  String get assetTaxDeductionDetectedNone;
+
+  /// No description provided for @taxDeductionsAuditTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'ตรวจสอบค่าลดหย่อนและกองทุนลดหย่อนภาษี'**
+  String get taxDeductionsAuditTitle;
+
+  /// No description provided for @taxDeductionsAuditSubtitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รวมสิทธิ์ลดหย่อน {amount} • กองทุนลดหย่อนภาษี {count} รายการซื้อ'**
+  String taxDeductionsAuditSubtitle(String amount, int count);
+
+  /// No description provided for @taxDeductionsAuditEmpty.
+  ///
+  /// In th, this message translates to:
+  /// **'ยังไม่มีรายการลดหย่อนเพิ่มเติมในปีภาษีนี้'**
+  String get taxDeductionsAuditEmpty;
+
+  /// No description provided for @taxSavingFundsSectionTitle.
+  ///
+  /// In th, this message translates to:
+  /// **'รายการซื้อกองทุนลดหย่อนภาษีที่นำมาคำนวณ'**
+  String get taxSavingFundsSectionTitle;
 }
 
 class _AppLocalizationsDelegate

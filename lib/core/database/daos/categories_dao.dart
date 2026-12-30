@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import '../app_database.dart';
+import '../seed_data.dart';
 import '../tables/categories_table.dart';
 
 part 'categories_dao.g.dart';
@@ -56,7 +57,7 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
   }
 
   Future<void> ensureEssentialTaxCategories() async {
-    final now = DateTime.now();
+    final now = SeedData.seedEpoch;
     final essential = [
       CategoriesCompanion.insert(
         id: 'cat-exp-0000-4000-8000-000000000014',
@@ -230,7 +231,7 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
 
     if (existing != null) return existing;
 
-    final now = DateTime.now();
+    final now = SeedData.seedEpoch;
     final newCat = CategoriesCompanion.insert(
       id: 'cat-inc-0000-4000-8000-000000000099',
       nameTh: 'ขายสินทรัพย์',
@@ -260,7 +261,7 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase> with _$CategoriesDaoMi
 
     if (existing != null) return existing;
 
-    final now = DateTime.now();
+    final now = SeedData.seedEpoch;
     final newCat = CategoriesCompanion.insert(
       id: 'cat-exp-0000-4000-8000-000000000099',
       nameTh: 'การลงทุน',

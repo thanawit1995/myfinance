@@ -1006,5 +1006,55 @@
       "count": { "type": "int" }
     }
   },
-  "invExportEmptyNote": "No holdings or cash balances to export"
+  "invExportEmptyNote": "No holdings or cash balances to export",
+  "editTxSetRecurringTitle": "Set as Recurring",
+  "editTxSetRecurringSubtitle": "Create an automatic repeating rule from this transaction",
+  "editTxRecurringLinkedTitle": "Linked to Recurring Rule",
+  "editTxRecurringEditRule": "Edit Rule",
+  "editTxRecurringFrequency": "Frequency",
+  "editTxRecurringFreqDaily": "Daily",
+  "editTxRecurringFreqWeekly": "Weekly",
+  "editTxRecurringFreqMonthly": "Monthly",
+  "editTxRecurringFreqYearly": "Yearly",
+  "editTxRecurringDayOfMonth": "Day of Month",
+  "editTxRecurringDayOfMonthItem": "Day {day} of month",
+  "@editTxRecurringDayOfMonthItem": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "editTxRecurringDayOfWeek": "Day of Week",
+  "editTxRecurringAutoPostTitle": "Auto-post Transaction",
+  "editTxRecurringAutoPostSubtitle": "Post automatically to the account on due date",
+  "editTxRecurringNextRunPreview": "Next run: {date}",
+  "@editTxRecurringNextRunPreview": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "editTxRecurringSelectAccount": "Please select an account before enabling recurring",
+  "assetTaxDeductionLabel": "Tax Deduction Eligibility (Mutual Fund)",
+  "assetTaxDeductionAuto": "Auto (detect from fund name)",
+  "assetTaxDeductionNone": "Not a tax-saving fund",
+  "assetTaxDeductionRmf": "RMF (Retirement Mutual Fund)",
+  "assetTaxDeductionThaiEsg": "ThaiESG (Thailand ESG Fund)",
+  "assetTaxDeductionThaiEsgx": "ThaiESGX (Thailand ESG Extra Fund)",
+  "assetTaxDeductionSsf": "SSF (Super Savings Fund)",
+  "assetTaxDeductionDetected": "Auto-detected: {label}",
+  "@assetTaxDeductionDetected": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "assetTaxDeductionDetectedNone": "Auto-detected: General fund (non-deductible)",
+  "taxDeductionsAuditTitle": "Deductions & Tax-Saving Funds Audit",
+  "taxDeductionsAuditSubtitle": "Total allowances {amount} • {count} fund purchases",
+  "@taxDeductionsAuditSubtitle": {
+    "placeholders": {
+      "amount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "taxDeductionsAuditEmpty": "No additional deductions recorded for this tax year",
+  "taxSavingFundsSectionTitle": "Tax-Saving Fund Purchases Included"
 }

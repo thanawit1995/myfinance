@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide TableUpdate;
 import 'package:uuid/uuid.dart';
 import '../database/app_database.dart';
 import '../database/database_provider.dart';
+import '../database/seed_data.dart';
 import '../services/backup_restore_service.dart';
 import '../services/time_machine_diff_calculator.dart';
 import '../services/time_machine_service.dart';
@@ -172,7 +173,75 @@ class SyncService extends StateNotifier<SyncState> {
     return !_isPerformingSync && state.status != SyncStatus.syncing;
   }
 
-  /// ตรวจสอบว่าอีกเครื่องหนึ่งเพิ่งทำ Force Push ทับคลาวด์หรือไม่
+  /// Returns true when a local config row (e.g. category, account, health setting)
+  /// should be pushed over the cloud row. Prevents untouched seed rows on a fresh
+  /// device from overwriting real user customizations on the cloud.
+  @visibleForTesting
+  static bool shouldPushRowOverCloud({
+    required DateTime localUpdatedAt,
+    DateTime? cloudUpdatedAt,
+    DateTime? seedEpoch,
+  }) {
+    if (cloudUpdatedAt == null) return true;
+    final localUtc = localUpdatedAt.toUtc();
+    final cloudUtc = cloudUpdatedAt.toUtc();
+    if (seedEpoch != null && !localUtc.isAfter(seedEpoch.toUtc().add(const Duration(seconds: 5)))) {
+      return false;
+    }
+    return localUtc.isAfter(cloudUtc);
+  }
+
+  /// Checks whether [db] only contains untouched seed/default rows (no user data or customizations).
+  /// Used on first login (`lastSync == null`) so a brand-new device pulls from cloud instead of
+  /// pushing default rows over an existing account's Fix Cost categories and settings.
+  @visibleForTesting
+  static Future<bool> isDatabaseVirginSeedOnly(AppDatabase db) async {
+    Future<bool> hasAnyRow(TableInfo table) async {
+      final rows = await db.select(table).get();
+      return rows.isNotEmpty;
+    }
+
+    if (await hasAnyRow(db.transactions)) return false;
+    if (await hasAnyRow(db.budgets)) return false;
+    if (await hasAnyRow(db.recurringRules)) return false;
+    if (await hasAnyRow(db.assets)) return false;
+    if (await hasAnyRow(db.liabilities)) return false;
+    if (await hasAnyRow(db.insurancePolicies)) return false;
+    if (await hasAnyRow(db.projects)) return false;
+    if (await hasAnyRow(db.taxDeductions)) return false;
+    if (await hasAnyRow(db.foreignRemittances)) return false;
+    if (await hasAnyRow(db.investmentPortfolios)) return false;
+    if (await hasAnyRow(db.investmentLots)) return false;
+    if (await hasAnyRow(db.investmentSales)) return false;
+    if (await hasAnyRow(db.investmentIncomes)) return false;
+
+    final cats = await db.select(db.categories).get();
+    for (final c in cats) {
+      if (!c.isSystem ||
+          c.deletedAt != null ||
+          c.excludeFromBudget ||
+          c.syncVersion > 1 ||
+          !c.isActive ||
+          c.sortOrder != 0) {
+        return false;
+      }
+    }
+
+    final accs = await db.select(db.accounts).get();
+    for (final a in accs) {
+      if (!SeedData.defaultSeedAccountIds.contains(a.id) ||
+          a.deletedAt != null ||
+          a.syncVersion > 1 ||
+          a.isDefault ||
+          !a.isActive) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /// Checks whether another device performed a Force Push since our last applied reset.
   /// หากใช่ เครื่องนี้ควรดึงข้อมูลจากคลาวด์มาทับแทน (Force Pull) แทนการส่งของเก่ากลับขึ้นไป
   @visibleForTesting
   static bool shouldAutoForcePullOnCloudReset({
@@ -2015,6 +2084,38 @@ class SyncService extends StateNotifier<SyncState> {
     _setState(state.copyWith(status: SyncStatus.syncing, clearError: true));
 
     try {
+      // Fresh-device safety guard: on first login when local DB only has untouched seed data,
+      // if cloud already has user data, pull-only so seed defaults never overwrite cloud Fix Cost
+      // categories, accounts, or health settings.
+      if (state.lastSyncAt == null && await isDatabaseVirginSeedOnly(_db)) {
+        bool cloudHasData = false;
+        try {
+          final accSample = await _supabase
+              .from('accounts')
+              .select('id')
+              .eq('user_id', userId)
+              .limit(1) as List<dynamic>;
+          final txSample = await _supabase
+              .from('transactions')
+              .select('id')
+              .eq('user_id', userId)
+              .limit(1) as List<dynamic>;
+          final catSample = await _supabase
+              .from('categories')
+              .select('id')
+              .eq('user_id', userId)
+              .limit(1) as List<dynamic>;
+          cloudHasData = accSample.isNotEmpty || txSample.isNotEmpty || catSample.isNotEmpty;
+        } catch (e) {
+          debugPrint('[Sync] Fresh-device cloud check note: $e');
+        }
+        if (cloudHasData) {
+          debugPrint('[Sync] Fresh virgin device detected with existing cloud data -> running safe Force Pull');
+          final ok = await _performForcePullCloudToLocal(userId, createSafetyBackup: false);
+          if (ok) return;
+        }
+      }
+
       await _executeFullSync(userId, forceFullSync: forceFullSync);
 
       final devName = _getDeviceDisplayName();
@@ -2469,10 +2570,33 @@ class SyncService extends StateNotifier<SyncState> {
     bool fullSafePull = false,
     Set<String>? missingCloudColumns,
   }) async {
+    List<dynamic> cloudRows = const [];
+    Map<String, DateTime> cloudUpdatedMap = {};
+    final shouldPullBeforePush = !pushOnly && !pullOnly;
+
+    if (!pushOnly) {
+      final pullLastSync = (fullSafePull || shouldPullBeforePush) ? null : lastSync;
+      cloudRows = await _fetchAllCloudRows('accounts', userId, updatedAfter: pullLastSync);
+      cloudUpdatedMap = {
+        for (final r in cloudRows)
+          if ((r as Map<String, dynamic>)['id'] is String && r['updated_at'] is String)
+            r['id'] as String: DateTime.parse(r['updated_at'] as String).toUtc(),
+      };
+    }
+
     if (!pullOnly) {
       final q = _db.select(_db.accounts);
       if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
-      final localRows = await q.get();
+      final candidateRows = await q.get();
+      final localRows = shouldPullBeforePush
+          ? candidateRows
+              .where((a) => shouldPushRowOverCloud(
+                    localUpdatedAt: a.updatedAt,
+                    cloudUpdatedAt: cloudUpdatedMap[a.id],
+                    seedEpoch: SeedData.seedEpoch,
+                  ))
+              .toList()
+          : candidateRows;
 
       if (localRows.isNotEmpty) {
         final payload = localRows.map((a) => {
@@ -2506,15 +2630,13 @@ class SyncService extends StateNotifier<SyncState> {
 
     if (pushOnly) return 0;
 
-    final pullLastSync = fullSafePull ? null : lastSync;
-    final cloudRows = await _fetchAllCloudRows('accounts', userId, updatedAfter: pullLastSync);
-
     int pulled = 0;
     if (cloudRows.isNotEmpty) {
       final localAccounts = await _db.select(_db.accounts).get();
       final localIconMap = {for (final a in localAccounts) a.id: a.icon};
       final localDefaultMap = {for (final a in localAccounts) a.id: a.isDefault};
       final localUpdatedMap = {for (final a in localAccounts) a.id: a.updatedAt};
+      final seedCutoffUtc = SeedData.seedEpoch.toUtc().add(const Duration(seconds: 5));
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
@@ -2522,7 +2644,8 @@ class SyncService extends StateNotifier<SyncState> {
           final accountId = row['id'] as String;
           final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
           final localUpdated = localUpdatedMap[accountId];
-          if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+          final localIsSeed = localUpdated != null && !localUpdated.toUtc().isAfter(seedCutoffUtc);
+          if (localUpdated != null && !localIsSeed && !cloudUpdated.isAfter(localUpdated)) continue;
 
           if (!row.containsKey('icon')) {
             missingCloudColumns?.add('accounts.icon');
@@ -2572,10 +2695,33 @@ class SyncService extends StateNotifier<SyncState> {
     bool fullSafePull = false,
     Set<String>? missingCloudColumns,
   }) async {
+    List<dynamic> cloudRows = const [];
+    Map<String, DateTime> cloudUpdatedMap = {};
+    final shouldPullBeforePush = !pushOnly && !pullOnly;
+
+    if (!pushOnly) {
+      final pullLastSync = (fullSafePull || shouldPullBeforePush) ? null : lastSync;
+      cloudRows = await _fetchAllCloudRows('categories', userId, updatedAfter: pullLastSync);
+      cloudUpdatedMap = {
+        for (final r in cloudRows)
+          if ((r as Map<String, dynamic>)['id'] is String && r['updated_at'] is String)
+            r['id'] as String: DateTime.parse(r['updated_at'] as String).toUtc(),
+      };
+    }
+
     if (!pullOnly) {
       final q = _db.select(_db.categories);
       if (lastSync != null) q.where((c) => c.updatedAt.isBiggerThanValue(lastSync));
-      final localRows = await q.get();
+      final candidateRows = await q.get();
+      final localRows = shouldPullBeforePush
+          ? candidateRows
+              .where((c) => shouldPushRowOverCloud(
+                    localUpdatedAt: c.updatedAt,
+                    cloudUpdatedAt: cloudUpdatedMap[c.id],
+                    seedEpoch: SeedData.seedEpoch,
+                  ))
+              .toList()
+          : candidateRows;
 
       if (localRows.isNotEmpty) {
         final payload = localRows.map((c) => {
@@ -2609,9 +2755,6 @@ class SyncService extends StateNotifier<SyncState> {
 
     if (pushOnly) return 0;
 
-    final pullLastSync = fullSafePull ? null : lastSync;
-    final cloudRows = await _fetchAllCloudRows('categories', userId, updatedAfter: pullLastSync);
-
     int pulled = 0;
     if (cloudRows.isNotEmpty) {
       final localCategories = await _db.select(_db.categories).get();
@@ -2619,6 +2762,7 @@ class SyncService extends StateNotifier<SyncState> {
       final localColorMap = {for (final c in localCategories) c.id: c.color};
       final localExcludeMap = {for (final c in localCategories) c.id: c.excludeFromBudget};
       final localUpdatedMap = {for (final c in localCategories) c.id: c.updatedAt};
+      final seedCutoffUtc = SeedData.seedEpoch.toUtc().add(const Duration(seconds: 5));
 
       await _db.batch((batch) {
         for (final r in cloudRows) {
@@ -2626,13 +2770,17 @@ class SyncService extends StateNotifier<SyncState> {
           final categoryId = row['id'] as String;
           final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
           final localUpdated = localUpdatedMap[categoryId];
-          if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+          final localIsSeed = localUpdated != null && !localUpdated.toUtc().isAfter(seedCutoffUtc);
+          if (localUpdated != null && !localIsSeed && !cloudUpdated.isAfter(localUpdated)) continue;
 
           if (!row.containsKey('icon')) {
             missingCloudColumns?.add('categories.icon');
           }
           if (!row.containsKey('color')) {
             missingCloudColumns?.add('categories.color');
+          }
+          if (!row.containsKey('exclude_from_budget')) {
+            missingCloudColumns?.add('categories.exclude_from_budget');
           }
           final cloudIcon = row['icon'] as String?;
           final iconToSave =
@@ -5057,10 +5205,37 @@ class SyncService extends StateNotifier<SyncState> {
   }) async {
     int pulled = 0;
     try {
+      List<dynamic> cloudRows = const [];
+      Map<String, DateTime> cloudUpdatedByMetric = {};
+      final shouldPullBeforePush = !pushOnly && !pullOnly;
+
+      if (!pushOnly) {
+        final pullLastSync = (fullSafePull || shouldPullBeforePush) ? null : lastSync;
+        cloudRows = await _fetchAllCloudRows(
+          'financial_health_settings',
+          userId,
+          updatedAfter: pullLastSync,
+        );
+        cloudUpdatedByMetric = {
+          for (final r in cloudRows)
+            if ((r as Map<String, dynamic>)['metric_code'] is String && r['updated_at'] is String)
+              r['metric_code'] as String: DateTime.parse(r['updated_at'] as String).toUtc(),
+        };
+      }
+
       if (!pullOnly) {
         final q = _db.select(_db.financialHealthSettings);
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
-        final localRows = await q.get();
+        final candidateRows = await q.get();
+        final localRows = shouldPullBeforePush
+            ? candidateRows
+                .where((s) => shouldPushRowOverCloud(
+                      localUpdatedAt: s.updatedAt,
+                      cloudUpdatedAt: cloudUpdatedByMetric[s.metricCode],
+                      seedEpoch: SeedData.seedEpoch,
+                    ))
+                .toList()
+            : candidateRows;
 
         if (localRows.isNotEmpty) {
           final payload = localRows.map((s) => {
@@ -5092,16 +5267,10 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
-      final pullLastSync = fullSafePull ? null : lastSync;
-      final cloudRows = await _fetchAllCloudRows(
-        'financial_health_settings',
-        userId,
-        updatedAfter: pullLastSync,
-      );
-
       if (cloudRows.isNotEmpty) {
         final existingRows = await _db.select(_db.financialHealthSettings).get();
         final byMetric = {for (final r in existingRows) r.metricCode: r};
+        final seedCutoffUtc = SeedData.seedEpoch.toUtc().add(const Duration(seconds: 5));
 
         for (final r in cloudRows) {
           final row = r as Map<String, dynamic>;
@@ -5109,7 +5278,8 @@ class SyncService extends StateNotifier<SyncState> {
           final metricCode = row['metric_code'] as String;
           final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
           final existing = byMetric[metricCode];
-          if (existing != null && !cloudUpdated.isAfter(existing.updatedAt)) continue;
+          final existingIsSeed = existing != null && !existing.updatedAt.toUtc().isAfter(seedCutoffUtc);
+          if (existing != null && !existingIsSeed && !cloudUpdated.isAfter(existing.updatedAt)) continue;
 
           if (existing != null && existing.id != id) {
             // Avoid UNIQUE constraint failure on metric_code when devices generated different UUIDs

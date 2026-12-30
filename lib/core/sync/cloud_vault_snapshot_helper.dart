@@ -294,7 +294,7 @@ class CloudVaultSnapshotHelper {
         }
       }
 
-      // 3. Restore missing category icons and colors
+      // 3. Restore missing category icons, colors, Fix Cost exclusion, and sort order
       if (snapCategories.isNotEmpty) {
         final localCategories = await db.select(db.categories).get();
         final localCategoryMap = {for (final c in localCategories) c.id: c};
@@ -306,18 +306,25 @@ class CloudVaultSnapshotHelper {
 
           final snapIcon = row['icon'] as String?;
           final snapColor = row['color'] as String?;
+          final snapExclude = _parseSqliteBool(row['exclude_from_budget']);
+          final snapSortOrder = (row['sort_order'] as num?)?.toInt() ?? 0;
+
           final needsIcon = (local.icon == null || local.icon!.isEmpty) &&
               snapIcon != null &&
               snapIcon.isNotEmpty;
           final needsColor = (local.color == null || local.color!.isEmpty) &&
               snapColor != null &&
               snapColor.isNotEmpty;
+          final needsExclude = !local.excludeFromBudget && snapExclude;
+          final needsSortOrder = local.sortOrder == 0 && snapSortOrder > 0;
 
-          if (needsIcon || needsColor) {
+          if (needsIcon || needsColor || needsExclude || needsSortOrder) {
             await (db.update(db.categories)..where((c) => c.id.equals(id))).write(
               CategoriesCompanion(
                 icon: needsIcon ? Value(snapIcon) : const Value.absent(),
                 color: needsColor ? Value(snapColor) : const Value.absent(),
+                excludeFromBudget: needsExclude ? const Value(true) : const Value.absent(),
+                sortOrder: needsSortOrder ? Value(snapSortOrder) : const Value.absent(),
               ),
             );
             repairedCount++;

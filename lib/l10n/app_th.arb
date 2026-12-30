@@ -1006,5 +1006,55 @@
       "count": { "type": "int" }
     }
   },
-  "invExportEmptyNote": "ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก"
+  "invExportEmptyNote": "ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก",
+  "editTxSetRecurringTitle": "ตั้งเป็นรายการประจำ (Recurring)",
+  "editTxSetRecurringSubtitle": "สร้างกฎบันทึกซ้ำอัตโนมัติจากรายการนี้",
+  "editTxRecurringLinkedTitle": "ผูกกับรายการประจำแล้ว",
+  "editTxRecurringEditRule": "แก้ไขกฎ",
+  "editTxRecurringFrequency": "ความถี่ (Frequency)",
+  "editTxRecurringFreqDaily": "ทุกวัน (Daily)",
+  "editTxRecurringFreqWeekly": "ทุกสัปดาห์ (Weekly)",
+  "editTxRecurringFreqMonthly": "ทุกเดือน (Monthly)",
+  "editTxRecurringFreqYearly": "ทุกปี (Yearly)",
+  "editTxRecurringDayOfMonth": "ทุกวันที่ของเดือน",
+  "editTxRecurringDayOfMonthItem": "วันที่ {day} ของทุกเดือน",
+  "@editTxRecurringDayOfMonthItem": {
+    "placeholders": {
+      "day": { "type": "int" }
+    }
+  },
+  "editTxRecurringDayOfWeek": "ทุกวันในสัปดาห์",
+  "editTxRecurringAutoPostTitle": "บันทึกรายการอัตโนมัติ (Auto-post)",
+  "editTxRecurringAutoPostSubtitle": "บันทึกเข้าบัญชีทันทีเมื่อถึงกำหนด",
+  "editTxRecurringNextRunPreview": "รอบถัดไป: {date}",
+  "@editTxRecurringNextRunPreview": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "editTxRecurringSelectAccount": "กรุณาเลือกบัญชีก่อนตั้งเป็นรายการประจำ",
+  "assetTaxDeductionLabel": "สิทธิ์ลดหย่อนภาษี (กองทุนรวม)",
+  "assetTaxDeductionAuto": "อัตโนมัติ (ตรวจจากชื่อกองทุน)",
+  "assetTaxDeductionNone": "ไม่ใช่กองทุนลดหย่อนภาษี",
+  "assetTaxDeductionRmf": "RMF (กองทุนรวมเพื่อการเลี้ยงชีพ)",
+  "assetTaxDeductionThaiEsg": "ThaiESG (กองทุนรวมไทยเพื่อความยั่งยืน)",
+  "assetTaxDeductionThaiEsgx": "ThaiESGX (ไทยเพื่อความยั่งยืนแบบพิเศษ)",
+  "assetTaxDeductionSsf": "SSF (กองทุนรวมเพื่อการออม)",
+  "assetTaxDeductionDetected": "ตรวจพบอัตโนมัติ: {label}",
+  "@assetTaxDeductionDetected": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "assetTaxDeductionDetectedNone": "ตรวจพบอัตโนมัติ: กองทุนทั่วไป (ไม่ลดหย่อน)",
+  "taxDeductionsAuditTitle": "ตรวจสอบค่าลดหย่อนและกองทุนลดหย่อนภาษี",
+  "taxDeductionsAuditSubtitle": "รวมสิทธิ์ลดหย่อน {amount} • กองทุนลดหย่อนภาษี {count} รายการซื้อ",
+  "@taxDeductionsAuditSubtitle": {
+    "placeholders": {
+      "amount": { "type": "String" },
+      "count": { "type": "int" }
+    }
+  },
+  "taxDeductionsAuditEmpty": "ยังไม่มีรายการลดหย่อนเพิ่มเติมในปีภาษีนี้",
+  "taxSavingFundsSectionTitle": "รายการซื้อกองทุนลดหย่อนภาษีที่นำมาคำนวณ"
 }

@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/transactions_dao.dart';
 import '../../../../core/database/database_provider.dart';
 import '../../../../core/money/amount_expression_evaluator.dart';
+import '../../../../core/money/money.dart';
 import '../../../../core/services/widget_service.dart';
 import '../../../../core/theme/app_theme_style.dart';
 import '../../../../core/theme/vault_theme.dart';
@@ -20,6 +22,8 @@ import '../../../../core/widgets/category_icon_helper.dart';
 import '../../../../core/widgets/wht_quick_rate_chips.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../categories/presentation/category_picker_sheet.dart';
+import '../../recurring/domain/recurring_engine.dart';
+import '../../recurring/presentation/recurring_rule_dialog.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class EditTransactionDialog extends ConsumerStatefulWidget {
@@ -70,6 +74,21 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
   bool _loadingAccounts = true;
   bool _isCalculatorOpen = false;
 
+  RecurringRule? _linkedRule;
+  bool _enableRecurring = false;
+  String _recurringFrequency = 'monthly';
+  int _recurringDayOfMonth = 1;
+  int _recurringDayOfWeek = 1;
+  bool _recurringAutoPost = true;
+  String _recurringWorkPeriodOffset = 'prev_month';
+
+  bool get _isInvestmentTransaction {
+    final tag = widget.transaction.tag ?? '';
+    return tag.contains('investment_buy:') ||
+        tag.contains('investment_sell:') ||
+        tag.contains('investment_income:');
+  }
+
   @override
   void initState() {
     super.initState();
@@ -82,6 +101,20 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
     _transactionDate = tx.transactionDate.toLocal();
     _workPeriod = tx.workPeriod;
     _isCleared = tx.isCleared;
+    _recurringDayOfMonth = _transactionDate.day;
+    _recurringDayOfWeek = _transactionDate.weekday;
+    if (_workPeriod != null && _workPeriod!.contains('-')) {
+      final parts = _workPeriod!.split('-');
+      final wpYear = int.tryParse(parts[0]);
+      final wpMonth = int.tryParse(parts[1]);
+      if (wpYear == _transactionDate.year && wpMonth == _transactionDate.month) {
+        _recurringWorkPeriodOffset = 'same_month';
+      } else {
+        _recurringWorkPeriodOffset = 'prev_month';
+      }
+    } else {
+      _recurringWorkPeriodOffset = _isCleared ? 'same_month' : 'prev_month';
+    }
 
     // Filter system tags from user-editable tag input so user doesn't accidentally delete internal keys
     final rawTag = tx.tag ?? '';
@@ -139,9 +172,15 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
 
   Future<void> _loadAccounts() async {
     final accs = await ref.read(accountsDaoProvider).getActiveAccounts();
+    RecurringRule? linkedRule;
+    final linkedRuleId = widget.transaction.recurringRuleId;
+    if (linkedRuleId != null && linkedRuleId.isNotEmpty) {
+      linkedRule = await ref.read(recurringTransactionsDaoProvider).getRuleById(linkedRuleId);
+    }
     if (!mounted) return;
     setState(() {
       _accounts = accs;
+      _linkedRule = linkedRule;
       _loadingAccounts = false;
 
       final tx = widget.transaction;
@@ -383,6 +422,85 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
     final whtSatang = whtEval.isValid && (whtEval.satang ?? 0) > 0 ? whtEval.satang! : 0;
 
     final resolvedAccountId = _selectedAccountId ?? widget.transaction.sourceAccountId ?? widget.transaction.destinationAccountId;
+    final isCrossCurrencyNow = _transactionType == 'transfer' && srcCurrency != dstCurrency;
+    final shouldCreateRecurring = _enableRecurring &&
+        _linkedRule == null &&
+        !_isInvestmentTransaction &&
+        !isCrossCurrencyNow;
+
+    if (shouldCreateRecurring) {
+      final l10n = AppLocalizations.of(context)!;
+      if (resolvedAccountId == null ||
+          (_transactionType == 'transfer' && _selectedDestinationAccountId == null)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.editTxRecurringSelectAccount)),
+        );
+        return;
+      }
+    }
+
+    String? newRuleId;
+    String? newOccurrenceKey;
+    final now = DateTime.now();
+
+    if (shouldCreateRecurring) {
+      newRuleId = const Uuid().v4();
+      newOccurrenceKey = RecurringEngine.occurrenceKeyFor(_recurringFrequency, _transactionDate);
+      final nextRunDate = RecurringEngine.computeFirstNextRunDateForExistingTransaction(
+        frequency: _recurringFrequency,
+        intervalUnits: 1,
+        transactionDate: _transactionDate,
+        referenceNow: now,
+        dayOfMonth: _recurringFrequency == 'monthly'
+            ? _recurringDayOfMonth
+            : (_recurringFrequency == 'yearly' ? _transactionDate.day : null),
+        dayOfWeek: _recurringFrequency == 'weekly' ? _recurringDayOfWeek : null,
+      );
+
+      final isThai = Localizations.localeOf(context).languageCode == 'th';
+      final ruleTitle = note.isNotEmpty
+          ? note
+          : (isThai
+              ? 'รายการประจำ (${Money(amountThbSatang).format(symbol: '฿')})'
+              : 'Recurring (${Money(amountThbSatang).format(symbol: '฿')})');
+
+      String? ruleNote = note.isNotEmpty ? note : null;
+      if (_transactionType == 'income') {
+        final metaTags = [
+          '[work_period:$_recurringWorkPeriodOffset]',
+          '[tax_cat:${_selectedTaxCategory ?? '40_1'}]',
+          if (!_isCleared) '[accrued]',
+        ].join(' ');
+        ruleNote = ruleNote != null ? '$ruleNote $metaTags' : metaTags;
+      }
+
+      await ref.read(recurringTransactionsDaoProvider).createRule(
+        RecurringRulesCompanion.insert(
+          id: newRuleId,
+          title: ruleTitle,
+          transactionType: _transactionType,
+          sourceAccountId: resolvedAccountId!,
+          destinationAccountId: _transactionType == 'transfer'
+              ? Value(_selectedDestinationAccountId)
+              : const Value(null),
+          categoryId: _transactionType != 'transfer' ? Value(_selectedCategoryId) : const Value(null),
+          amountSatang: amountOriginalSatang,
+          currencyCode: currencyCode,
+          frequency: _recurringFrequency,
+          intervalUnits: const Value(1),
+          dayOfMonth: Value(_recurringFrequency == 'monthly'
+              ? _recurringDayOfMonth
+              : (_recurringFrequency == 'yearly' ? _transactionDate.day : null)),
+          nextRunDate: nextRunDate,
+          autoPost: Value(_recurringAutoPost),
+          lastPostedDate: Value(_transactionDate),
+          isActive: const Value(true),
+          note: Value(ruleNote),
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+    }
 
     final updatedTx = TransactionsCompanion(
       id: Value(widget.transaction.id),
@@ -403,10 +521,15 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
       workPeriod: Value(_transactionType == 'income' ? _workPeriod : null),
       expectedAmountSatang: Value(_transactionType == 'income' ? widget.transaction.expectedAmountSatang : null),
       isCleared: Value(_transactionType == 'income' ? _isCleared : true),
-      updatedAt: Value(DateTime.now()),
+      recurringRuleId: newRuleId != null ? Value(newRuleId) : const Value.absent(),
+      occurrenceKey: newOccurrenceKey != null ? Value(newOccurrenceKey) : const Value.absent(),
+      updatedAt: Value(now),
     );
 
     final success = await ref.read(transactionsDaoProvider).updateTransaction(updatedTx);
+    if (success) {
+      ref.read(transactionsVersionProvider.notifier).state++;
+    }
 
     // If investment transaction, recalculate FIFO
     final oldTag = widget.transaction.tag;
@@ -1377,6 +1500,10 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
                 ],
               ),
             ],
+            if (!_isInvestmentTransaction && !isCrossCurrencyTransfer) ...[
+              const SizedBox(height: 12),
+              _buildRecurringSection(context),
+            ],
           ],
         ),
       ),
@@ -1385,6 +1512,317 @@ class _EditTransactionDialogState extends ConsumerState<EditTransactionDialog> {
         submitLabel: 'บันทึกการแก้ไข',
         onCancel: () => Navigator.of(context).pop(false),
         onSubmit: _submit,
+      ),
+    );
+  }
+
+  String _recurringFrequencyLabel(AppLocalizations l10n, String freq) {
+    switch (freq.toLowerCase()) {
+      case 'daily':
+        return l10n.editTxRecurringFreqDaily;
+      case 'weekly':
+        return l10n.editTxRecurringFreqWeekly;
+      case 'yearly':
+        return l10n.editTxRecurringFreqYearly;
+      case 'monthly':
+      default:
+        return l10n.editTxRecurringFreqMonthly;
+    }
+  }
+
+  Widget _buildRecurringSection(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isThai = Localizations.localeOf(context).languageCode == 'th';
+    final isDark = VaultTheme.isDark(context);
+    final accent = VaultTheme.accent(context);
+    final primaryText = VaultTheme.primaryText(context);
+    final secondaryText = VaultTheme.secondaryText(context);
+    final border = VaultTheme.border(context);
+    final surface = VaultTheme.surface(context);
+
+    final linked = _linkedRule;
+    if (linked != null) {
+      return Container(
+        key: const Key('edit_tx_recurring_linked_card'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: isDark ? 0.16 : 0.09),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: accent.withValues(alpha: 0.4), width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.repeat_rounded, size: 20, color: accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.editTxRecurringLinkedTitle,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: primaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${linked.title} • ${_recurringFrequencyLabel(l10n, linked.frequency)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: VaultTheme.fontFamily,
+                      fontSize: 11.5,
+                      color: secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withValues(alpha: 0.55)),
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () async {
+                final updated = await RecurringRuleDialog.show(context, rule: linked);
+                if (updated == true && mounted) {
+                  final refreshed = await ref.read(recurringTransactionsDaoProvider).getRuleById(linked.id);
+                  if (mounted) {
+                    setState(() => _linkedRule = refreshed);
+                  }
+                }
+              },
+              child: Text(
+                l10n.editTxRecurringEditRule,
+                style: TextStyle(
+                  fontFamily: VaultTheme.fontFamily,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final previewNextRun = _enableRecurring
+        ? RecurringEngine.computeFirstNextRunDateForExistingTransaction(
+            frequency: _recurringFrequency,
+            intervalUnits: 1,
+            transactionDate: _transactionDate,
+            referenceNow: DateTime.now(),
+            dayOfMonth: _recurringFrequency == 'monthly'
+                ? _recurringDayOfMonth
+                : (_recurringFrequency == 'yearly' ? _transactionDate.day : null),
+            dayOfWeek: _recurringFrequency == 'weekly' ? _recurringDayOfWeek : null,
+          )
+        : null;
+
+    return Material(
+      key: const Key('edit_tx_recurring_section'),
+      color: surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: _enableRecurring ? accent.withValues(alpha: 0.55) : border.withValues(alpha: 0.75),
+          width: _enableRecurring ? 1.0 : 0.8,
+        ),
+      ),
+      child: Column(
+        children: [
+          CheckboxListTile(
+            key: const Key('edit_tx_recurring_checkbox'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            dense: true,
+            activeColor: accent,
+            title: Text(
+              l10n.editTxSetRecurringTitle,
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: primaryText,
+              ),
+            ),
+            subtitle: Text(
+              l10n.editTxSetRecurringSubtitle,
+              style: TextStyle(
+                fontFamily: VaultTheme.fontFamily,
+                fontSize: 11.5,
+                color: secondaryText,
+              ),
+            ),
+            value: _enableRecurring,
+            onChanged: (val) => setState(() => _enableRecurring = val ?? false),
+          ),
+          if (_enableRecurring) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Divider(height: 1, color: border.withValues(alpha: 0.5)),
+                  const SizedBox(height: 10),
+                  AppDropdownFormField<String>(
+                    isExpanded: true,
+                    menuMaxHeight: 220,
+                    dropdownColor: surface,
+                    style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12.5, color: primaryText),
+                    decoration: AdaptiveFormModalShell.inputDecoration(
+                      context,
+                      labelText: l10n.editTxRecurringFrequency,
+                    ),
+                    initialValue: _recurringFrequency,
+                    items: [
+                      DropdownMenuItem(value: 'daily', child: Text(l10n.editTxRecurringFreqDaily)),
+                      DropdownMenuItem(value: 'weekly', child: Text(l10n.editTxRecurringFreqWeekly)),
+                      DropdownMenuItem(value: 'monthly', child: Text(l10n.editTxRecurringFreqMonthly)),
+                      DropdownMenuItem(value: 'yearly', child: Text(l10n.editTxRecurringFreqYearly)),
+                    ],
+                    onChanged: (val) => setState(() => _recurringFrequency = val ?? 'monthly'),
+                  ),
+                  const SizedBox(height: 8),
+                  if (_recurringFrequency == 'monthly')
+                    AppDropdownFormField<int>(
+                      isExpanded: true,
+                      menuMaxHeight: 220,
+                      dropdownColor: surface,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12.5, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: l10n.editTxRecurringDayOfMonth,
+                      ),
+                      initialValue: _recurringDayOfMonth,
+                      items: List.generate(31, (i) => i + 1)
+                          .map((day) => DropdownMenuItem(
+                                value: day,
+                                child: Text(l10n.editTxRecurringDayOfMonthItem(day)),
+                              ))
+                          .toList(),
+                      onChanged: (val) => setState(() => _recurringDayOfMonth = val ?? 1),
+                    ),
+                  if (_recurringFrequency == 'weekly')
+                    AppDropdownFormField<int>(
+                      isExpanded: true,
+                      menuMaxHeight: 220,
+                      dropdownColor: surface,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12.5, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: l10n.editTxRecurringDayOfWeek,
+                      ),
+                      initialValue: _recurringDayOfWeek,
+                      items: [
+                        DropdownMenuItem(value: 1, child: Text(isThai ? 'วันจันทร์' : 'Monday')),
+                        DropdownMenuItem(value: 2, child: Text(isThai ? 'วันอังคาร' : 'Tuesday')),
+                        DropdownMenuItem(value: 3, child: Text(isThai ? 'วันพุธ' : 'Wednesday')),
+                        DropdownMenuItem(value: 4, child: Text(isThai ? 'วันพฤหัสบดี' : 'Thursday')),
+                        DropdownMenuItem(value: 5, child: Text(isThai ? 'วันศุกร์' : 'Friday')),
+                        DropdownMenuItem(value: 6, child: Text(isThai ? 'วันเสาร์' : 'Saturday')),
+                        DropdownMenuItem(value: 7, child: Text(isThai ? 'วันอาทิตย์' : 'Sunday')),
+                      ],
+                      onChanged: (val) => setState(() => _recurringDayOfWeek = val ?? 1),
+                    ),
+                  if (_transactionType == 'income') ...[
+                    const SizedBox(height: 8),
+                    AppDropdownFormField<String>(
+                      isExpanded: true,
+                      menuMaxHeight: 200,
+                      dropdownColor: surface,
+                      style: TextStyle(fontFamily: VaultTheme.fontFamily, fontSize: 12.5, color: primaryText),
+                      decoration: AdaptiveFormModalShell.inputDecoration(
+                        context,
+                        labelText: isThai ? 'รอบเดือนทำงาน (Work Period)' : 'Work Period Reference',
+                      ),
+                      initialValue: _recurringWorkPeriodOffset,
+                      items: [
+                        DropdownMenuItem(
+                          value: 'prev_month',
+                          child: Text(
+                            isThai ? 'เดือนก่อนหน้า (N - 1) เช่น ค่าเวร' : 'Previous Month (N - 1)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        DropdownMenuItem(
+                          value: 'same_month',
+                          child: Text(
+                            isThai ? 'เดือนเดียวกัน เช่น เงินเดือน' : 'Same Month (Current)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                      onChanged: (val) {
+                        if (val != null) setState(() => _recurringWorkPeriodOffset = val);
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    activeThumbColor: accent,
+                    title: Text(
+                      l10n.editTxRecurringAutoPostTitle,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 12.5,
+                        color: primaryText,
+                      ),
+                    ),
+                    subtitle: Text(
+                      l10n.editTxRecurringAutoPostSubtitle,
+                      style: TextStyle(
+                        fontFamily: VaultTheme.fontFamily,
+                        fontSize: 11,
+                        color: secondaryText,
+                      ),
+                    ),
+                    value: _recurringAutoPost,
+                    onChanged: (val) => setState(() => _recurringAutoPost = val),
+                  ),
+                  if (previewNextRun != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.event_repeat_rounded, size: 15, color: accent),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              l10n.editTxRecurringNextRunPreview(
+                                DateFormat('d MMM yyyy', isThai ? 'th' : 'en').format(previewNextRun),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: VaultTheme.fontFamily,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

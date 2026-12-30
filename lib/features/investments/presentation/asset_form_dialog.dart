@@ -15,6 +15,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../data/asset_search_service.dart';
 import '../domain/market_price_config.dart';
 import '../domain/portfolio_icon_helper.dart';
+import '../../tax/domain/tax_saving_fund_classifier.dart';
 import '../../../core/widgets/app_dropdown.dart';
 
 class AssetFormDialog extends ConsumerStatefulWidget {
@@ -63,6 +64,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
   String _selectedCurrency = 'THB';
   String? _selectedAccountId;
   String? _selectedPortfolioId;
+  String? _selectedTaxDeductionType; // null = auto, 'none', 'rmf', 'thai_esg', 'thai_esgx', 'ssf'
   DateTime? _maturityDate;
   String _couponFrequency = 'semi_annually';
   String? _selectedIcon;
@@ -118,6 +120,7 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
       _selectedCurrency = a.currencyCode;
       _selectedAccountId = a.defaultAccountId;
       _selectedPortfolioId = a.portfolioId;
+      _selectedTaxDeductionType = TaxSavingFundClassifier.readExplicitType(a.extraDetailsJson);
       _selectedIcon = a.icon;
       if (a.extraDetailsJson != null && a.extraDetailsJson!.isNotEmpty) {
         try {
@@ -431,12 +434,16 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
     baseExtraMap['source'] = _isMarketLocked ? 'market' : 'custom';
 
     final customSyncSymbol = _priceSyncSymbolController.text.trim().toUpperCase();
-    final extraJson = AssetPriceSyncConfig.mergeIntoExtraDetailsJson(
+    var extraJson = AssetPriceSyncConfig.mergeIntoExtraDetailsJson(
       jsonEncode(baseExtraMap),
       AssetPriceSyncConfig(
         mode: _priceSyncMode,
         customSymbol: customSyncSymbol.isEmpty ? null : customSyncSymbol,
       ),
+    );
+    extraJson = TaxSavingFundClassifier.mergeTaxDeductionTypeIntoExtraJson(
+      extraJson,
+      _selectedAssetType == 'mutual_fund' ? _selectedTaxDeductionType : null,
     );
 
     final invDao = ref.read(investmentsDaoProvider);
@@ -979,6 +986,97 @@ class _AssetFormDialogState extends ConsumerState<AssetFormDialog> {
                             onChanged: (val) => setState(() => _selectedPortfolioId = val),
                           ),
                           const SizedBox(height: 12),
+
+                          // Tax Deduction Eligibility (for mutual funds)
+                          if (_selectedAssetType == 'mutual_fund') ...[
+                            Builder(
+                              builder: (context) {
+                                final l10n = AppLocalizations.of(context)!;
+                                final isThai = Localizations.localeOf(context).languageCode == 'th';
+                                final detected = TaxSavingFundClassifier.detectFromMetadata(
+                                  assetType: _selectedAssetType,
+                                  symbol: _symbolController.text,
+                                  name: _nameController.text,
+                                  note: _noteController.text,
+                                );
+                                final detectedText = detected != null
+                                    ? l10n.assetTaxDeductionDetected(
+                                        TaxSavingFundClassifier.labelForCode(detected, isThai: isThai),
+                                      )
+                                    : l10n.assetTaxDeductionDetectedNone;
+                                final detectedColor = detected != null
+                                    ? VaultTheme.positive(context)
+                                    : secondaryText;
+
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    AppDropdownFormField<String?>(
+                                      key: const Key('asset_tax_deduction_dropdown'),
+                                      isExpanded: true,
+                                      dropdownColor: surface,
+                                      style: TextStyle(
+                                        fontFamily: VaultTheme.fontFamily,
+                                        color: primaryText,
+                                        fontSize: 14,
+                                      ),
+                                      decoration: AdaptiveFormModalShell.inputDecoration(
+                                        context,
+                                        labelText: l10n.assetTaxDeductionLabel,
+                                        prefixIcon: Icon(Icons.savings_outlined, color: accent),
+                                      ),
+                                      initialValue: _selectedTaxDeductionType,
+                                      items: [
+                                        DropdownMenuItem<String?>(
+                                          value: null,
+                                          child: Text(l10n.assetTaxDeductionAuto, overflow: TextOverflow.ellipsis),
+                                        ),
+                                        DropdownMenuItem<String?>(
+                                          value: TaxSavingFundClassifier.codeRmf,
+                                          child: Text(l10n.assetTaxDeductionRmf, overflow: TextOverflow.ellipsis),
+                                        ),
+                                        DropdownMenuItem<String?>(
+                                          value: TaxSavingFundClassifier.codeThaiEsg,
+                                          child: Text(l10n.assetTaxDeductionThaiEsg, overflow: TextOverflow.ellipsis),
+                                        ),
+                                        DropdownMenuItem<String?>(
+                                          value: TaxSavingFundClassifier.codeThaiEsgx,
+                                          child: Text(l10n.assetTaxDeductionThaiEsgx, overflow: TextOverflow.ellipsis),
+                                        ),
+                                        DropdownMenuItem<String?>(
+                                          value: TaxSavingFundClassifier.codeSsf,
+                                          child: Text(l10n.assetTaxDeductionSsf, overflow: TextOverflow.ellipsis),
+                                        ),
+                                        DropdownMenuItem<String?>(
+                                          value: TaxSavingFundClassifier.codeNone,
+                                          child: Text(l10n.assetTaxDeductionNone, overflow: TextOverflow.ellipsis),
+                                        ),
+                                      ],
+                                      onChanged: (val) => setState(() => _selectedTaxDeductionType = val),
+                                    ),
+                                    if (_selectedTaxDeductionType == null) ...[
+                                      const SizedBox(height: 5),
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 4),
+                                        child: Text(
+                                          detectedText,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VaultTheme.fontFamily,
+                                            fontSize: 12,
+                                            fontWeight: detected != null ? FontWeight.w600 : FontWeight.normal,
+                                            color: detectedColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 12),
+                                  ],
+                                );
+                              },
+                            ),
+                          ],
 
                           // Bond fields (only when editable custom bond)
                           if (showEditableMarketFields && _selectedAssetType == 'bond') ...[

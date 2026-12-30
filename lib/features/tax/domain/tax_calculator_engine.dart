@@ -274,6 +274,7 @@ class TaxCalculatorEngine {
     int rmf = 0;
     int ssf = 0;
     int thaiEsg = 0;
+    int thaiEsgx = 0;
     int pvd = 0;
     int gpf = 0;
     int generalDonations = 0;
@@ -312,6 +313,9 @@ class TaxCalculatorEngine {
           break;
         case 'thai_esg':
           thaiEsg += d.amountSatang;
+          break;
+        case 'thai_esgx':
+          thaiEsgx += d.amountSatang;
           break;
         case 'provident_fund':
           pvd += d.amountSatang;
@@ -375,7 +379,13 @@ class TaxCalculatorEngine {
     final allowedRetirement = min(cappedSsf + cappedRmf + cappedPvd + cappedGpf, retirementCombined);
     if (allowedRetirement > 0) {
       totalAllowances += allowedRetirement;
-      steps.add('  - กลุ่มเกษียณ (กบข., RMF, SSF, PVD เพดานรวม ฿500,000): ฿${(allowedRetirement / 100).toStringAsFixed(2)}');
+      final parts = <String>[
+        if (cappedGpf > 0) 'กบข. ฿${(cappedGpf / 100).toStringAsFixed(2)}',
+        if (cappedRmf > 0) 'RMF ฿${(cappedRmf / 100).toStringAsFixed(2)}',
+        if (cappedSsf > 0) 'SSF ฿${(cappedSsf / 100).toStringAsFixed(2)}',
+        if (cappedPvd > 0) 'PVD ฿${(cappedPvd / 100).toStringAsFixed(2)}',
+      ].join(', ');
+      steps.add('  - กลุ่มเกษียณ ($parts | เพดานรวม ฿${(retirementCombined / 100).toStringAsFixed(0)}): ฿${(allowedRetirement / 100).toStringAsFixed(2)}');
     }
 
     // ThaiESG (Separate Cap 300,000 THB, max 30%)
@@ -383,7 +393,15 @@ class TaxCalculatorEngine {
     final allowedThaiEsg = min(thaiEsg, min(thaiEsgMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
     if (allowedThaiEsg > 0) {
       totalAllowances += allowedThaiEsg;
-      steps.add('  - กองทุน ThaiESG (เพดาน ฿300,000): ฿${(allowedThaiEsg / 100).toStringAsFixed(2)}');
+      steps.add('  - กองทุน ThaiESG (เพดาน ฿${(thaiEsgMax / 100).toStringAsFixed(0)}): ฿${(allowedThaiEsg / 100).toStringAsFixed(2)}');
+    }
+
+    // ThaiESGX (Separate Cap 300,000 THB, max 30%)
+    final thaiEsgxMax = (deductionLimits['thaiEsgxMaxSatang'] as num?)?.toInt() ?? 30000000;
+    final allowedThaiEsgx = min(thaiEsgx, min(thaiEsgxMax, _applyPercentSatang(totalGross, Decimal.fromInt(30))));
+    if (allowedThaiEsgx > 0) {
+      totalAllowances += allowedThaiEsgx;
+      steps.add('  - กองทุน ThaiESGX (เพดาน ฿${(thaiEsgxMax / 100).toStringAsFixed(0)}): ฿${(allowedThaiEsgx / 100).toStringAsFixed(2)}');
     }
 
     // Pre-donation Income

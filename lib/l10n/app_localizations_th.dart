@@ -2242,4 +2242,108 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get invExportEmptyNote => 'ยังไม่มีสินทรัพย์หรือยอดเงินสดให้ส่งออก';
+
+  @override
+  String get editTxSetRecurringTitle => 'ตั้งเป็นรายการประจำ (Recurring)';
+
+  @override
+  String get editTxSetRecurringSubtitle =>
+      'สร้างกฎบันทึกซ้ำอัตโนมัติจากรายการนี้';
+
+  @override
+  String get editTxRecurringLinkedTitle => 'ผูกกับรายการประจำแล้ว';
+
+  @override
+  String get editTxRecurringEditRule => 'แก้ไขกฎ';
+
+  @override
+  String get editTxRecurringFrequency => 'ความถี่ (Frequency)';
+
+  @override
+  String get editTxRecurringFreqDaily => 'ทุกวัน (Daily)';
+
+  @override
+  String get editTxRecurringFreqWeekly => 'ทุกสัปดาห์ (Weekly)';
+
+  @override
+  String get editTxRecurringFreqMonthly => 'ทุกเดือน (Monthly)';
+
+  @override
+  String get editTxRecurringFreqYearly => 'ทุกปี (Yearly)';
+
+  @override
+  String get editTxRecurringDayOfMonth => 'ทุกวันที่ของเดือน';
+
+  @override
+  String editTxRecurringDayOfMonthItem(int day) {
+    return 'วันที่ $day ของทุกเดือน';
+  }
+
+  @override
+  String get editTxRecurringDayOfWeek => 'ทุกวันในสัปดาห์';
+
+  @override
+  String get editTxRecurringAutoPostTitle =>
+      'บันทึกรายการอัตโนมัติ (Auto-post)';
+
+  @override
+  String get editTxRecurringAutoPostSubtitle =>
+      'บันทึกเข้าบัญชีทันทีเมื่อถึงกำหนด';
+
+  @override
+  String editTxRecurringNextRunPreview(String date) {
+    return 'รอบถัดไป: $date';
+  }
+
+  @override
+  String get editTxRecurringSelectAccount =>
+      'กรุณาเลือกบัญชีก่อนตั้งเป็นรายการประจำ';
+
+  @override
+  String get assetTaxDeductionLabel => 'สิทธิ์ลดหย่อนภาษี (กองทุนรวม)';
+
+  @override
+  String get assetTaxDeductionAuto => 'อัตโนมัติ (ตรวจจากชื่อกองทุน)';
+
+  @override
+  String get assetTaxDeductionNone => 'ไม่ใช่กองทุนลดหย่อนภาษี';
+
+  @override
+  String get assetTaxDeductionRmf => 'RMF (กองทุนรวมเพื่อการเลี้ยงชีพ)';
+
+  @override
+  String get assetTaxDeductionThaiEsg =>
+      'ThaiESG (กองทุนรวมไทยเพื่อความยั่งยืน)';
+
+  @override
+  String get assetTaxDeductionThaiEsgx =>
+      'ThaiESGX (ไทยเพื่อความยั่งยืนแบบพิเศษ)';
+
+  @override
+  String get assetTaxDeductionSsf => 'SSF (กองทุนรวมเพื่อการออม)';
+
+  @override
+  String assetTaxDeductionDetected(String label) {
+    return 'ตรวจพบอัตโนมัติ: $label';
+  }
+
+  @override
+  String get assetTaxDeductionDetectedNone =>
+      'ตรวจพบอัตโนมัติ: กองทุนทั่วไป (ไม่ลดหย่อน)';
+
+  @override
+  String get taxDeductionsAuditTitle => 'ตรวจสอบค่าลดหย่อนและกองทุนลดหย่อนภาษี';
+
+  @override
+  String taxDeductionsAuditSubtitle(String amount, int count) {
+    return 'รวมสิทธิ์ลดหย่อน $amount • กองทุนลดหย่อนภาษี $count รายการซื้อ';
+  }
+
+  @override
+  String get taxDeductionsAuditEmpty =>
+      'ยังไม่มีรายการลดหย่อนเพิ่มเติมในปีภาษีนี้';
+
+  @override
+  String get taxSavingFundsSectionTitle =>
+      'รายการซื้อกองทุนลดหย่อนภาษีที่นำมาคำนวณ';
 }

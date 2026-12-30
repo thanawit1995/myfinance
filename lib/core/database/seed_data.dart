@@ -2,8 +2,21 @@ import 'package:drift/drift.dart';
 import 'app_database.dart';
 
 class SeedData {
+  /// Fixed epoch timestamp for untouched seeded defaults so a fresh device
+  /// never looks newer than real user edits during cloud sync.
+  static final DateTime seedEpoch = DateTime.utc(2000, 1, 1);
+
+  static const Set<String> defaultSeedAccountIds = {
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000002',
+    '00000000-0000-4000-8000-000000000003',
+    '00000000-0000-4000-8000-000000000004',
+    '00000000-0000-4000-8000-000000000005',
+    '00000000-0000-4000-8000-000000000006',
+  };
+
   static Future<void> insertSeedData(AppDatabase db) async {
-    final now = DateTime.now();
+    final now = seedEpoch;
 
     // 1. Currencies
     await db.into(db.currencies).insert(
@@ -433,7 +446,7 @@ class SeedData {
   }
 
   static Future<void> insertTaxRulesSeedData(AppDatabase db) async {
-    final now = DateTime.now();
+    final now = seedEpoch;
 
     const defaultBracketsJson = '''
 [
@@ -464,6 +477,8 @@ class SeedData {
   "ssfMaxSatang": 20000000,
   "thaiEsgRatePercent": "30.0",
   "thaiEsgMaxSatang": 30000000,
+  "thaiEsgxRatePercent": "30.0",
+  "thaiEsgxMaxSatang": 30000000,
   "retirementGroupCombinedMaxSatang": 50000000,
   "homeLoanInterestMaxSatang": 10000000,
   "generalDonationMaxRatePercent": "10.0",

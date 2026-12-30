@@ -178,6 +178,69 @@ class RecurringEngine {
     return aLocal.year == bLocal.year && aLocal.month == bLocal.month && aLocal.day == bLocal.day;
   }
 
+  /// Computes the first future nextRunDate for a recurring rule created from an existing transaction.
+  /// Ensures the returned date is strictly after both [transactionDate] and [referenceNow] (local calendar day),
+  /// preventing duplicate postings for the current/past cycle.
+  static DateTime computeFirstNextRunDateForExistingTransaction({
+    required String frequency,
+    required int intervalUnits,
+    required DateTime transactionDate,
+    required DateTime referenceNow,
+    int? dayOfMonth,
+    int? dayOfWeek, // 1=Mon .. 7=Sun (for weekly)
+  }) {
+    final interval = intervalUnits > 0 ? intervalUnits : 1;
+    final txLocal = transactionDate.toLocal();
+    final nowLocal = referenceNow.toLocal();
+    final maxDate = txLocal.isAfter(nowLocal) ? txLocal : nowLocal;
+    final floorDay = DateTime(maxDate.year, maxDate.month, maxDate.day);
+
+    DateTime cand;
+    if (frequency.toLowerCase() == 'weekly' && dayOfWeek != null && dayOfWeek >= 1 && dayOfWeek <= 7) {
+      int daysAhead = (dayOfWeek - txLocal.weekday) % 7;
+      if (daysAhead <= 0) daysAhead += 7;
+      cand = DateTime(
+        txLocal.year,
+        txLocal.month,
+        txLocal.day + daysAhead,
+        txLocal.hour,
+        txLocal.minute,
+        txLocal.second,
+      );
+      int safety = 0;
+      while (!DateTime(cand.year, cand.month, cand.day).isAfter(floorDay) && safety < 5000) {
+        cand = DateTime(
+          cand.year,
+          cand.month,
+          cand.day + (7 * interval),
+          cand.hour,
+          cand.minute,
+          cand.second,
+        );
+        safety++;
+      }
+      return cand;
+    }
+
+    cand = computeNextRunDate(
+      frequency: frequency,
+      intervalUnits: interval,
+      fromDate: txLocal,
+      dayOfMonth: dayOfMonth,
+    );
+    int safety = 0;
+    while (!DateTime(cand.year, cand.month, cand.day).isAfter(floorDay) && safety < 5000) {
+      cand = computeNextRunDate(
+        frequency: frequency,
+        intervalUnits: interval,
+        fromDate: cand,
+        dayOfMonth: dayOfMonth,
+      );
+      safety++;
+    }
+    return cand;
+  }
+
   /// Calculates all due dates from [nextRunDate] up to [now] that have not yet posted.
   /// Caps at [maxCatchUp] (default 60) for safety.
   static List<DateTime> calculateDueDates({

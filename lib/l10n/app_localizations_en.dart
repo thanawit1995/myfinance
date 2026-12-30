@@ -2234,4 +2234,105 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invExportEmptyNote => 'No holdings or cash balances to export';
+
+  @override
+  String get editTxSetRecurringTitle => 'Set as Recurring';
+
+  @override
+  String get editTxSetRecurringSubtitle =>
+      'Create an automatic repeating rule from this transaction';
+
+  @override
+  String get editTxRecurringLinkedTitle => 'Linked to Recurring Rule';
+
+  @override
+  String get editTxRecurringEditRule => 'Edit Rule';
+
+  @override
+  String get editTxRecurringFrequency => 'Frequency';
+
+  @override
+  String get editTxRecurringFreqDaily => 'Daily';
+
+  @override
+  String get editTxRecurringFreqWeekly => 'Weekly';
+
+  @override
+  String get editTxRecurringFreqMonthly => 'Monthly';
+
+  @override
+  String get editTxRecurringFreqYearly => 'Yearly';
+
+  @override
+  String get editTxRecurringDayOfMonth => 'Day of Month';
+
+  @override
+  String editTxRecurringDayOfMonthItem(int day) {
+    return 'Day $day of month';
+  }
+
+  @override
+  String get editTxRecurringDayOfWeek => 'Day of Week';
+
+  @override
+  String get editTxRecurringAutoPostTitle => 'Auto-post Transaction';
+
+  @override
+  String get editTxRecurringAutoPostSubtitle =>
+      'Post automatically to the account on due date';
+
+  @override
+  String editTxRecurringNextRunPreview(String date) {
+    return 'Next run: $date';
+  }
+
+  @override
+  String get editTxRecurringSelectAccount =>
+      'Please select an account before enabling recurring';
+
+  @override
+  String get assetTaxDeductionLabel =>
+      'Tax Deduction Eligibility (Mutual Fund)';
+
+  @override
+  String get assetTaxDeductionAuto => 'Auto (detect from fund name)';
+
+  @override
+  String get assetTaxDeductionNone => 'Not a tax-saving fund';
+
+  @override
+  String get assetTaxDeductionRmf => 'RMF (Retirement Mutual Fund)';
+
+  @override
+  String get assetTaxDeductionThaiEsg => 'ThaiESG (Thailand ESG Fund)';
+
+  @override
+  String get assetTaxDeductionThaiEsgx => 'ThaiESGX (Thailand ESG Extra Fund)';
+
+  @override
+  String get assetTaxDeductionSsf => 'SSF (Super Savings Fund)';
+
+  @override
+  String assetTaxDeductionDetected(String label) {
+    return 'Auto-detected: $label';
+  }
+
+  @override
+  String get assetTaxDeductionDetectedNone =>
+      'Auto-detected: General fund (non-deductible)';
+
+  @override
+  String get taxDeductionsAuditTitle => 'Deductions & Tax-Saving Funds Audit';
+
+  @override
+  String taxDeductionsAuditSubtitle(String amount, int count) {
+    return 'Total allowances $amount • $count fund purchases';
+  }
+
+  @override
+  String get taxDeductionsAuditEmpty =>
+      'No additional deductions recorded for this tax year';
+
+  @override
+  String get taxSavingFundsSectionTitle => 'Tax-Saving Fund Purchases Included';
 }

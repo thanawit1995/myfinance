@@ -6,6 +6,8 @@ import 'package:uuid/uuid.dart';
 import '../app_database.dart';
 import '../tables/all_tables.dart';
 import '../../../features/investments/domain/fifo_engine.dart';
+import '../../../features/investments/domain/market_price_config.dart';
+import '../../../features/tax/domain/tax_saving_fund_classifier.dart';
 
 part 'investments_dao.g.dart';
 
@@ -583,13 +585,13 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
   @visibleForTesting
   static Decimal? parseSellQuantityFromNote(String? note) {
     if (note == null || note.trim().isEmpty) return null;
-    final thMatch = RegExp(r'ขาย\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s*หน่วย').firstMatch(note);
+    final thMatch = RegExp(r'ขาย\s+.+?\s+([0-9]+(?:\.[0-9]+)?)\s*หน่วย').firstMatch(note);
     if (thMatch != null) {
       final parsed = Decimal.tryParse(thMatch.group(1)!);
       if (parsed != null && parsed > Decimal.zero) return parsed;
     }
     final enMatch = RegExp(
-      r'(?:sell|sold)\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s*units?',
+      r'(?:sell|sold)\s+.+?\s+([0-9]+(?:\.[0-9]+)?)\s*units?',
       caseSensitive: false,
     ).firstMatch(note);
     if (enMatch != null) {
@@ -597,6 +599,56 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       if (parsed != null && parsed > Decimal.zero) return parsed;
     }
     return null;
+  }
+
+  /// Parses standard buy note `"ซื้อ <SYMBOL> <QTY> หน่วย @ <PRICE> <CUR>"`,
+  /// including multi-word Thai mutual fund symbols such as `"KKP INRMF"`.
+  @visibleForTesting
+  static ({String symbol, Decimal qty, Decimal unitPrice, String? currency})? parseBuyNote(
+    String? note,
+  ) {
+    if (note == null || note.trim().isEmpty) return null;
+    final match = RegExp(
+      r'ซื้อ\s+(.+?)\s+([0-9]+(?:\.[0-9]+)?)\s+หน่วย\s*@\s*([0-9]+(?:\.[0-9]+)?)(?:\s+([A-Z]{3}))?',
+    ).firstMatch(note);
+    if (match == null) return null;
+    final symbol = match.group(1)?.trim() ?? '';
+    final qty = Decimal.tryParse(match.group(2) ?? '');
+    final unitPrice = Decimal.tryParse(match.group(3) ?? '');
+    final currency = match.group(4)?.trim();
+    if (symbol.isEmpty || qty == null || qty <= Decimal.zero || unitPrice == null || unitPrice <= Decimal.zero) {
+      return null;
+    }
+    return (symbol: symbol, qty: qty, unitPrice: unitPrice, currency: currency);
+  }
+
+  /// Infers an asset's type when reconstructing a missing [Assets] row from a buy transaction.
+  @visibleForTesting
+  static String inferRecoveredAssetType({
+    required String symbol,
+    required String currencyCode,
+  }) {
+    final trimmed = symbol.trim();
+    if (TaxSavingFundClassifier.detectFromMetadata(
+          assetType: 'mutual_fund',
+          symbol: trimmed,
+          name: trimmed,
+        ) !=
+        null) {
+      return 'mutual_fund';
+    }
+    if (currencyCode.toUpperCase() == 'THB' &&
+        RegExp(
+          r'^(K-|SCB|KKP[\s\-]|B-|KF|TMB|ONE-|ES-|ASP-|PRINCIPAL|LH|UOB|MFC|TISCO)',
+          caseSensitive: false,
+        ).hasMatch(trimmed) &&
+        (trimmed.contains('-') || trimmed.contains(' '))) {
+      return 'mutual_fund';
+    }
+    if (currencyCode.toUpperCase() == 'USD') {
+      return 'foreign_stock';
+    }
+    return 'thai_stock';
   }
 
   @visibleForTesting
@@ -1241,9 +1293,107 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       }
     }
 
-    // Load active assets and CREATE_BUY_LOT audit logs once for Case B
-    final activeAssets = await (select(assets)..where((a) => a.deletedAt.isNull())).get();
-    final activeAssetMap = {for (final a in activeAssets) a.id: a};
+    // Load ALL assets (active and soft-deleted) plus active accounts & currencies once
+    final allAssets = await select(assets).get();
+    final allAssetMap = {for (final a in allAssets) a.id: a};
+    final activeAssetMap = {for (final a in allAssets) if (a.deletedAt == null) a.id: a};
+
+    final activeAccounts = await (select(accounts)..where((a) => a.deletedAt.isNull())).get();
+    final activeAccountIds = {for (final a in activeAccounts) a.id};
+    final existingCurrencies = (await select(currencies).get()).map((c) => c.code).toSet();
+
+    Future<bool> ensureAssetActiveForTx(Transaction tx, String assetId) async {
+      if (activeAssetMap.containsKey(assetId)) return true;
+
+      final existing = allAssetMap[assetId];
+      if (existing != null) {
+        await (update(assets)..where((a) => a.id.equals(assetId))).write(
+          AssetsCompanion(
+            deletedAt: const Value(null),
+            updatedAt: Value(now),
+          ),
+        );
+        final restored = existing.copyWith(deletedAt: const Value(null), updatedAt: now);
+        allAssetMap[assetId] = restored;
+        activeAssetMap[assetId] = restored;
+        affectedAssetIds.add(assetId);
+        repairedCount++;
+        return true;
+      }
+
+      // Completely missing asset row: reconstruct from the active buy transaction note
+      if (activeAccounts.isEmpty) return false;
+
+      final parsed = parseBuyNote(tx.note);
+      final symbol = parsed?.symbol ?? 'ASSET';
+      final rawCurrency = (parsed?.currency ?? tx.currencyCode).trim().toUpperCase();
+      final currencyCode = existingCurrencies.contains(rawCurrency)
+          ? rawCurrency
+          : (existingCurrencies.contains('THB') ? 'THB' : existingCurrencies.firstOrNull ?? 'THB');
+      final defaultAccountId =
+          (tx.sourceAccountId != null && activeAccountIds.contains(tx.sourceAccountId))
+              ? tx.sourceAccountId!
+              : activeAccounts.first.id;
+      final assetType = inferRecoveredAssetType(symbol: symbol, currencyCode: currencyCode);
+      final extraJson = assetType == 'mutual_fund'
+          ? AssetPriceSyncConfig.mergeIntoExtraDetailsJson(
+              '{"source":"custom"}',
+              AssetPriceSyncConfig(mode: PriceSyncMode.thaiMutualFund, customSymbol: symbol),
+            )
+          : '{"source":"custom"}';
+
+      await into(assets).insert(
+        AssetsCompanion.insert(
+          id: assetId,
+          symbol: symbol,
+          name: symbol,
+          assetType: assetType,
+          currencyCode: currencyCode,
+          defaultAccountId: defaultAccountId,
+          icon: Value('ticker:${symbol.toUpperCase()}'),
+          extraDetailsJson: Value(extraJson),
+          createdAt: tx.createdAt,
+          updatedAt: now,
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
+
+      final inserted = await (select(assets)..where((a) => a.id.equals(assetId))).getSingleOrNull();
+      if (inserted == null) return false;
+
+      await into(auditLogs).insert(
+        AuditLogsCompanion.insert(
+          id: _uuid.v4(),
+          entityTable: 'assets',
+          entityId: assetId,
+          action: 'REPAIR_MISSING_ASSET',
+          afterDataJson: Value(jsonEncode({
+            'assetId': assetId,
+            'symbol': symbol,
+            'assetType': assetType,
+            'currencyCode': currencyCode,
+            'fromBuyTxId': tx.id,
+          })),
+          changeTimestamp: now,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      allAssetMap[assetId] = inserted;
+      activeAssetMap[assetId] = inserted;
+      affectedAssetIds.add(assetId);
+      repairedCount++;
+      return true;
+    }
+
+    // Ensure parent assets are active for Case A restored lots too
+    for (final lot in allLots) {
+      if (activeBuyTxMap.containsKey(lot.buyTransactionId)) {
+        final parentTx = activeBuyTxMap[lot.buyTransactionId]!;
+        await ensureAssetActiveForTx(parentTx, lot.assetId);
+      }
+    }
 
     final createBuyAudits = await (select(auditLogs)
           ..where((a) => a.entityTable.equals('investment_lots') & a.action.equals('CREATE_BUY_LOT')))
@@ -1275,17 +1425,25 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
       } catch (_) {}
     }
 
-    final noteQtyPriceRegex = RegExp(
-      r'ซื้อ\s+\S+\s+([0-9]+(?:\.[0-9]+)?)\s+หน่วย\s*@\s*([0-9]+(?:\.[0-9]+)?)',
-    );
-
-    // Case B: Active investment_buy:<assetId> transaction with no investment_lots row
+    // Case B: Active investment_buy:<assetId> transaction with missing asset or missing investment_lots row
     for (final tx in activeBuyTxs) {
-      if (lotsByBuyTxId.containsKey(tx.id)) continue;
-
       final tagAssetId = tx.tag!.substring('investment_buy:'.length).trim();
       final assetId = tagAssetId.isNotEmpty ? tagAssetId : (tx.assetId ?? '');
-      if (assetId.isEmpty || !activeAssetMap.containsKey(assetId)) continue;
+      if (assetId.isEmpty) continue;
+
+      final assetReady = await ensureAssetActiveForTx(tx, assetId);
+      if (!assetReady) continue;
+
+      if (tx.assetId != assetId) {
+        await (update(transactions)..where((t) => t.id.equals(tx.id))).write(
+          TransactionsCompanion(
+            assetId: Value(assetId),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      if (lotsByBuyTxId.containsKey(tx.id)) continue;
 
       Decimal? recoveredQty;
       Decimal? recoveredUnitPriceOriginal;
@@ -1315,12 +1473,12 @@ class InvestmentsDao extends DatabaseAccessor<AppDatabase> with _$InvestmentsDao
         }
       }
 
-      // 2. Fallback: parse standard buy note ("ซื้อ SYM QTY หน่วย @ PRICE CUR")
+      // 2. Fallback: parse standard buy note ("ซื้อ SYM QTY หน่วย @ PRICE CUR"), including multi-word symbols
       if (recoveredQty == null && tx.note != null) {
-        final match = noteQtyPriceRegex.firstMatch(tx.note!);
-        if (match != null) {
-          recoveredQty = Decimal.tryParse(match.group(1)!);
-          recoveredUnitPriceOriginal = Decimal.tryParse(match.group(2)!);
+        final parsed = parseBuyNote(tx.note);
+        if (parsed != null) {
+          recoveredQty = parsed.qty;
+          recoveredUnitPriceOriginal = parsed.unitPrice;
         }
       }
 

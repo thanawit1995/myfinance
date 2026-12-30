@@ -891,6 +891,8 @@ class SyncService extends StateNotifier<SyncState> {
           final rec = await _reconcileTransactionsWithCloud(userId);
           pulledRows += rec.pulled;
           if (rec.pulled > 0) {
+            // Pull assets first so investment lots referencing newly reconciled transactions are never skipped
+            pulledRows += await _syncAssets(userId, null, pullOnly: true);
             pulledRows += await _syncInvestmentLots(userId, null, pullOnly: true);
             pulledRows += await _syncInvestmentSales(userId, null, pullOnly: true);
           }
@@ -2927,7 +2929,26 @@ class SyncService extends StateNotifier<SyncState> {
       if (!pullOnly) {
         final q = _db.select(_db.assets);
         if (lastSync != null) q.where((t) => t.updatedAt.isBiggerThanValue(lastSync));
-        final localRows = await q.get();
+        final localRows = (await q.get()).toList();
+
+        // During delta sync, also upload any active local assets missing on Supabase
+        if (lastSync != null) {
+          try {
+            final cloudAssetIdRows =
+                await _fetchAllCloudRows('assets', userId, columns: 'id');
+            final cloudIds = {
+              for (final r in cloudAssetIdRows) (r as Map<String, dynamic>)['id'] as String,
+            };
+            final queuedIds = {for (final a in localRows) a.id};
+            final activeLocalAssets =
+                await (_db.select(_db.assets)..where((a) => a.deletedAt.isNull())).get();
+            for (final asset in activeLocalAssets) {
+              if (!queuedIds.contains(asset.id) && !cloudIds.contains(asset.id)) {
+                localRows.add(asset);
+              }
+            }
+          } catch (_) {}
+        }
 
         if (localRows.isNotEmpty) {
           final payload = localRows.map((a) => {
@@ -2960,7 +2981,16 @@ class SyncService extends StateNotifier<SyncState> {
 
       if (pushOnly) return 0;
 
-      final pullLastSync = fullSafePull ? null : lastSync;
+      DateTime? pullLastSync = fullSafePull ? null : lastSync;
+      final referencedActiveAssetIds = await _getAssetIdsReferencedByActiveTransactions();
+      if (pullLastSync != null) {
+        final activeLocalAssetIds = (await (_db.select(_db.assets)..where((a) => a.deletedAt.isNull())).get())
+            .map((a) => a.id)
+            .toSet();
+        if (referencedActiveAssetIds.any((id) => !activeLocalAssetIds.contains(id))) {
+          pullLastSync = null;
+        }
+      }
       final cloudRows = await _fetchAllCloudRows('assets', userId, updatedAfter: pullLastSync);
 
       if (cloudRows.isNotEmpty) {
@@ -2968,14 +2998,19 @@ class SyncService extends StateNotifier<SyncState> {
         final localIconMap = {for (final a in localAssets) a.id: a.icon};
         final localPortfolioMap = {for (final a in localAssets) a.id: a.portfolioId};
         final localUpdatedMap = {for (final a in localAssets) a.id: a.updatedAt};
+        final localDeletedMap = {for (final a in localAssets) a.id: a.deletedAt};
 
         await _db.batch((batch) {
           for (final r in cloudRows) {
             final row = r as Map<String, dynamic>;
             final assetId = row['id'] as String;
             final cloudUpdated = DateTime.parse(row['updated_at'] as String).toLocal();
+            final cloudDeleted = row['deleted_at'] != null ? DateTime.parse(row['deleted_at'] as String).toLocal() : null;
             final localUpdated = localUpdatedMap[assetId];
-            if (localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
+            final localDeleted = localDeletedMap[assetId];
+            final shouldRestoreReferenced =
+                cloudDeleted == null && localDeleted != null && referencedActiveAssetIds.contains(assetId);
+            if (!shouldRestoreReferenced && localUpdated != null && !cloudUpdated.isAfter(localUpdated)) continue;
 
             if (!row.containsKey('portfolio_id')) {
               missingCloudColumns?.add('assets.portfolio_id');
@@ -4329,6 +4364,34 @@ class SyncService extends StateNotifier<SyncState> {
 
   // ─── 11. Investment Lots (FIFO) ─────────────────────────────────────────────
 
+  Future<Set<String>> _getAssetIdsReferencedByActiveTransactions() async {
+    final txs = await (_db.select(_db.transactions)
+          ..where((t) =>
+              t.deletedAt.isNull() &
+              (t.tag.like('investment_buy:%') |
+                  t.tag.like('investment_sell:%') |
+                  t.tag.like('investment_income:%'))))
+        .get();
+    final ids = <String>{};
+    for (final tx in txs) {
+      final tag = tx.tag ?? '';
+      String? extracted;
+      if (tag.startsWith('investment_buy:')) {
+        extracted = tag.substring('investment_buy:'.length).trim();
+      } else if (tag.startsWith('investment_sell:')) {
+        extracted = tag.substring('investment_sell:'.length).trim();
+      } else if (tag.startsWith('investment_income:')) {
+        extracted = tag.substring('investment_income:'.length).trim();
+      }
+      if (extracted != null && extracted.isNotEmpty) {
+        ids.add(extracted);
+      } else if (tx.assetId != null && tx.assetId!.isNotEmpty) {
+        ids.add(tx.assetId!);
+      }
+    }
+    return ids;
+  }
+
   Future<bool> _hasOrphanedBuyTransactions() async {
     try {
       final activeBuyTxs = await (_db.select(_db.transactions)
@@ -4401,6 +4464,8 @@ class SyncService extends StateNotifier<SyncState> {
     final total = repairedBuyLots + dedupedLots + dedupedSales + repairedSells + reconciledLots;
     if (pushFixesToCloud && total > 0 && _auth.isLoggedIn) {
       try {
+        // Push recovered assets first so lots referencing them always satisfy cloud FK constraints
+        await _syncAssets(userId, repairStart, pushOnly: true);
         await _syncInvestmentLots(userId, repairStart, pushOnly: true);
         await _syncInvestmentSales(userId, repairStart, pushOnly: true);
       } catch (e) {

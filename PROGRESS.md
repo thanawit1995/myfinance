@@ -1,6 +1,17 @@
 # บันทึกความคืบหน้าโครงการ MyFinance (PROGRESS.md)
 
-อัปเดตล่าสุด: 30 ธันวาคม 2026 (แก้บั๊กซิงค์เครื่องใหม่ทับหมวดหมู่ Fix Cost, เพิ่มตัวเลือกตั้งเป็น Recurring ในหน้าแก้ไขรายการ, และคำนวณค่าลดหย่อนกองทุนลดหย่อนภาษี RMF/ThaiESG/ThaiESGX/SSF)
+อัปเดตล่าสุด: 30 ธันวาคม 2026 (กู้คืนสินทรัพย์/ล็อตกองทุนที่ชื่อมีช่องว่างอัตโนมัติ เช่น KKP INRMF และเสริมระบบซิงค์สินทรัพย์)
+
+- [x] **Auto-Recover Missing Investment Assets & Multi-Word Fund Symbols (`investments_dao.dart`, `app_database.dart`, `sync_service.dart`, `missing_asset_recovery_test.dart`) (30 ธ.ค. 2026)**:
+  - **แก้ตัวอ่านข้อความซื้อ-ขายรองรับชื่อกองทุนที่มีช่องว่าง (`investments_dao.dart`)**:
+    - เพิ่ม `parseBuyNote` และ `inferRecoveredAssetType` และปรับ regex ใน `parseSellQuantityFromNote` จาก `\S+` เป็น `.+?` เพื่อให้ชื่อกองทุนอย่าง `KKP INRMF` อ่านจำนวนหน่วย (`3473.5288`) และราคา (`17.2735`) ได้ถูกต้อง
+  - **อัปเกรด `repairOrphanedBuyLotsFromTransactions` + เรียกอัตโนมัติใน `AppDatabase.beforeOpen`**:
+    - หากพบธุรกรรม `investment_buy:` ที่ยังใช้งานอยู่แต่ตัวสินทรัพย์หายหรือถูกลบชั่วคราว ระบบจะกู้คืน/สร้าง `Asset` กลับด้วย ID เดิม (ตั้งประเภทเป็น `mutual_fund` อัตโนมัติสำหรับกองทุนลดหย่อนภาษีเพื่อให้หน้าภาษีนับเป็น RMF ทันที), คืนค่า `transactions.asset_id`, กู้ล็อต และคำนวณ FIFO ให้ครบถ้วนทันทีเมื่อเปิดแอป
+  - **เสริมความแข็งแรงของระบบซิงค์สินทรัพย์ (`sync_service.dart`)**:
+    - ใน `quickStartupSync` ดึง `_syncAssets(userId, null, pullOnly: true)` **ก่อน** ดึงล็อต/รายการขายเมื่อมีการ reconcile ธุรกรรม
+    - ใน `_syncAssets` อัปโหลดสินทรัพย์ในเครื่องที่ยังขาดบนคลาวด์ และบังคับดึง `assets` เต็มชุดเมื่อมีธุรกรรมลงทุนอ้างอิงสินทรัพย์ที่ยังไม่อยู่ในเครื่อง รวมถึงคืนสถานะสินทรัพย์ที่ถูกลบหากฝั่งคลาวด์ยังใช้งานอยู่
+    - ใน `_healAndReconcileInvestmentsAfterSync` อัปโหลด `_syncAssets` **ก่อน** `_syncInvestmentLots` และ `_syncInvestmentSales`
+  - **การทดสอบ**: `flutter analyze` **0 issues**, `flutter test -j 2` ผ่าน **583/583** tests (+3 tests ใหม่ใน `missing_asset_recovery_test.dart`)
 
 - [x] **Fresh-Device Sync Protection, Edit-Transaction Recurring & Tax-Saving Mutual Fund Deductions (`seed_data.dart`, `categories_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`, `recurring_engine.dart`, `edit_transaction_dialog.dart`, `tax_saving_fund_classifier.dart`, `tax_calculator_engine.dart`, `financial_reports_service.dart`, `asset_form_dialog.dart`, `tax_screen.dart`, `app_th.arb`, `app_en.arb`, tests) (30 ธ.ค. 2026)**:
   - **ป้องกันเครื่องใหม่ที่ Log in ครั้งแรกเขียนทับหมวดหมู่ Fix Cost และเครื่องเดิม (`seed_data.dart`, `categories_dao.dart`, `sync_service.dart`, `cloud_vault_snapshot_helper.dart`)**:
